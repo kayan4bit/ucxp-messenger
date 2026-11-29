@@ -1,0 +1,15 @@
+{
+  "appId": "space.z.ucxp.messenger",
+  "appName": "UCXP Messenger",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "url": "https://ucxpmessenger.space-z.ai",
+    "cleartext": false,
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

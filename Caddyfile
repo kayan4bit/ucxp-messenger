@@ -1,0 +1,28 @@
+:81 {
+        # SECURITY (audit M-5): the transform-port escape hatch proxies to
+        # ANY localhost port. Pin it to the ports this deployment actually
+        # uses — 3000 (Next.js) + 3005 (erkama-realtime relay) — so a stray
+        # internal admin/service port can never be exposed through the
+        # gateway. Multiple values in one query matcher = OR.
+        @transform_port_query {
+                query XTransformPort=3000 XTransformPort=3005
+        }
+
+        handle @transform_port_query {
+                reverse_proxy localhost:{query.XTransformPort} {
+                        header_up Host {host}
+                        header_up X-Forwarded-For {remote_host}
+                        header_up X-Forwarded-Proto {scheme}
+                        header_up X-Real-IP {remote_host}
+                }
+        }
+
+        handle {
+                reverse_proxy localhost:3000 {
+                        header_up Host {host}
+                        header_up X-Forwarded-For {remote_host}
+                        header_up X-Forwarded-Proto {scheme}
+                        header_up X-Real-IP {remote_host}
+                }
+        }
+}

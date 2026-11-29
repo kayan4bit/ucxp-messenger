@@ -1,0 +1,194 @@
+import { NextRequest, NextResponse } from 'next/server'
+import {
+  HttpError,
+  verifyPassword,
+  createSession,
+  attachSessionCookie,
+  toPublicUser,
+  toSettings,
+  errorResponse,
+  isLocked,
+  registerFailedLogin,
+  logSecurityEvent,
+  LOCKOUT_MS,
+  assertSameOrigin,
+  checkRate,
+  rateKeyFromRequest,
+  ensureOwnerActive,
+  assertBoundedBody,
+  coarseDeviceClass,
+} from '@/lib/auth'
+import { LoginBody, AuthPayload } from '@/lib/contracts'
+import { signalAccount } from '@/lib/account-durability'
+import { db } from '@/lib/db'
+import { scryptSync } from 'crypto'
+import { issueTotpLoginToken } from '@/lib/totp'
+import { pushSecurityAlert } from '@/lib/push'
+import type { User } from '@prisma/client'
+
+const USERNAME_RE = /^[a-z0-9_]{3,24}$/
+
+/** Fixed hash for the constant-work dummy verify (anti-enumeration, audit M-7).
+ *  AUDIT C6-F6: the dummy must cost the SAME as a live account — live rows
+ *  are scrypt2 (N=2^15, r=8, p=1). The legacy scrypt N=2^14 dummy made the
+ *  verify ~2× faster than a real account, a timing oracle distinguishing
+ *  existing identifiers. Format: scrypt2$N$r$p$salt$hash. */
+const DUMMY_HASH = `scrypt2$32768$8$1$ucxpdummy$${scryptSync('ucxp-anti-enum', 'ucxpdummy', 64, {
+  N: 32768,
+  r: 8,
+  p: 1,
+  maxmem: 64 * 1024 * 1024,
+}).toString('hex')}`
+
+export async function POST(req: NextRequest) {
+  try {
+    assertSameOrigin(req)
+    // SECURITY (audit M-1): per-IP budget FIRST, before ANY body parsing —
+    // an unauthenticated flood of oversized JSON used to reach req.json()
+    // before any limiter (memory DoS). Also blocks password spraying that
+    // rotates identifiers to dodge the per-identifier limiter.
+    if (!checkRate(rateKeyFromRequest(req) + ':login-ip', 30, 15 * 60 * 1000)) {
+      throw new HttpError(429, 'RATE LIMITED')
+    }
+    // Content-Length guard (audit M-3): login bodies are tiny; anything
+    // bigger — or missing/transfer-encoded — is rejected BEFORE req.json()
+    // buffers it (unbounded-body memory DoS).
+    assertBoundedBody(req, 8_192)
+    const body = (await req.json().catch(() => null)) as LoginBody | null
+    if (!body || typeof body !== 'object') throw new HttpError(400, 'INVALID BODY')
+
+    // `email` accepts the account email OR the public @username —
+    // users can keep their email private and sign in by handle.
+    const identifier = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+    const password = typeof body.password === 'string' ? body.password : ''
+    if (!identifier || !password) throw new HttpError(400, 'INVALID BODY')
+    // scrypt cost is proportional to input size — an unbounded password
+    // string is a CPU DoS against the login path (audit 6-a #2).
+    if (password.length > 1024) throw new HttpError(400, 'INVALID BODY')
+
+    // Rate limit: 10 attempts per 15 minutes per identifier (brute-force
+    // shield on top of the per-account 5-fail lockdown).
+    if (!checkRate(`login:${identifier}`, 10, 15 * 60 * 1000)) {
+      throw new HttpError(429, 'RATE LIMITED')
+    }
+
+    let user: User | null = null
+    if (identifier.includes('@') && identifier.includes('.')) {
+      user = await db.user.findUnique({ where: { email: identifier } })
+    } else {
+      const handle = identifier.startsWith('@') ? identifier.slice(1) : identifier
+      if (USERNAME_RE.test(handle)) {
+        user = await db.user.findUnique({ where: { username: handle } })
+      }
+      if (!user && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) {
+        user = await db.user.findUnique({ where: { email: identifier } })
+      }
+    }
+
+    // ── OWNER IMMUNITY (self-heal): the owner can never be banned —
+    // a stale/poisoned BANNED status is silently restored to ACTIVE here,
+    // before ban enforcement would ever fire for them. ──
+    if (user) user = await ensureOwnerActive(user)
+
+    // Anti-enumeration: identical error whether the account exists or not.
+    // SECURITY (audit M-7): unknown identifiers still run a FULL scrypt
+    // verify against a fixed dummy hash, so wall-clock timing no longer
+    // reveals whether a username exists.
+    // SECURITY (audit 6-a #11): the BANNED verdict is delivered ONLY after
+    // the password verifies — answering it pre-auth was an oracle that
+    // let anyone confirm which identifiers are banned (active/unknown
+    // accounts all get a uniform 401). The hard block itself is unchanged:
+    // a banned account can still never sign in.
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      if (!user) {
+        // Dummy verify — constant-work path for non-existent accounts.
+        verifyPassword(password, DUMMY_HASH)
+      }
+      if (user) {
+        const outcome = await registerFailedLogin(user)
+        if (outcome === 'lockdown') {
+          throw new HttpError(423, `AUTO-LOCKDOWN ENGAGED — ALL SESSIONS SHUT DOWN FOR ${Math.round(LOCKOUT_MS / 60000)} MIN`)
+        }
+      }
+      throw new HttpError(401, 'INVALID CREDENTIALS')
+    }
+
+    // ── BAN ENFORCEMENT — banned accounts can never sign in ──
+    if (user.status === 'BANNED') {
+      return NextResponse.json(
+        { error: 'ACCOUNT BANNED', banned: true, reason: user.bannedReason ?? 'ACCOUNT BANNED' },
+        { status: 403 },
+      )
+    }
+
+    if (isLocked(user)) {
+      throw new HttpError(423, 'ACCOUNT LOCKED BY SECURITY MONITOR — TRY AGAIN LATER')
+    }
+
+    // Successful login clears the failure counter.
+    if (user.failedLoginCount > 0) {
+      await db.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } })
+    }
+    logSecurityEvent(user.id, 'LOGIN_OK', 'VAULT UNLOCKED WITH CORRECT PASSWORD')
+    // Durability heartbeat — refreshes the ledger/disk snapshot if stale
+    // (throttled internally to one SYNC per 6h; costless on warm accounts).
+    void signalAccount(user, 'SYNC')
+
+    const deviceToken =
+      typeof body.deviceToken === 'string' && body.deviceToken.length > 0
+        ? body.deviceToken.slice(0, 128)
+        : null
+    const rememberMe = body.rememberMe === true
+    const deviceClass = coarseDeviceClass(req.headers.get('user-agent'))
+
+    // ── TOTP SECOND FACTOR — password alone is not enough when enabled.
+    // No session is created here; the client must exchange the short-lived
+    // token + a valid authenticator code at /api/auth/totp (verify-login).
+    if (user.totpEnabled) {
+      const loginToken = issueTotpLoginToken(user.id, deviceClass, deviceToken, rememberMe)
+      const res = NextResponse.json({ totpRequired: true, loginToken })
+      res.headers.set('Cache-Control', 'no-store')
+      return res
+    }
+
+    const session = await createSession(
+      user.id,
+      rememberMe,
+      // AUDIT C5-M2: coarse device class, not the raw UA string.
+      deviceClass,
+      deviceToken,
+    )
+
+    // ── NEW-DEVICE SIGN-IN ALERT — first login from an unseen device
+    // class token fires a Web Push alert + audit event (account-security
+    // feature H: new-device notifications).
+    if (deviceToken) {
+      const prior = await db.session.findFirst({
+        where: { userId: user.id, deviceToken },
+        select: { id: true },
+      })
+      if (!prior) {
+        logSecurityEvent(user.id, 'LOGIN_NEW_DEVICE', deviceClass ?? 'unknown class')
+        void pushSecurityAlert({
+          userId: user.id,
+          reason: 'new-device',
+          title: 'UCXP · new sign-in',
+          body: 'A new device signed in to your account. If this was not you, revoke sessions now.',
+        })
+      }
+    }
+
+    const payload: AuthPayload = {
+      user: { ...toPublicUser(user, true), settings: toSettings(user) },
+      vault: user.vaultBlob && user.vaultSalt ? { blob: user.vaultBlob, salt: user.vaultSalt } : null,
+      sessionToken: session.token,
+    }
+    // no-store (audit L-2): the body carries the raw session token — it must
+    // never land in any shared/intermediary cache.
+    const res = NextResponse.json(payload)
+    res.headers.set('Cache-Control', 'no-store')
+    return attachSessionCookie(res, session.token, rememberMe, req)
+  } catch (err) {
+    return errorResponse(err)
+  }
+}

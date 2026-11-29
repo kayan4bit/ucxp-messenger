@@ -1,0 +1,149 @@
+import { NextRequest, NextResponse } from 'next/server'
+import {
+  HttpError,
+  requireUser,
+  verifyPassword,
+  createSession,
+  attachSessionCookie,
+  toPublicUser,
+  toSettings,
+  errorResponse,
+  assertSameOrigin,
+  checkRate,
+  rateKeyFromRequest,
+  assertBoundedBody,
+  coarseDeviceClass,
+  logSecurityEvent,
+} from '@/lib/auth'
+import { db } from '@/lib/db'
+import {
+  generateTotpSecret,
+  verifyTotp,
+  otpauthUrl,
+  issueTotpLoginToken,
+  consumeTotpLoginToken,
+} from '@/lib/totp'
+import { pushSecurityAlert } from '@/lib/push'
+import { AuthPayload } from '@/lib/contracts'
+
+export const dynamic = 'force-dynamic'
+
+export async function POST(req: NextRequest) {
+  try {
+    assertSameOrigin(req)
+    assertBoundedBody(req, 16_384)
+    const body = (await req.json().catch(() => null)) as {
+      action?: string
+      code?: string
+      password?: string
+      loginToken?: string
+      deviceToken?: string
+      rememberMe?: boolean
+    } | null
+    if (!body || typeof body.action !== 'string') throw new HttpError(400, 'INVALID BODY')
+
+    // ── STEP 2 OF LOGIN: exchange password-stage token + code ──
+    if (body.action === 'verify-login') {
+      if (!checkRate(rateKeyFromRequest(req) + ':totp-login', 10, 10 * 60 * 1000)) {
+        throw new HttpError(429, 'RATE LIMITED')
+      }
+      const token = typeof body.loginToken === 'string' ? body.loginToken : ''
+      const code = typeof body.code === 'string' ? body.code : ''
+      const pending = consumeTotpLoginToken(token)
+      if (!pending) throw new HttpError(401, 'LOGIN WINDOW EXPIRED — SIGN IN AGAIN')
+      const user = await db.user.findUnique({ where: { id: pending.userId } })
+      if (!user || !user.totpEnabled || !user.totpSecret) {
+        throw new HttpError(401, 'TOTP NOT ENABLED')
+      }
+      if (!verifyTotp(user.totpSecret, code)) {
+        logSecurityEvent(user.id, 'TOTP_FAIL')
+        throw new HttpError(401, 'INVALID CODE')
+      }
+      logSecurityEvent(user.id, 'LOGIN_OK', 'TOTP SECOND FACTOR VERIFIED')
+      const session = await createSession(
+        user.id,
+        pending.rememberMe,
+        pending.deviceClass,
+        pending.deviceToken,
+      )
+      // new-device detection (same logic as password login)
+      if (pending.deviceToken) {
+        const prior = await db.session.findFirst({
+          where: { userId: user.id, deviceToken: pending.deviceToken },
+          select: { id: true },
+        })
+        if (!prior) {
+          logSecurityEvent(user.id, 'LOGIN_NEW_DEVICE', pending.deviceClass ?? 'unknown class')
+          void pushSecurityAlert({
+            userId: user.id,
+            reason: 'new-device',
+            title: 'UCXP · new sign-in',
+            body: 'A new device signed in to your account. If this was not you, revoke sessions now.',
+          })
+        }
+      }
+      const payload: AuthPayload = {
+        user: { ...toPublicUser(user, true), settings: toSettings(user) },
+        vault: user.vaultBlob && user.vaultSalt ? { blob: user.vaultBlob, salt: user.vaultSalt } : null,
+        sessionToken: session.token,
+      }
+      const res = NextResponse.json(payload)
+      res.headers.set('Cache-Control', 'no-store')
+      return attachSessionCookie(res, session.token, pending.rememberMe, req)
+    }
+
+    // ── everything below requires an authenticated session ──
+    const me = await requireUser(req)
+
+    if (body.action === 'setup') {
+      const secret = generateTotpSecret()
+      await db.user.update({ where: { id: me.id }, data: { totpPending: secret } })
+      const account = me.username ? `@${me.username}` : me.email
+      return NextResponse.json({
+        secret,
+        otpauth: otpauthUrl(secret, account),
+      })
+    }
+
+    if (body.action === 'enable') {
+      const code = typeof body.code === 'string' ? body.code : ''
+      if (!me.totpPending) throw new HttpError(400, 'RUN SETUP FIRST')
+      if (!verifyTotp(me.totpPending, code)) throw new HttpError(401, 'INVALID CODE')
+      await db.user.update({
+        where: { id: me.id },
+        data: { totpSecret: me.totpPending, totpEnabled: true, totpPending: null },
+      })
+      logSecurityEvent(me.id, 'TOTP_ENABLED')
+      return NextResponse.json({ ok: true })
+    }
+
+    if (body.action === 'disable') {
+      const password = typeof body.password === 'string' ? body.password : ''
+      if (password.length > 1024) throw new HttpError(400, 'INVALID BODY')
+      if (!verifyPassword(password, me.passwordHash)) throw new HttpError(401, 'INVALID PASSWORD')
+      if (me.totpEnabled && me.totpSecret) {
+        const code = typeof body.code === 'string' ? body.code : ''
+        if (!verifyTotp(me.totpSecret, code)) throw new HttpError(401, 'INVALID CODE')
+      }
+      await db.user.update({
+        where: { id: me.id },
+        data: { totpSecret: null, totpEnabled: false, totpPending: null },
+      })
+      logSecurityEvent(me.id, 'TOTP_DISABLED')
+      return NextResponse.json({ ok: true })
+    }
+
+    throw new HttpError(400, 'UNKNOWN ACTION')
+  } catch (err) {
+    return errorResponse(err)
+  }
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const me = await requireUser(req)
+    return NextResponse.json({ enabled: me.totpEnabled, pending: Boolean(me.totpPending) })
+  } catch {
+    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 })
+  }
+}

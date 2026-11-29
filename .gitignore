@@ -1,0 +1,93 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+local-*
+.claude
+.z-ai-config
+*.log
+dev.log
+dev.out.log
+test
+prompt
+
+server.log
+# Skills directory
+/skills/
+# export kits (generated archives — do not commit)
+export/
+
+# ── security audit 6-c #16: runtime churn + QA artifacts ──
+tool-results/
+.zscripts/dev.pid
+.zscripts/*.pid
+db/sync/auto-sync-status.json
+db/sync/merge.lock
+db/sync/autosync.lock
+db/sync/watchdog.lock
+
+# ── PRIVACY (audit C5-F1/F21, C6-F3): live user data & secrets must
+# never be version-controlled. The deploy pipeline ships the WORKSPACE
+# tree, not the git tree — untracking keeps the app running while
+# removing personal data + credentials from the repository.
+/db/
+/upload/
+/download/
+/agent-ctx/
+/HANDOFF-PROMPT.md
+.env
+.env.*
+!.env.example
+/dev.log
+/server.log
+/AUDIT-LOG.md
+*.db
+*.db-shm
+*.db-wal
+
+# SQLite transient runtime files — shipping stale WAL/SHM into a fresh
+# deploy is the corruption vector (see db/sync/corrupt-backup-20261123).
+# The main custom.db snapshot stays tracked; WAL is checkpointed before commit.
+db/custom.db-shm
+db/custom.db-wal
+
+# ── MediaPipe runtime binaries (restored by scripts/setup-assets.mjs) ──
+/public/mediapipe/

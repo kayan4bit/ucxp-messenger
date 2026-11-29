@@ -1,0 +1,522 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// ERKAMA Messenger — schema
+// The server NEVER stores plaintext message content.
+// It only sees: AES-256-GCM ciphertext, IVs and signatures.
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  /** Public discovery handle (@username) — lowercase [a-z0-9_], unique, nullable for legacy rows. */
+  username          String?   @unique
+  passwordHash      String // scrypt$salt$hash
+  displayName       String
+  bio               String?
+  accent            String    @default("#D71921") // dot-matrix accent color
+  /** Profile picture — a small public data-URL image (≤ 400 KB). */
+  avatar            String?
+  // Public identity keys (JSON Web Key serialized). ECDH P-256 for encryption, ECDSA P-256 for signing.
+  publicIdentityKey String
+  signingPublicKey  String
+  // SSSS-style encrypted private key backup — AES-GCM blob sealed with a PBKDF2 key derived from the password.
+  vaultBlob         String?
+  vaultSalt         String?
+  // Independent passphrase-encrypted key backup the user can save/download.
+  // Lets the user ROTATE E2EE keys and later restore them with a passphrase
+  // they alone know. Forgotten passphrase = keys unrecoverable (by design).
+  keyBackupBlob    String?
+  keyBackupSalt    String?
+  keyBackupHint    String?
+  keyBackupAt      DateTime?
+  // Brute-force auto-lockdown: 5 failed logins → 15min lock + all sessions
+  // revoked (the security monitor's automatic shutdown).
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  // ACCOUNT DURABILITY POLICY: real accounts are PERMANENT and can never be
+  // deleted (school-wide deployment). Only test artifacts (isTest=true) may
+  // be deleted, and they are purged immediately after use.
+  isTest           Boolean   @default(false)
+  // JSON: UserSettings (theme, sounds, readReceipts, typingIndicators, presence, glyphPulses, defaultTtl, cipherScope, ipShield, callQuality)
+  settings          String?
+  createdAt         DateTime  @default(now())
+  lastSeenAt        DateTime?
+  // ── MODERATION / ban state ──
+  // ACTIVE | BANNED. A ban is enforced by the on-device 6/6 verification
+  // report + server-side secondary validation (see /api/moderation/report).
+  status            String    @default("ACTIVE")
+  bannedReason      String?
+  bannedAt          DateTime?
+  // ── TOTP two-factor (RFC 6238, HMAC-SHA1) ──
+  // Secret is stored server-side; login requires password + code when enabled.
+  totpSecret        String?
+  totpEnabled        Boolean   @default(false)
+  /** Set while TOTP is being set up (secret issued, awaiting first code confirmation). */
+  totpPending        String?
+  sessions          Session[]
+  matrixLink        MatrixLink?
+  members           ConversationMember[]
+  messages          Message[]             @relation("MessageSender")
+  sentKeys          ConversationKey[]    @relation("fromUser")
+  receivedKeys      ConversationKey[]    @relation("forUser")
+  mediaAssets       MediaAsset[]
+  securityEvents    SecurityEvent[]
+  uploadSessions   UploadSession[]
+  contactsFrom      Contact[]             @relation("contactOwner")
+  contactsTo        Contact[]             @relation("contactTarget")
+  pushSubscriptions PushSubscription[]
+  prekeys           Prekey[]
+  statusPosts       StatusPost[]          @relation("statusAuthor")
+  statusKeysFor     StatusKey[]           @relation("statusKeysFor")
+  privacySetting    PrivacySetting?       @relation("privacyOwner")
+  blocksIssued      BlockRecord[]         @relation("blocker")
+  blocksReceived    BlockRecord[]         @relation("blocked")
+  passkeys          WebAuthnCredential[]  @relation("passkeyOwner")
+}
+
+// ── X3DH PREKEY BUNDLE (Olm-style async session initiation) ──
+// PUBLIC halves only — private keys never leave the client's sealed
+// device storage. The signed prekey gives new 1:1 conversations a
+// triple-DH root (independent of the static identity DH); one-time
+// prekeys are consumed atomically (one fetch = one consume) so session
+// roots stay unlinkable. A prekey row is only trusted when its
+// ECDSA signature (made by the owner's identity signing key) verifies
+// server-side at upload time.
+model Prekey {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /** Monotonic client-changed key id (unique per user). */
+  keyId      Int
+  /** Public JWK (ECDH P-256) of this prekey. */
+  pubJwk     String
+  /** ECDSA P-256/SHA-256 over 'UCXP-PREKEY-SIG-v1|userId|keyId|canonicalJWK'. */
+  signature  String
+  isOneTime  Boolean   @default(false)
+  /** Set when a peer fetches/consumes a one-time prekey. */
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, keyId])
+  @@index([userId, isOneTime, consumedAt])
+}
+
+// ── WEB PUSH SUBSCRIPTIONS (lock-screen / closed-tab alerts) ──
+// One row per (user, browser device). `endpoint` is the browser's push
+// service URL; p256dh/auth are the per-subscription ECDH keys used to
+// ENCRYPT payloads in transit (the push service never reads them).
+// Payloads carry METADATA ONLY (sender name + conversation name) —
+// never plaintext message content (E2EE invariant holds).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ── CONTACTS (address book — each user's own saved people) ──
+// A one-way "saved contact" relationship (like WhatsApp's address book):
+// the owner saves the target. Stored per-owner so every user truly has
+// their own place in the database that pulls back after every update.
+model Contact {
+  id           String   @id @default(cuid())
+  ownerId      String
+  owner        User     @relation("contactOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  targetUserId String
+  target       User     @relation("contactTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  /** Optional local nickname for the contact (private to the owner). */
+  nickname     String?
+  createdAt    DateTime @default(now())
+
+  @@unique([ownerId, targetUserId])
+  @@index([ownerId])
+}
+
+// ── ACCOUNT DURABILITY LEDGER (the registration "database signal") ──
+// Append-only, hash-chained. The moment a user creates an account a
+// REGISTER signal is written here containing the FULL restore payload
+// (email, username, scrypt passwordHash, public keys, sealed vault,
+// settings). Later mutations append SYNC entries. Because these rows
+// intentionally have NO foreign key to User, they SURVIVE even if the
+// User table is dropped by an update/removal. On every server boot the
+// reconcile pass replays the ledger (and the disk snapshots under
+// db/accounts/) and recreates any missing User row EXACTLY — so the
+// username, password, keys and history keep working. hash =
+// SHA-256(prevHash | kind | userId | payload) makes tampering provable.
+model AccountLedger {
+  id        String   @id @default(cuid())
+  userId    String // plain column — deliberately NOT a relation/cascade
+  email     String
+  username  String?
+  kind      String // REGISTER | SYNC | RESTORED | DELETED (test-only)
+  payload   String // JSON restore snapshot (credentials included, never plaintext)
+  prevHash  String // 'GENESIS' for the first entry of this account
+  hash      String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([email])
+  @@index([createdAt]) // owner-console tail scans (audit 6-a #17)
+}
+
+// Local audit trail of security-relevant actions. Surveillance-proof:
+// NO IP addresses, NO geolocation, NO raw user agents are ever stored —
+// only a short salted hash of the UA so the monitor can badge "new device".
+model SecurityEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String // LOGIN_OK | LOGIN_FAIL | LOCKDOWN | UNLOCK | KEY_ROTATION | KEY_BACKUP | KEY_BACKUP_RESTORE | ACCOUNT_DELETION | SESSIONS_PURGED | BREACH_CHECK
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt]) // owner-console tail scans (audit 6-a #17)
+}
+
+// ── Key Transparency (auditable key directory) ───────────────
+// Append-only hash chain of every identity-key version a user ever
+// published. hash = SHA-256(prevHash | canonicalIdentity | canonicalSigning).
+// Any client can recompute the chain and PROVE keys were never silently
+// swapped server-side — the WhatsApp "Auditable Key Directory" pattern.
+model KeyTransparencyEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  seq         Int
+  identityKey String // canonical JWK (sorted, stable)
+  signingKey  String
+  prevHash    String // 'GENESIS' for seq 1
+  hash        String
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, seq])
+  @@index([userId])
+}
+
+model Session {
+  id          String   @id @default(cuid())
+  token       String   @unique
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent   String?
+  // Device fingerprint token (ban enforcement: registrations from a
+  // banned device are blocked via the BanRecord deviceToken index).
+  deviceToken String?
+  createdAt   DateTime @default(now())
+  lastUsedAt  DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Conversation {
+  id        String               @id @default(cuid())
+  type      String // "DIRECT" | "GROUP"
+  name      String?
+  /** Public community — listed in the directory, joinable by code. */
+  isPublic  Boolean              @default(false)
+  topic     String?
+  /** 6-char invite code for public communities. */
+  joinCode  String?              @unique
+  /** GROUP avatar — a small public data-URL image (mirrored to db/groups/). */
+  avatar    String?
+  /** Megolm-style epoch — bumped on membership/key-set changes so clients
+   *  know to re-sync room keys (server-side rotation signal). */
+  keyEpoch  Int                  @default(1)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @default(now()) @updatedAt
+  members   ConversationMember[]
+  messages  Message[]
+  keys      ConversationKey[]
+
+  @@index([isPublic, updatedAt])
+}
+
+model ConversationMember {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /** OWNER | ADMIN | MEMBER — group governance (creator starts OWNER). */
+  role           String       @default("MEMBER")
+  joinedAt       DateTime     @default(now())
+  lastReadAt     DateTime     @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  kind           String       @default("TEXT") // TEXT | IMAGE | FILE | SYSTEM
+  /** WhatsApp-style reply: the message this one quotes (same conversation). */
+  replyToId      String?
+  replyTo        Message?     @relation("MessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies        Message[]   @relation("MessageReply")
+  ciphertext     String // base64 AES-256-GCM ciphertext — unreadable to the server
+  iv             String // base64 12-byte IV
+  signature      String? // base64 ECDSA signature over ciphertext
+  mediaId        String?      @unique
+  media          MediaAsset?  @relation(fields: [mediaId], references: [id])
+  ttlSeconds     Int? // self-destruct TTL
+  expiresAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([expiresAt])
+}
+
+model MediaAsset {
+  id         String    @id @default(cuid())
+  ownerId    String
+  owner      User      @relation(fields: [ownerId], references: [id])
+  ciphertext String // base64 AES-256-GCM encrypted bytes (small inline files)
+  iv         String
+  mimeType   String    @default("application/octet-stream") // generic; real mime is inside ciphertext
+  size       Int
+  // Disk-backed large uploads (up to 5 GB): raw encrypted chunks appended to
+  // db/uploads/<id>.bin survive dev-server restarts and deploys — nothing is
+  // wiped on update. When storagePath is set, `ciphertext` stays '' inline.
+  storagePath String?
+  chunkCount  Int?
+  createdAt  DateTime  @default(now())
+  message    Message?
+
+  @@index([ownerId]) // quota aggregate + deletion purge + stats (audit 6-a #18)
+}
+
+// In-flight chunked upload session (5 GB pipeline). Raw encrypted
+// chunks land on disk at db/uploads/<uploadId>.bin; this row tracks
+// progress until finalize() registers the finished MediaAsset.
+model UploadSession {
+  id             String   @id
+  ownerId        String
+  owner          User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  expectedChunks Int
+  receivedBytes  Int      @default(0)
+  // Strict ordering gate (audit M-2): the index of the NEXT chunk the
+  // server will accept. Acts as an atomic CAS counter — a chunk is only
+  // appended when its `n` equals this value, so retries, duplicates and
+  // concurrent posts can never interleave or corrupt the ciphertext file.
+  receivedChunks Int      @default(0)
+  size           Int
+  createdAt       DateTime @default(now())
+
+  @@index([ownerId]) // active-session count + deletion purge (audit 6-a #18)
+}
+
+model ConversationKey {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  fromUserId     String
+  fromUser       User         @relation("fromUser", fields: [fromUserId], references: [id])
+  forUserId      String
+  forUser        User         @relation("forUser", fields: [forUserId], references: [id])
+  wrappedKey     String // base64 AES-GCM(group key) wrapped via ECDH(from→for)
+  iv             String
+  keyVersion     Int          @default(1)
+  createdAt      DateTime     @default(now())
+
+  @@unique([conversationId, forUserId, keyVersion])
+  @@index([forUserId])
+}
+
+// ── MODERATION / BAN RECORDS ────────────────────────────────
+// On-device safety verification (6/6 passes) reports severe violation
+// content; the server re-validates and enforces a ban. The deviceToken
+// is indexed so NEW REGISTRATIONS from a banned device are blocked.
+// Deliberately NO foreign keys — bans must survive account deletion.
+model BanRecord {
+  id           String   @id @default(cuid())
+  userId       String?
+  username     String?
+  email        String?
+  deviceToken  String
+  reason       String
+  category     String // CSAM | SEVERE_ABUSE | TERRORISM | EXPLOITATION
+  confidence   Float
+  /** Opaque evidence metadata (JSON) — no plaintext content. */
+  evidenceMeta String?
+  createdAt    DateTime @default(now())
+  active       Boolean  @default(true)
+
+  @@index([deviceToken])
+}
+
+// ── Matrix federation link ──────────────────────────────────
+// One real Matrix account (any homeserver) bridged into ERKAMA.
+// The access token lives server-side ONLY inside the bridge process
+// scope; the browser never receives it (it gets the bridgeToken for
+// its SSE stream). Deleting the row revokes federation access.
+model MatrixLink {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  homeserverUrl String
+  matrixUserId  String
+  accessToken   String // matrix access token (server-side only)
+  deviceId      String?
+  /** Token the bridge accepts for this user (SSE + proxied calls). */
+  bridgeToken   String    @unique
+  syncState     String?
+  createdAt     DateTime  @default(now())
+  lastSyncAt    DateTime?
+}
+
+// ── QR LINK (UCXP-LINK-v1) — scan-to-sign-in device pairing ─────────
+// The JOINING device posts an ephemeral ECDH P-256 public key and receives
+// a short code to render as a QR. An already-unlocked device approves; the
+// vault payload (private identity keys) travels ECIES-sealed to the joining
+// device's key — the relay only ever stores ciphertext it cannot open.
+// Rows are single-use and expire after 120 s; the approveToken arms one
+// deliver call (≤ 60 s). No IP, no user agent — pairing is metadata-blind.
+// ── WHATSAPP-STYLE STATUS (24h ephemeral, E2EE) ──────────────
+// The client seals the status payload ({t:'status', text, bg, ts})
+// with a fresh random AES-256-GCM key and wraps THAT key per viewer
+// via ECDH(identityPriv → viewerPub, domain = statusId) — exactly the
+// ConversationKey pattern. The server only ever stores ciphertext +
+// per-viewer wrapped keys it cannot open. Rows expire after 24 h and
+// are swept on every GET/POST. No plaintext, no view receipts.
+model StatusPost {
+  id           String      @id @default(cuid())
+  userId       String
+  user         User        @relation("statusAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  /** base64 AES-256-GCM ciphertext of the sealed status payload. */
+  ciphertext   String
+  /** base64 12-byte GCM nonce. */
+  iv           String
+  createdAt    DateTime    @default(now())
+  /** Hard TTL — createdAt + 24 h, set SERVER-SIDE (client cannot extend). */
+  expiresAt    DateTime
+  keys         StatusKey[]
+
+  @@index([expiresAt])
+  @@index([userId, createdAt])
+}
+
+/** Per-viewer ECDH-wrapped copy of the status content key. */
+model StatusKey {
+  id         String     @id @default(cuid())
+  statusId   String
+  status     StatusPost @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  forUserId  String
+  forUser    User       @relation("statusKeysFor", fields: [forUserId], references: [id], onDelete: Cascade)
+  /** base64 AES-GCM(status key) wrapped via ECDH(poster → viewer). */
+  wrappedKey String
+  iv         String
+  keyVersion Int        @default(1)
+
+  @@unique([statusId, forUserId])
+  @@index([forUserId])
+}
+
+model PairingCode {
+  id           String    @id @default(cuid())
+  code         String    @unique // 8-char unambiguous A-Z code (also the QR payload)
+  linkPub      String // JSON JWK — joining device's ephemeral ECDH public key
+  linkFrag     String // 16-hex SHA-256 fragment of the canonical linkPub (QR-bound integrity)
+  deviceToken  String? // joining device's opaque token (ban enforcement, no PII)
+  userId       String? // set at approve time — the account the device joins
+  status       String    @default("PENDING") // PENDING | APPROVED | CONSUMED | EXPIRED
+  approveToken String? // single-use deliver authorization (hashed at rest)
+  sessionToken String? // raw session token handed to the joining device on poll
+  wrappedVault String? // JSON {ephPub, iv, ct} — ECIES-sealed vault payload
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime // createdAt + 120 s
+  consumedAt   DateTime?
+
+  @@index([status, expiresAt])
+}
+
+// ── PRIVACY SETTINGS (server-enforced privacy controls) ─────
+// The central Privacy Dashboard writes here. The server ENFORCES
+// these on every affected route (message send, directory search,
+// presence/lastSeen, call ringing, status audience) — they are not
+// cosmetic toggles. Client-only prefs (blur strength, fail-closed,
+// defaults) ride in `clientPrefs` JSON and are honored on-device.
+model PrivacySetting {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation("privacyOwner", fields: [userId], references: [id], onDelete: Cascade)
+  // ── identity & discovery ──
+  /** EVERYONE | CONTACTS | NOBODY — who can find this account in directory search. */
+  searchVisible     Boolean  @default(true)
+  /** Hide online status from non-entitled viewers (server strips presence). */
+  showOnline        Boolean  @default(true)
+  /** Hide last-seen timestamp from non-entitled viewers (server nulls lastSeenAt). */
+  showLastSeen      Boolean  @default(true)
+  /** Hide profile photo from non-entitled viewers (server strips avatar). */
+  showAvatar        Boolean  @default(true)
+  /** EVERYONE | CONTACTS | NOBODY — who may start a DM with this account. */
+  whoCanMessage     String   @default("EVERYONE")
+  /** EVERYONE | CONTACTS | NOBODY — who may ring this account (call + video-call). */
+  whoCanCall        String   @default("EVERYONE")
+  /** Who may add this account to group conversations. */
+  whoCanInvite      String   @default("EVERYONE")
+  /** Read receipts / typing already exist in UserSettings; mirrored here is NOT done — single source. */
+  /** Client-only prefs: face-privacy defaults, EXIF policy, PII-guard policy, call fail-closed, etc. (JSON). */
+  clientPrefs  String   @default("{}")
+  updatedAt    DateTime @updatedAt
+}
+
+// ── BLOCK / RESTRICT (social privacy) ───────────────────────
+// One-way: blocker refuses ALL interaction with the blocked user.
+// Enforced server-side on: message send (both directions), contact
+// add, call ring push, status audience. Rows are intentionally
+// minimal — no reason, no timestamps beyond audit.
+model BlockRecord {
+  id          String   @id @default(cuid())
+  blockerId   String
+  blocker     User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId   String
+  blocked     User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  /** Optional client note (private to the blocker, ≤ 200 chars). */
+  note        String?
+  createdAt   DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+// ── WEBAUTHN PASSKEYS (phishing-resistant 2FA) ─────────────
+// Public-key credentials only — the private key NEVER leaves the
+// user's authenticator (TPM/Secure Enclave/platform). The server
+// stores credentialId + COSE public key + sign counter.
+model WebAuthnCredential {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation("passkeyOwner", fields: [userId], references: [id], onDelete: Cascade)
+  credentialId   String   @unique // base64url
+  publicKey      String // COSE CBOR public key, base64url
+  /** Signature counter for cloned-authenticator detection. */
+  counter        Int      @default(0)
+  deviceType     String? // singleDevice | multiDevice (passkey)
+  backedUp       Boolean  @default(false)
+  transports     String? // internal | hybrid | usb | nfc | ble (comma list)
+  name           String? // user-assigned label
+  createdAt      DateTime @default(now())
+  lastUsedAt     DateTime?
+
+  @@index([userId])
+}

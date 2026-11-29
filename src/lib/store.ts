@@ -1,0 +1,4170 @@
+'use client'
+
+// ─────────────────────────────────────────────────────────────
+// ERKAMA client brain — zustand store.
+// Owns: auth phases, the SSSS vault, conversation keys
+// (ECDH-derived for DIRECT, Megolm-style wrapped for GROUP),
+// encryption/decryption orchestration, realtime bindings.
+// Plaintext exists ONLY here in memory — never on the server.
+// ─────────────────────────────────────────────────────────────
+
+import { create } from 'zustand'
+import * as e2ee from '@/lib/e2ee/core'
+import {
+  eciesOpenWithLink,
+  eciesSealToLink,
+  type LinkKeypair,
+} from '@/lib/link-crypto'
+import {
+  clearSessionToken,
+  clearVault,
+  loadSessionToken,
+  loadVault,
+  packVault,
+  saveSessionToken,
+  saveVault,
+  sealDeviceJson,
+  unsealDeviceJson,
+  unpackVault,
+  wipeDeviceSeal,
+  type Vault,
+} from '@/lib/e2ee/vault'
+import { api, ApiError, asConversationList, setAuthToken } from '@/lib/api'
+import { ensurePersistentStorage } from '@/lib/pwa'
+import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs, type ServerPrivacy } from '@/lib/privacy/contracts'
+import { guardOutgoingText, guardOutgoingMedia, deviceToken as getDeviceToken } from '@/lib/safety-guard'
+import { ensureAudioCtx, notifyIncomingMessage, primeNotifications } from '@/lib/sound'
+import {
+  clearUnreadBadge,
+  ensurePushSubscription,
+  isFirefox,
+  refreshUnreadBadge,
+  removePushSubscription,
+  showSystemNotification,
+} from '@/lib/notify'
+import {
+  connectRealtime,
+  disconnectRealtime,
+  rtGlyph,
+  rtJoin,
+  rtMessage,
+  rtReceipt,
+  rtTyping,
+  rtVerified,
+} from '@/lib/realtime'
+import {
+  DEFAULT_SETTINGS,
+  type CipherEnvelope,
+  type CommunityDTO,
+  type ContactDTO,
+  type ConversationDTO,
+  type ErJWK,
+  type GlyphPattern,
+  type MessageDTO,
+  type MessageKind,
+  type PairPollResponse,
+  type PublicUser,
+  type SoundId,
+  type StatusAudienceMemberDTO,
+  type StatusDTO,
+  type UserSettings,
+} from '@/lib/contracts'
+import {
+  STATUS_MAX_TEXT,
+  newStatusId,
+  openStatus,
+  sealStatus,
+  type StatusPlaintext,
+} from '@/lib/status'
+
+export type Phase = 'boot' | 'auth' | 'unlock' | 'app' | 'banned'
+
+/**
+ * GUARD — a 2xx response that is not a valid AuthPayload (cold-start hiccup,
+ * gateway 200-with-error-body, truncated JSON) used to crash the client with
+ * `cannot access property "status", user is undefined`. Surface it instead as
+ * a clean, retriable ApiError so the auth screen shows a real message.
+ */
+function assertAuthPayload<T extends { user?: unknown }>(payload: T | null | undefined, fallback: string): T & { user: { id: string; status?: string; bannedReason?: string | null } } {
+  const user = (payload as { user?: { id?: unknown } } | null | undefined)?.user
+  if (!payload || !user || typeof user.id !== 'string') {
+    throw new ApiError(502, fallback)
+  }
+  return payload as T & { user: { id: string; status?: string; bannedReason?: string | null } }
+}
+
+export interface Toast {
+  id: number
+  kind: 'info' | 'ok' | 'error'
+  text: string
+}
+
+/** WhatsApp-style heads-up banner (click → open the conversation). */
+export interface RichNotification {
+  id: number
+  kind: 'message' | 'call' | 'system'
+  title: string
+  body: string
+  avatar: string | null
+  accent: string
+  conversationId: string | null
+  createdAt: number
+}
+
+export interface Thread {
+  messages: MessageDTO[]
+  /** msgId → decrypted plaintext (null = UNABLE TO DECRYPT) */
+  plaintext: Record<string, string | null>
+  /** msgId → decrypted image object URL */
+  mediaUrls: Record<string, string>
+  /** msgId → true when the sender's Ed25519 signature was VERIFIED before
+   *  decryption (audit H-2). Unsigned legacy messages decrypt for back-compat
+   *  but stay false → the UI renders an UNVERIFIED SENDER chip on them. */
+  senderVerified: Record<string, boolean>
+  loading: boolean
+}
+
+interface PendingUnlock {
+  blob: string
+  salt: string
+}
+
+// SECURITY (audit F-6): room keys and verification fingerprints used to be
+// stored under GLOBAL keys — on a shared browser, a 401→re-login as a
+// different account inherited the previous account's room keys AND its
+// "Verified" badges. Both maps are now namespaced per user id.
+const LS_ROOMKEYS_BASE = 'erkama.roomkeys'
+const LS_VERIFIED_BASE = 'erkama.verified'
+
+function userScopedKey(base: string, userId: string | null | undefined): string | null {
+  return userId ? `${base}.${userId}` : null
+}
+
+function lsRead<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key)
+    return raw ? { ...fallback, ...(JSON.parse(raw) as T) } : fallback
+  } catch {
+    return fallback
+  }
+}
+function lsWrite(key: string, value: unknown) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* private mode */
+  }
+}
+function lsWriteUser(base: string, userId: string | null | undefined, value: unknown) {
+  const key = userScopedKey(base, userId)
+  if (key) lsWrite(key, value)
+}
+function lsRemoveUser(base: string, userId: string | null | undefined) {
+  const key = userScopedKey(base, userId)
+  if (!key) return
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    /* private mode */
+  }
+}
+
+// SECURITY (audit F-2): Megolm-style room keys are LONG-LIVE AES-256 keys —
+// they used to sit in PLAINTEXT localStorage (any XSS = every group
+// compromised). Now they are sealed under the non-extractable device key
+// (see vault.ts) before touching web storage; the plaintext legacy entry is
+// migrated on first read and removed.
+type RoomKeyMap = Record<string, { keyB64: string; version: number }>
+
+/** Pre-F-2 GLOBAL plaintext key (and the key the old key-shield wrongly
+ *  wrote) — migrated into the sealed per-user store on load, then removed. */
+const LS_ROOMKEYS_LEGACY_GLOBAL = 'erkama.roomkeys'
+
+/** AUDIT F16 — persist single-writer generation counters (latest-wins). */
+let roomKeysPersistGen = 0
+let ratchetPersistGen = 0
+let prekeyPersistGen = 0
+
+function persistRoomKeys(userId: string | null | undefined, roomKeys: RoomKeyMap): void {
+  if (!userId) return
+  // AUDIT F16: single-writer latest-wins — two rapid calls (e.g. X3DH adopt
+  // + group rotate in the same tick) used to race the async seal and an
+  // OLDER snapshot could land last, silently regressing the persisted keys.
+  const gen = ++roomKeysPersistGen
+  const encKey = `${LS_ROOMKEYS_BASE}.enc.${userId}`
+  const plainKey = userScopedKey(LS_ROOMKEYS_BASE, userId)
+  void (async () => {
+    const sealed = await sealDeviceJson(JSON.stringify(roomKeys))
+    if (gen !== roomKeysPersistGen) return // a newer snapshot exists — drop this stale write
+    try {
+      if (sealed) {
+        window.localStorage.setItem(encKey, sealed)
+        if (plainKey) window.localStorage.removeItem(plainKey)
+      } else if (plainKey) {
+        // PRIVACY (audit C5-F8): the seal is unavailable (no IndexedDB/
+        // WebCrypto device key). The old fallback wrote LONG-LIVE group keys
+        // as PLAINTEXT localStorage — an XSS scraper or disk image got every
+        // group conversation. Mirror the vault's downgrade: sessionStorage
+        // only (dies with the tab, survives the session).
+        window.sessionStorage.setItem(plainKey, JSON.stringify(roomKeys))
+        window.localStorage.removeItem(plainKey)
+      }
+    } catch {
+      /* storage blocked — room keys stay in memory */
+    }
+  })()
+}
+
+async function loadRoomKeys(userId: string): Promise<RoomKeyMap> {
+  try {
+    // Legacy GLOBAL plaintext key — the pre-F-2 shape AND the key the old
+    // key-shield rotation/restore paths wrongly wrote to (security audit 6-b
+    // #1/#2). Migrate it into the sealed per-user store, then delete it.
+    let legacy: RoomKeyMap | null = null
+    try {
+      const legacyRaw = window.localStorage.getItem(LS_ROOMKEYS_LEGACY_GLOBAL)
+      if (legacyRaw) {
+        const parsed = JSON.parse(legacyRaw) as RoomKeyMap
+        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+          legacy = parsed
+        }
+      }
+    } catch {
+      /* corrupt legacy blob — ignore */
+    }
+
+    const enc = window.localStorage.getItem(`${LS_ROOMKEYS_BASE}.enc.${userId}`)
+    if (enc) {
+      const unsealed = await unsealDeviceJson<RoomKeyMap>(enc)
+      if (unsealed && typeof unsealed === 'object') {
+        if (legacy) {
+          // Sealed (authoritative) wins over the stale global plaintext blob.
+          const merged = { ...legacy, ...unsealed }
+          persistRoomKeys(userId, merged)
+          try {
+            window.localStorage.removeItem(LS_ROOMKEYS_LEGACY_GLOBAL)
+          } catch {
+            /* best-effort cleanup */
+          }
+          return merged
+        }
+        return unsealed
+      }
+    }
+    const plainKey = userScopedKey(LS_ROOMKEYS_BASE, userId)
+    // Plaintext fallback now lives in sessionStorage (C5-F8); accept the
+    // legacy localStorage copy only to migrate it away.
+    const rawLegacyPlain = plainKey ? window.localStorage.getItem(plainKey) : null
+    if (rawLegacyPlain) {
+      try {
+        const parsed = JSON.parse(rawLegacyPlain) as RoomKeyMap
+        if (parsed && typeof parsed === 'object') {
+          const merged = legacy ? { ...legacy, ...parsed } : parsed
+          persistRoomKeys(userId, merged) // migrate → sealed (or sessionStorage), delete plaintext
+          try {
+            window.localStorage.removeItem(plainKey!)
+          } catch {
+            /* best-effort */
+          }
+          if (legacy) {
+            try {
+              window.localStorage.removeItem(LS_ROOMKEYS_LEGACY_GLOBAL)
+            } catch {
+              /* best-effort cleanup */
+            }
+          }
+          return merged
+        }
+      } catch {
+        /* corrupt legacy blob — heal from server instead */
+      }
+    }
+    const raw = plainKey ? window.sessionStorage.getItem(plainKey) : null
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as RoomKeyMap
+        if (parsed && typeof parsed === 'object') {
+          const merged = legacy ? { ...legacy, ...parsed } : parsed
+          persistRoomKeys(userId, merged) // migrate → sealed, delete plaintext
+          if (legacy) {
+            try {
+              window.localStorage.removeItem(LS_ROOMKEYS_LEGACY_GLOBAL)
+            } catch {
+              /* best-effort cleanup */
+            }
+          }
+          return merged
+        }
+      } catch {
+        /* corrupt — heal from server instead */
+      }
+    }
+    if (legacy) {
+      // Only the legacy global blob exists — adopt it sealed, then remove it.
+      persistRoomKeys(userId, legacy)
+      try {
+        window.localStorage.removeItem(LS_ROOMKEYS_LEGACY_GLOBAL)
+      } catch {
+        /* best-effort cleanup */
+      }
+      return legacy
+    }
+  } catch {
+    /* private mode */
+  }
+  return {}
+}
+
+// ── X3DH PREKEY PRIVATES (sealed device-local — never transmitted) ──
+// The server stores PUBLIC halves only. Private halves of the signed
+// prekey + one-time prekeys live here so the device can answer X3DH
+// initiations (responder side). Consumed ids are pruned against the
+// server's own status report at every login.
+interface PrekeyPrivs {
+  signed: { keyId: number; privJwk: ErJWK } | null
+  /** Previous signed prekey — retained for one rotation so X3DH-INIT rows
+   * that grabbed the OLD signed prekey (grabbed before another device/this
+   * device rotated) can still be answered (audit F6/A3). Signal keeps the
+   * same grace window. */
+  signedPrev?: { keyId: number; privJwk: ErJWK } | null
+  oneTime: Record<string, ErJWK>
+  /** Audit F1: consumed one-time privates are NOT deleted at first sight.
+   * id → first-seen-consumed timestamp; hard-delete only after the grace
+   * window. An X3DH-INIT that consumed this OPK may still be waiting to be
+   * answered (boot ordering, offline responder) — deleting the private
+   * immediately made those sessions permanently unanswerable, which was the
+   * root cause of the random "couldn't decrypt — no keys" reports. */
+  consumedAt?: Record<string, number>
+}
+
+/** Consumed one-time prekey privates are kept answerable for 24h. */
+const OPK_GRACE_MS = 24 * 60 * 60 * 1000
+
+const LS_PREKEYS_BASE = 'erkama.prekeys'
+
+function persistPrekeyPrivs(userId: string | null | undefined, privs: PrekeyPrivs): void {
+  if (!userId) return
+  // AUDIT F16: single-writer latest-wins (see persistRoomKeys).
+  const gen = ++prekeyPersistGen
+  void (async () => {
+    try {
+      const sealed = await sealDeviceJson(JSON.stringify(privs))
+      if (gen !== prekeyPersistGen) return // newer snapshot in flight
+      if (sealed) {
+        window.localStorage.setItem(`${LS_PREKEYS_BASE}.enc.${userId}`, sealed)
+      } else {
+        // Device sealing unavailable — keep privates in sessionStorage (cleared
+        // when the browser closes) rather than ever hitting disk plaintext.
+        window.sessionStorage.setItem(`${LS_PREKEYS_BASE}.plain.${userId}`, JSON.stringify(privs))
+      }
+    } catch {
+      /* storage blocked — prekeys stay in memory for this session only */
+    }
+  })()
+}
+
+async function loadPrekeyPrivs(userId: string): Promise<PrekeyPrivs> {
+  try {
+    const enc = window.localStorage.getItem(`${LS_PREKEYS_BASE}.enc.${userId}`)
+    if (enc) {
+      const unsealed = await unsealDeviceJson<PrekeyPrivs>(enc)
+      if (unsealed && typeof unsealed === 'object') {
+        return {
+          signed: unsealed.signed ?? null,
+          signedPrev: unsealed.signedPrev ?? null,
+          oneTime: unsealed.oneTime ?? {},
+          consumedAt: unsealed.consumedAt ?? {},
+        }
+      }
+    }
+    const plain = window.sessionStorage.getItem(`${LS_PREKEYS_BASE}.plain.${userId}`)
+    if (plain) {
+      const parsed = JSON.parse(plain) as PrekeyPrivs
+      if (parsed && typeof parsed === 'object') return parsed
+    }
+  } catch {
+    /* private mode */
+  }
+  return { signed: null, oneTime: {} }
+}
+
+/**
+ * Ensure the account has a publishable X3DH bundle: one signed prekey + a
+ * topped-up pool of one-time prekeys. Public halves are uploaded (signature
+ * enforced server-side); private halves stay in this device's sealed store.
+ * Consumed one-time ids reported by the server are pruned locally.
+ */
+async function ensurePrekeys(set: SetState, get: GetState): Promise<void> {
+  const { me, vault } = get()
+  if (!me || !vault) return
+  try {
+    const status = await api.prekeyStatus()
+    const privs = await loadPrekeyPrivs(me.id)
+
+    // AUDIT F1 — consumed one-time privates are stamped, not deleted: the
+    // responder side of a pending X3DH-INIT still needs the OPK private to
+    // recompute the session root, and at boot this prune used to beat the
+    // handshake processor → permanent "no keys" divergence for that session.
+    // Privates are now hard-deleted only after OPK_GRACE_MS (24h).
+    let changed = false
+    const privsNow = Date.now()
+    for (const consumedId of status.consumedKeyIds) {
+      const key = String(consumedId)
+      if (privs.oneTime[key]) {
+        if (!privs.consumedAt?.[key]) {
+          privs.consumedAt = { ...(privs.consumedAt ?? {}), [key]: privsNow }
+          changed = true
+        } else if (privsNow - privs.consumedAt[key] > OPK_GRACE_MS) {
+          delete privs.oneTime[key]
+          const { [key]: _drop, ...rest } = privs.consumedAt
+          privs.consumedAt = rest
+          changed = true
+        }
+      } else if (privs.consumedAt?.[key] && privsNow - privs.consumedAt[key] > OPK_GRACE_MS) {
+        // Stale stamp for an already-gone private — tidy the map.
+        const { [key]: _drop, ...rest } = privs.consumedAt
+        privs.consumedAt = rest
+        changed = true
+      }
+    }
+
+    // Publish a signed prekey when the server has none (or we lack its private).
+    const upload: Array<{ keyId: number; pubJwk: ErJWK; signature: string; isOneTime: boolean }> = []
+    // BUGFIX (keyId collision): ids used to be epoch-seconds, so a signed
+    // prekey and one-time keys minted minutes apart could COLLIDE on
+    // (userId, keyId) — the server upsert overwrote the row, the published
+    // bundle no longer matched the private this device held, and X3DH
+    // adoption silently failed ("couldn't decrypt — no keys"). Random
+    // 31-bit ids make collisions vanishingly unlikely.
+    const randomKeyId = (): number => {
+      const buf = new Uint32Array(1)
+      globalThis.crypto.getRandomValues(buf)
+      return buf[0] % 2_147_483_647
+    }
+    if (status.signedPrekeyId === null || !privs.signed || privs.signed.keyId !== status.signedPrekeyId) {
+      const kp = await e2ee.generateEphemeralPair()
+      const keyId = randomKeyId()
+      const signature = await e2ee.signPrekey(vault.signingPrivJwk, me.id, keyId, kp.pubJwk)
+      upload.push({ keyId, pubJwk: kp.pubJwk, signature, isOneTime: false })
+      // AUDIT A3/F6 — keep the previous signed prekey answerable for one
+      // rotation instead of overwriting it (in-flight X3DH-INIT rows that
+      // grabbed the old bundle stay answerable).
+      if (privs.signed) privs.signedPrev = privs.signed
+      privs.signed = { keyId, privJwk: kp.privJwk }
+      changed = true
+    }
+
+    // Top the one-time pool up to 8 usable prekeys.
+    const missing = Math.max(0, 8 - status.oneTimeRemaining)
+    for (let i = 0; i < missing; i++) {
+      const kp = await e2ee.generateEphemeralPair()
+      const keyId = randomKeyId()
+      const signature = await e2ee.signPrekey(vault.signingPrivJwk, me.id, keyId, kp.pubJwk)
+      upload.push({ keyId, pubJwk: kp.pubJwk, signature, isOneTime: true })
+      privs.oneTime[String(keyId)] = kp.privJwk
+      changed = true
+    }
+
+    if (upload.length > 0) await api.uploadPrekeys({ prekeys: upload })
+    if (changed) persistPrekeyPrivs(me.id, privs)
+  } catch {
+    /* prekeys are an upgrade — never block the session on them */
+  }
+}
+
+// ── UCXP-MEGOLM-v2 ratchet state (sealed device-local) ─────
+// Out: per-conversation SENDER chain (seed, salt, index, current CK).
+// In: per conversation|sender|salt receiver cursors (highest CK derived).
+const LS_RATCHET_BASE = 'erkama.ratchet'
+
+type RatchetOutMap = Record<string, import('@/lib/e2ee/core').RatchetState>
+type RatchetInMap = Record<string, import('@/lib/e2ee/core').RatchetCursor>
+
+function persistRatchetStates(
+  userId: string | null | undefined,
+  out: RatchetOutMap,
+  inMap: RatchetInMap,
+): void {
+  if (!userId) return
+  // AUDIT F16: single-writer latest-wins (see persistRoomKeys) — two rapid
+  // sends could otherwise persist an OLDER chain snapshot.
+  const gen = ++ratchetPersistGen
+  void (async () => {
+    try {
+      const sealed = await sealDeviceJson(JSON.stringify({ out, in: inMap }))
+      if (gen !== ratchetPersistGen) return // newer snapshot in flight
+      if (sealed) {
+        window.localStorage.setItem(`${LS_RATCHET_BASE}.enc.${userId}`, sealed)
+      } else {
+        window.sessionStorage.setItem(`${LS_RATCHET_BASE}.plain.${userId}`, JSON.stringify({ out, in: inMap }))
+      }
+    } catch {
+      /* storage blocked — chain states stay in memory */
+    }
+  })()
+}
+
+async function loadRatchetStates(userId: string): Promise<{ out: RatchetOutMap; inMap: RatchetInMap }> {
+  try {
+    const enc = window.localStorage.getItem(`${LS_RATCHET_BASE}.enc.${userId}`)
+    if (enc) {
+      const unsealed = await unsealDeviceJson<{ out?: RatchetOutMap; in?: RatchetInMap }>(enc)
+      if (unsealed && typeof unsealed === 'object') {
+        return { out: unsealed.out ?? {}, inMap: unsealed.in ?? {} }
+      }
+    }
+    const plain = window.sessionStorage.getItem(`${LS_RATCHET_BASE}.plain.${userId}`)
+    if (plain) {
+      const parsed = JSON.parse(plain) as { out?: RatchetOutMap; in?: RatchetInMap }
+      if (parsed && typeof parsed === 'object') return { out: parsed.out ?? {}, inMap: parsed.in ?? {} }
+    }
+  } catch {
+    /* private mode */
+  }
+  return { out: {}, inMap: {} }
+}
+
+interface ErkamaState {
+  phase: Phase
+  bootError: string | null
+  /** Server-enforced ban reason (BANNED accounts see BannedScreen). */
+  bannedReason: string | null
+  me: (PublicUser & { settings: UserSettings }) | null
+  vault: Vault | null
+  pendingUnlock: PendingUnlock | null
+  sessionToken: string | null
+  rememberMe: boolean
+  realtimeOk: boolean
+
+  conversations: ConversationDTO[]
+  convLoading: boolean
+  activeId: string | null
+  threads: Record<string, Thread>
+  users: Record<string, PublicUser>
+  presence: Record<string, boolean>
+  typing: Record<string, Record<string, number>>
+  peerRead: Record<string, string>
+  verified: Record<string, string>
+  roomKeys: Record<string, { keyB64: string; version: number }>
+  keyCache: Record<string, CryptoKey>
+  /** UCXP-MEGOLM-v2 sender chains (per conversation) — sealed-persisted. */
+  ratchetOut: RatchetOutMap
+  /** UCXP-MEGOLM-v2 receiver cursors (per conversation|sender|salt). */
+  ratchetIn: RatchetInMap
+  cipherLog: CipherEnvelope[]
+  toasts: Toast[]
+  glyph: { pattern: GlyphPattern; ts: number } | null
+  /** Personal address book — pulled live from the user's own DB rows. */
+  contacts: ContactDTO[]
+  contactsLoading: boolean
+  /** STATUS — WhatsApp-style 24h ephemeral updates (E2EE, relay-blind).
+   *  Rows carry ciphertext only; plaintext lives in statusThreads. */
+  statuses: StatusDTO[]
+  statusThreads: Record<string, StatusPlaintext | null>
+  statusesLoading: boolean
+  /** AUDIT F14 — the MUTUAL status audience (contacts ∪ followers, with
+   *  public identity keys) straight from GET /api/status. postStatus wraps
+   *  a content key for every member so followers see the status too. */
+  statusAudience: StatusAudienceMemberDTO[]
+  /** WhatsApp-style heads-up banners. */
+  notifications: RichNotification[]
+  /** LIVE USER COUNTER — { registered, online } from the public /api/stats
+   *  (relay-pushed online count). Rendered on the auth gate + sidebar. */
+  liveStats: { registered: number; online: number } | null
+  refreshLiveStats: () => Promise<void>
+
+  // ── PRIVACY CENTER (server-enforced settings + blocks) ──
+  privacyServer: ServerPrivacy | null
+  privacyClient: ClientPrivacyPrefs
+  privacyLoaded: boolean
+  blockedIds: string[]
+  loadPrivacy: () => Promise<void>
+  setPrivacyServer: (patch: Partial<ServerPrivacy>) => Promise<void>
+  setPrivacyClient: (patch: Partial<ClientPrivacyPrefs>) => Promise<void>
+  blockUser: (userId: string) => Promise<void>
+  unblockUser: (userId: string) => Promise<void>
+
+  // lifecycle
+  boot: () => Promise<void>
+  register: (p: {
+    displayName: string
+    /** OPTIONAL — username-only accounts never need an email. */
+    email?: string
+    /** OPTIONAL — public @handle; auto-slugged from the display name when
+     *  omitted. Explicit so users always know EXACTLY what they sign in with. */
+    username?: string
+    password: string
+    rememberMe: boolean
+  }) => Promise<void>
+  login: (p: { email: string; password: string; rememberMe: boolean }) => Promise<void>
+  unlockVault: (p: { password: string; rememberMe: boolean }) => Promise<void>
+  /** PANIC LOCK — instantly re-seal the vault and drop every in-memory
+   *  secret (keys, ratchets, threads, plaintext). The server session is
+   *  KEPT, so re-entering the vault password restores the app in place —
+   *  no re-login, no data loss. Trigger: hotkey (Ctrl/Cmd+Shift+L),
+   *  settings row, or the idle auto-lock timer. */
+  lockNow: () => Promise<void>
+  logout: () => Promise<void>
+  panicWipe: () => Promise<void>
+  /** Password-confirmed cryptographic account deletion (server wipes DB rows
+   * + disk tiers + uploads; ban records survive). Returns success. */
+  deleteAccount: (password: string) => Promise<boolean>
+  /** Local-only security event appended to the ACTIVE thread (never networked). */
+  logLocalSystemEvent: (text: string) => void
+
+  // data
+  loadConversations: () => Promise<void>
+  openConversation: (id: string) => Promise<void>
+  closeConversation: () => void
+  /** Returns false when encryption failed (draft is kept for retry). */
+  sendText: (text: string, ttlSeconds: number, replyToId?: string | null) => Promise<boolean>
+  sendImage: (
+    file: File,
+    caption: string,
+    ttlSeconds: number,
+    replyToId?: string | null,
+    /** VIEW-ONCE: receiver gets a single view; blob is wiped after viewing. */
+    viewOnce?: boolean,
+  ) => Promise<boolean>
+  /** E2EE emoji reaction — sealed {t:'reaction', targetId, emoji} envelope
+   *  (kind 'REACTION'). Never touches the conversation list order or the
+   *  sidebar preview (updateConvMeta=false). Toggle-off is a retract. */
+  sendReaction: (targetId: string, emoji: string) => Promise<boolean>
+  /** E2EE voice note — mic recording (webm/opus) rides the FILE kind with
+   *  meta {t:'voice', duration, wave}. Waveform is INSIDE the encrypted
+   *  envelope: the relay never learns it is audio. */
+  sendVoice: (
+    blob: Blob,
+    durationMs: number,
+    wave: number[],
+    ttlSeconds: number,
+    replyToId?: string | null,
+  ) => Promise<boolean>
+
+  // ── SUPER-APP WAVE (all sealed E2EE envelopes, relay-blind) ──
+  /** SECRET INK — hold-to-reveal text (kind INK, {t:'ink', text}). */
+  sendInk: (text: string, ttlSeconds: number, replyToId?: string | null) => Promise<boolean>
+  /** TIME CAPSULE — sealed on-device until `unlockAt` (epoch ms) (kind CAPSULE). */
+  sendCapsule: (
+    text: string,
+    unlockAt: number,
+    ttlSeconds: number,
+    replyToId?: string | null,
+  ) => Promise<boolean>
+  /** BURN AFTER READ — melts for the reader on open; a burnack SIGNAL makes
+   *  the sender's client auto-retract it everywhere seconds later. */
+  sendBurn: (text: string, replyToId?: string | null) => Promise<boolean>
+  /** Protocol signal envelope (kind SIGNAL) — burnack, never rendered. */
+  sendBurnAck: (targetId: string) => Promise<boolean>
+  /** In-chat E2EE poll (kind POLL, {t:'poll', qid, question, options[]}). */
+  sendPoll: (question: string, options: string[], replyToId?: string | null) => Promise<boolean>
+  /** Poll vote envelope (kind VOTE) — metadata-grade, never bumps the list. */
+  sendVote: (qid: string, optionIdx: number) => Promise<boolean>
+  /** Provably fair roll (kind ROLL) — commit = SHA-256(salt|value) shipped
+   *  in the envelope; recipients verify the hash themselves. */
+  sendRoll: (game: 'coin' | 'dice', sides?: number) => Promise<boolean>
+  /** E2EE wallet ledger entry (kind IOU) — running balance, settle support. */
+  sendIou: (
+    op: 'add' | 'settle',
+    amountCents: number,
+    currency: string,
+    who: 'me' | 'them',
+    note: string,
+  ) => Promise<boolean>
+
+  // ── QR LINK (scan-to-sign-in device pairing, UCXP-LINK-v1) ──
+  /** TRUSTED device: approve a scanned code and deliver the ECIES-sealed
+   *  vault payload to the joining device. True on success. */
+  linkApproveAndDeliver: (p: { code: string; linkPub: ErJWK }) => Promise<boolean>
+  /** JOINING device: consume an APPROVED poll response — unwrap the vault
+   *  payload, persist it device-sealed and enter the app. */
+  linkFinish: (p: Extract<PairPollResponse, { status: 'APPROVED' }>, linkPriv: LinkKeypair) => Promise<void>
+  loadMediaUrl: (msgId: string) => Promise<string | null>
+  /** Version-aware content key for message envelopes (TEXT/IMAGE/FILE metadata).
+   *  Single source of truth — components must NOT re-derive keys themselves. */
+  resolveContentKey: (convId: string) => Promise<CryptoKey | null>
+  /** Version-aware media key for image/file BYTES (same E2EE key domain). */
+  resolveMediaKey: (convId: string, pinnedVersion?: number) => Promise<CryptoKey | null>
+  markRead: (id: string) => Promise<void>
+  createDirect: (userId: string) => Promise<string | null>
+  createGroup: (name: string, userIds: string[]) => Promise<string | null>
+  createCommunity: (name: string, topic: string) => Promise<CommunityDTO | null>
+  updateSettings: (patch: Partial<UserSettings>) => Promise<void>
+  updateProfile: (patch: {
+    displayName?: string
+    bio?: string | null
+    accent?: string
+    avatar?: string | null
+  }) => Promise<void>
+
+  // contacts (address book)
+  loadContacts: () => Promise<void>
+  addContact: (userId: string, nickname?: string | null) => Promise<boolean>
+  removeContact: (userId: string) => Promise<void>
+
+  // status — WhatsApp-style 24h ephemeral updates (E2EE)
+  loadStatuses: () => Promise<void>
+  postStatus: (text: string, bg: string) => Promise<boolean>
+  deleteStatus: (id: string) => Promise<void>
+
+  // notifications
+  pushNotification: (n: Omit<RichNotification, 'id' | 'createdAt'>) => number
+  updateNotificationBody: (id: number, body: string) => void
+  dismissNotification: (id: number) => void
+
+  // interaction
+  setTyping: (isTyping: boolean) => void
+  fingerprintWith: (userId: string) => Promise<string | null>
+  confirmVerify: (userId: string, fingerprint: string) => void
+  /** QR CONTACT BEAM: anchor a verification fingerprint proven by a
+   *  scanned contact QR (the identity key arrived out-of-band, screen
+   *  to screen — the server copy was compared before this runs). */
+  confirmVerifyViaQr: (userId: string, fingerprint: string) => void
+  unverifyUser: (userId: string) => void
+  /** Single sanctioned write path for room keys (security audit 6-b #1):
+   *  updates live state AND persists sealed under the device key. Every
+   *  component that touches room keys MUST go through this — never write
+   *  the raw map to localStorage directly. */
+  updateRoomKeys: (next: Record<string, { keyB64: string; version: number }>) => void
+  pushToast: (kind: Toast['kind'], text: string) => void
+  dismissToast: (id: number) => void
+  triggerGlyph: (pattern: GlyphPattern) => void
+  clearGlyph: () => void
+}
+
+/** AUDIT F15 — blob-URL LIFECYCLE. Every decrypted image/voice/file created
+ *  an object URL that was never revoked: blobs hold the FULL decrypted media
+ *  in memory for the tab's life, so a media-heavy session slowly ate
+ *  hundreds of MB. A registry tracks every URL we mint; when the cap is
+ *  exceeded the OLDEST urls from NON-ACTIVE conversations are revoked and
+ *  dropped from their thread map (the bubble simply re-fetches + re-decrypts
+ *  on next view — same path as a fresh app boot). */
+const MEDIA_BLOB_CAP = 48
+const mediaBlobRegistry = new Map<string, { convId: string; msgId: string }>()
+
+function revokeMediaBlobUrl(
+  set: SetState,
+  get: GetState,
+  url: string,
+): void {
+  const entry = mediaBlobRegistry.get(url)
+  mediaBlobRegistry.delete(url)
+  try {
+    URL.revokeObjectURL(url)
+  } catch {
+    /* already revoked */
+  }
+  if (!entry) return
+  set((s) => {
+    const thread = s.threads[entry.convId]
+    if (!thread?.mediaUrls?.[entry.msgId]) return {}
+    const { [entry.msgId]: _drop, ...rest } = thread.mediaUrls
+    return { threads: { ...s.threads, [entry.convId]: { ...thread, mediaUrls: rest } } }
+  })
+}
+
+function registerMediaBlobUrl(
+  set: SetState,
+  get: GetState,
+  convId: string,
+  msgId: string,
+  url: string,
+): void {
+  mediaBlobRegistry.set(url, { convId, msgId })
+  if (mediaBlobRegistry.size <= MEDIA_BLOB_CAP) return
+  const activeId = get().activeId
+  // Oldest-first eviction; never evict the ACTIVE conversation's blobs
+  // (they may be rendered right now).
+  for (const [u, e] of mediaBlobRegistry) {
+    if (mediaBlobRegistry.size <= MEDIA_BLOB_CAP) break
+    if (e.convId === activeId) continue
+    revokeMediaBlobUrl(set, get, u)
+  }
+}
+
+function revokeAllMediaBlobUrls(): void {
+  for (const url of mediaBlobRegistry.keys()) {
+    try {
+      URL.revokeObjectURL(url)
+    } catch {
+      /* already revoked */
+    }
+  }
+  mediaBlobRegistry.clear()
+}
+
+let toastSeq = 1
+let notifSeq = 1
+const typingTimeouts = new Map<string, ReturnType<typeof setTimeout>>()
+
+/** Total unread across every conversation — drives the tab-title + favicon badge. */
+function totalUnread(state: {
+  conversations: Array<{ id: string; unread?: number }>
+}): number {
+  return state.conversations.reduce((sum, c) => sum + (c.unread ?? 0), 0)
+}
+
+/** Monotonic id for heads-up notifications. */
+function notificationSeq(): number {
+  return notifSeq++
+}
+
+export const useErkama = create<ErkamaState>()((set, get) => ({
+  phase: 'boot',
+  bootError: null,
+  bannedReason: null,
+  me: null,
+  vault: null,
+  pendingUnlock: null,
+  sessionToken: null,
+  rememberMe: false,
+  realtimeOk: false,
+
+  conversations: [],
+  convLoading: false,
+  activeId: null,
+  threads: {},
+  users: {},
+  presence: {},
+  typing: {},
+  peerRead: {},
+  verified: {},
+  roomKeys: {},
+  keyCache: {},
+  ratchetOut: {},
+  ratchetIn: {},
+  cipherLog: [],
+  toasts: [],
+  glyph: null,
+  contacts: [],
+  contactsLoading: false,
+  statuses: [],
+  statusThreads: {},
+  statusesLoading: false,
+  statusAudience: [],
+  notifications: [],
+  liveStats: null,
+
+  // ── PRIVACY CENTER ───────────────────────────────────────
+  privacyServer: null,
+  privacyClient: { ...DEFAULT_CLIENT_PREFS },
+  privacyLoaded: false,
+  blockedIds: [],
+
+  async loadPrivacy() {
+    try {
+      const state = await api.getPrivacy()
+      const blocks = await api.getBlocks()
+      set({ privacyServer: state.server, privacyClient: state.client, blockedIds: blocks.blocks.map((b) => b.userId), privacyLoaded: true })
+    } catch {
+      // defaults keep the app usable if the route is unreachable
+      set({ privacyLoaded: true })
+    }
+  },
+
+  async setPrivacyServer(patch) {
+    const prev = get().privacyServer
+    if (prev) set({ privacyServer: { ...prev, ...patch } }) // optimistic
+    try {
+      const state = await api.putPrivacy({ server: patch as Record<string, unknown> })
+      set({ privacyServer: state.server })
+    } catch {
+      if (prev) set({ privacyServer: prev })
+      throw new Error('PRIVACY UPDATE FAILED')
+    }
+  },
+
+  async setPrivacyClient(patch) {
+    const prev = get().privacyClient
+    set({ privacyClient: { ...prev, ...patch } }) // optimistic
+    try {
+      const state = await api.putPrivacy({ client: patch as Record<string, unknown> })
+      set({ privacyClient: state.client })
+    } catch {
+      set({ privacyClient: prev })
+      throw new Error('PRIVACY UPDATE FAILED')
+    }
+  },
+
+  async blockUser(userId) {
+    await api.blockUser(userId)
+    set((s) => ({ blockedIds: [...s.blockedIds, userId] }))
+  },
+
+  async unblockUser(userId) {
+    await api.unblockUser(userId)
+    set((s) => ({ blockedIds: s.blockedIds.filter((id) => id !== userId) }))
+  },
+
+  // ── lifecycle ─────────────────────────────────────────────
+
+  async boot() {
+    // Live user counter — public data, works pre-auth (auth gate shows it).
+    void get().refreshLiveStats()
+    try {
+      // F-1: the device-sealed vault (async — IndexedDB unseal). Kicked off
+      // in PARALLEL with the server probe so boot latency stays unchanged.
+      const vaultPromise = loadVault()
+      // ── RELOAD-LOGOUT FIX ── restore the persisted session token (sealed
+      // under the device key) and probe the server with it as a Bearer
+      // header. This works even when SameSite cookies never reach the API
+      // (cross-site preview iframe). A 401 falls back to cookie-only auth.
+      const storedToken = await loadSessionToken()
+      if (storedToken) setAuthToken(storedToken)
+      let storedTokenConsumed = false
+      // ── ROBUST BOOT ── A hung/slow server must never strand the user on
+      // the splash forever (live-gateway blank-UI fix): 3 attempts with a
+      // hard 8s timeout each, then a visible RETRY surface, not a hang.
+      let payload: Awaited<ReturnType<typeof api.me>> | null = null
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          payload = await Promise.race([
+            api.me(),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+          ])
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) {
+            // Stale/invalid persisted token — drop it and give the COOKIE a
+            // one-shot chance (a live cookie session must not be killed by
+            // an expired sealed token).
+            if (storedToken && !storedTokenConsumed) {
+              storedTokenConsumed = true
+              setAuthToken(null)
+              clearSessionToken()
+              continue
+            }
+            throw err
+          }
+          payload = null
+        }
+        if (payload) break
+      }
+      if (!payload) throw new Error('BOOT TIMEOUT — SERVER UNREACHABLE')
+      assertAuthPayload(payload, 'SERVER RESPONSE INVALID — RETRY')
+      const me = payload.user
+      set((s) => ({
+        users: { ...s.users, [me.id]: me },
+      }))
+
+      // Server-side ban enforcement: banned accounts never boot into the app.
+      if (me.status === 'BANNED') {
+        set({ me, bannedReason: me.bannedReason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+        return
+      }
+
+      // The server ECHOES the token it accepted — re-anchor it (storage +
+      // Bearer) so realtime + push survive the reload too.
+      if (payload.sessionToken) {
+        setAuthToken(payload.sessionToken)
+        saveSessionToken(payload.sessionToken)
+      }
+
+      const storedVault = await vaultPromise
+      const vaultValid =
+        storedVault && (!storedVault.userId || storedVault.userId === me.id)
+          ? storedVault
+          : null
+
+      if (vaultValid) {
+        set({
+          me,
+          vault: vaultValid,
+          sessionToken: payload.sessionToken ?? null,
+          rememberMe: true,
+          phase: 'app',
+        })
+        void postAuthInit(set, get)
+      } else if (payload.vault) {
+        sealedVaultCache = payload.vault
+        set({ me, pendingUnlock: payload.vault, sessionToken: payload.sessionToken ?? null, phase: 'unlock' })
+      } else {
+        set({ me, phase: 'auth' })
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        set({ phase: 'auth' })
+      } else {
+        set({ phase: 'auth', bootError: 'SERVER UNREACHABLE — RETRY' })
+      }
+    }
+  },
+
+  async register({ displayName, email, username, password, rememberMe }) {
+    const keys = await e2ee.generateIdentityKeys()
+    const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password)
+    const payload = assertAuthPayload(
+      await api.register({
+      email: email || undefined,
+      username: username || undefined,
+      password,
+      displayName,
+      publicIdentityKey: keys.identityPubJwk,
+      signingPublicKey: keys.signingPubJwk,
+        vaultBlob: packed.blob,
+        vaultSalt: packed.salt,
+        rememberMe,
+        // SECURITY (audit 6-a #1): the server now REQUIRES the device token —
+        // registration without it used to skip the banned-device gate
+        // entirely. The token is a random 32-byte hex blob in localStorage
+        // (no fingerprinting, no PII).
+        deviceToken: await getDeviceToken(),
+      }),
+      'ACCOUNT CREATED BUT SERVER RESPONSE WAS INVALID — TRY AGAIN',
+    )
+    const vault: Vault = {
+      identityPrivJwk: keys.identityPrivJwk,
+      signingPrivJwk: keys.signingPrivJwk,
+      userId: payload.user.id,
+      savedAt: Date.now(),
+    }
+    saveVault(vault, rememberMe)
+    adoptSessionToken(payload.sessionToken)
+    set((s) => ({
+      me: payload.user,
+      vault,
+      sessionToken: payload.sessionToken ?? null,
+      rememberMe,
+      users: { ...s.users, [payload.user.id]: payload.user },
+      phase: 'app',
+    }))
+    void postAuthInit(set, get)
+  },
+
+  async login({ email, password, rememberMe }) {
+    let payload: Awaited<ReturnType<typeof api.login>>
+    try {
+      payload = assertAuthPayload(
+        await api.login({ email, password, rememberMe }),
+        'SERVER RESPONSE INVALID — TRY AGAIN',
+      )
+    } catch (err) {
+      // ACCOUNT BANNED (or banned-device registration block): the server
+      // responds 403 { banned: true, reason } — surface the BannedScreen.
+      if (err instanceof ApiError && err.status === 403) {
+        set({ bannedReason: err.message || 'SEVERE POLICY VIOLATION', phase: 'banned' })
+        return
+      }
+      throw err
+    }
+    if (payload.user.status === 'BANNED') {
+      set({ me: payload.user, bannedReason: payload.user.bannedReason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+      return
+    }
+    if (!payload.vault) {
+      // ── IDENTITY RE-PROVISIONING ─────────────────────────────
+      // Login succeeded but the server has no sealed vault (owner-level
+      // password reset, or a blob that was irrecoverably lost). The
+      // ACCOUNT always survives — username, password, chats, durability
+      // anchor. Only the cryptographic identity is re-issued: fresh keys
+      // are generated locally, sealed with the password just entered and
+      // anchored in the key-transparency chain + durability ledger.
+      // Old ciphertexts sealed to the previous identity keys stay
+      // unreadable (that is what end-to-end encryption guarantees).
+      const keys = await e2ee.generateIdentityKeys()
+      const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password)
+      await api.reprovision({
+        publicIdentityKey: keys.identityPubJwk,
+        signingPublicKey: keys.signingPubJwk,
+        vaultBlob: packed.blob,
+        vaultSalt: packed.salt,
+      })
+      const freshVault: Vault = {
+        identityPrivJwk: keys.identityPrivJwk,
+        signingPrivJwk: keys.signingPrivJwk,
+        userId: payload.user.id,
+        savedAt: Date.now(),
+      }
+      saveVault(freshVault, rememberMe)
+      adoptSessionToken(payload.sessionToken)
+      set((s) => ({
+        me: payload.user,
+        vault: freshVault,
+        sessionToken: payload.sessionToken ?? null,
+        rememberMe,
+        users: { ...s.users, [payload.user.id]: payload.user },
+        phase: 'app',
+      }))
+      void postAuthInit(set, get)
+      return
+    }
+    const vault = await unpackVault(payload.vault.blob, payload.vault.salt, password)
+    saveVault({ ...vault, userId: payload.user.id }, rememberMe)
+    adoptSessionToken(payload.sessionToken)
+    set((s) => ({
+      me: payload.user,
+      vault: { ...vault, userId: payload.user.id },
+      sessionToken: payload.sessionToken ?? null,
+      rememberMe,
+      users: { ...s.users, [payload.user.id]: payload.user },
+      phase: 'app',
+    }))
+    void postAuthInit(set, get)
+  },
+
+  async unlockVault({ password, rememberMe }) {
+    const { pendingUnlock, me } = get()
+    if (!pendingUnlock || !me) return
+    // Stash the sealed blob so PANIC LOCK can re-lock instantly (offline too)
+    // without another server round trip.
+    sealedVaultCache = pendingUnlock
+    const vault = await unpackVault(pendingUnlock.blob, pendingUnlock.salt, password)
+    saveVault({ ...vault, userId: me.id }, rememberMe)
+    adoptSessionToken(get().sessionToken)
+    set({
+      vault: { ...vault, userId: me.id },
+      pendingUnlock: null,
+      rememberMe,
+      phase: 'app',
+    })
+    void postAuthInit(set, get)
+  },
+
+  async logout() {
+    void removePushSubscription(get().sessionToken)
+    try {
+      await api.logout()
+    } catch {
+      /* best effort */
+    }
+    disconnectRealtime()
+    clearVault()
+    // Reload-logout fix cleanup: the persisted session token must die with
+    // the session (both the sealed store and the in-memory Bearer header).
+    clearSessionToken()
+    setAuthToken(null)
+    // SECURITY (audit F-6): drop this account's scoped key maps — the next
+    // login (possibly as a different account) must not inherit them.
+    const myId = get().me?.id
+    lsRemoveUser(LS_ROOMKEYS_BASE, myId)
+    lsRemoveUser(LS_VERIFIED_BASE, myId)
+    if (myId) {
+      try {
+        window.localStorage.removeItem(`${LS_ROOMKEYS_BASE}.enc.${myId}`)
+      } catch {
+        /* ignore */
+      }
+    }
+    // SECURITY (audit C1-F3 / C5-F14): ratchet chains and X3DH prekey
+    // PRIVATES are also per-user key material — a shared-device next login
+    // (or a later same-origin XSS) must not be able to unseal them.
+    lsRemoveUser(LS_RATCHET_BASE, myId)
+    lsRemoveUser(LS_PREKEYS_BASE, myId)
+    try {
+      window.localStorage.removeItem(`${LS_RATCHET_BASE}.enc.${myId}`)
+      window.localStorage.removeItem(`${LS_PREKEYS_BASE}.enc.${myId}`)
+      window.sessionStorage.removeItem(`${LS_RATCHET_BASE}.plain.${myId}`)
+      window.sessionStorage.removeItem(`${LS_PREKEYS_BASE}.plain.${myId}`)
+    } catch {
+      /* private mode */
+    }
+    // Cross-account preference/marker residue (audit C5-F16).
+    // BUG SWEEP R3-F13: status seen-state is per-user now — wipe THIS
+    // account's map (plus the legacy unscoped key from older builds).
+    try {
+      window.localStorage.removeItem(`ucxp.statusSeen.${myId}`)
+      window.localStorage.removeItem('ucxp.statusSeen')
+      window.localStorage.removeItem('erkama.customRingtone')
+    } catch {
+      /* ignore */
+    }
+    // SECURITY (audit 6-b #3): drafts are plaintext unsent messages — wipe
+    // this account's draft map on logout so a following login on a shared
+    // device can never read them.
+    if (myId) {
+      try {
+        window.localStorage.removeItem(`ucxp.drafts.${myId}`)
+      } catch {
+        /* ignore */
+      }
+    }
+    clearUnreadBadge()
+    revokeAllMediaBlobUrls()
+    set((s) => ({
+      phase: 'auth',
+      me: null,
+      vault: null,
+      sessionToken: null,
+      pendingUnlock: null,
+      conversations: [],
+      activeId: null,
+      threads: {},
+      presence: {},
+      typing: {},
+      peerRead: {},
+      verified: {},
+      roomKeys: {},
+      keyCache: {},
+      ratchetOut: {},
+      ratchetIn: {},
+      cipherLog: [],
+      realtimeOk: false,
+      contacts: [],
+      statuses: [],
+      statusThreads: {},
+      statusAudience: [],
+      notifications: [],
+      toasts: s.toasts,
+    }))
+  },
+
+  // ── PANIC LOCK ───────────────────────────────────────────────
+  // One keystroke re-seals the vault and shreds every in-memory secret:
+  // keys, ratchet chains, threads/plaintext, presence, notifications.
+  // The SERVER SESSION survives (this is a lock, not a logout), so the
+  // vault password brings the app back exactly where it was. Anyone
+  // standing behind the user sees only the unlock screen.
+  async lockNow() {
+    const st = get()
+    if (st.phase !== 'app') return
+    let blob = sealedVaultCache
+    if (!blob) {
+      // The sealed blob is always available from the server for the live
+      // session; the cache above covers the offline case.
+      try {
+        const payload = await api.me()
+        if (payload?.vault) {
+          blob = payload.vault
+          sealedVaultCache = blob
+        }
+      } catch {
+        /* offline — fall through */
+      }
+    }
+    if (!blob) {
+      st.pushToast('error', 'PANIC LOCK UNAVAILABLE — GO ONLINE ONCE, THEN IT WORKS EVERYWHERE')
+      return
+    }
+    // Keep the incoming-call state consistent: a lock while ringing declines
+    // silently instead of ringing into the locked screen.
+    try {
+      const { useCall } = await import('@/lib/calls')
+      if (useCall.getState().phase === 'ringing-in') useCall.getState().declineCall()
+      else if (useCall.getState().phase !== 'idle') useCall.getState().hangup('LOCKED')
+    } catch {
+      /* call module unavailable — never block the lock */
+    }
+    disconnectRealtime()
+    revokeAllMediaBlobUrls()
+    clearUnreadBadge()
+    set((s) => ({
+      phase: 'unlock',
+      pendingUnlock: blob,
+      me: s.me,
+      vault: null,
+      sessionToken: s.sessionToken,
+      conversations: [],
+      activeId: null,
+      threads: {},
+      presence: {},
+      typing: {},
+      peerRead: {},
+      verified: {},
+      roomKeys: {},
+      keyCache: {},
+      ratchetOut: {},
+      ratchetIn: {},
+      cipherLog: [],
+      notifications: [],
+      statuses: [],
+      statusThreads: {},
+      statusAudience: [],
+      realtimeOk: false,
+    }))
+    st.pushToast('info', 'APP LOCKED — VAULT SEALED')
+  },
+
+  async panicWipe() {
+    void removePushSubscription(get().sessionToken)
+    try {
+      await api.logout()
+    } catch {
+      /* best effort */
+    }
+    disconnectRealtime()
+    // SECURITY (audit F-1): destroy the device-seal key with everything else.
+    wipeDeviceSeal()
+    try {
+      // SECURITY (audit W-12): nuke only THIS app's storage. The old
+      // blanket localStorage.clear() also destroyed unrelated origin data
+      // (theme prefs of embedded tools, other dev apps on the origin).
+      const doomedPrefixes = ['ucxp.', 'erkama.']
+      for (const store of [window.localStorage, window.sessionStorage]) {
+        const doomed: string[] = []
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i)
+          if (k && doomedPrefixes.some((p) => k.startsWith(p))) doomed.push(k)
+        }
+        for (const k of doomed) store.removeItem(k)
+      }
+    } catch {
+      /* ignore */
+    }
+    window.location.reload()
+  },
+
+  // ── cryptographic account deletion ──
+  async deleteAccount(password) {
+    try {
+      await api.deleteAccount({ password })
+      disconnectRealtime()
+      clearVault()
+      lsRemoveUser(LS_ROOMKEYS_BASE, get().me?.id)
+      lsRemoveUser(LS_VERIFIED_BASE, get().me?.id)
+      // SECURITY (audit C1-F3): ratchet chains + X3DH prekey privates also
+      // die with the account on this device.
+      lsRemoveUser(LS_RATCHET_BASE, get().me?.id)
+      lsRemoveUser(LS_PREKEYS_BASE, get().me?.id)
+      const wipedId = get().me?.id
+      if (wipedId) {
+        try {
+          window.localStorage.removeItem(`${LS_ROOMKEYS_BASE}.enc.${wipedId}`)
+          window.localStorage.removeItem(`${LS_RATCHET_BASE}.enc.${wipedId}`)
+          window.localStorage.removeItem(`${LS_PREKEYS_BASE}.enc.${wipedId}`)
+          window.sessionStorage.removeItem(`${LS_RATCHET_BASE}.plain.${wipedId}`)
+          window.sessionStorage.removeItem(`${LS_PREKEYS_BASE}.plain.${wipedId}`)
+        } catch {
+          /* ignore */
+        }
+        // Drafts die with the account (audit 6-b #3).
+        try {
+          window.localStorage.removeItem(`ucxp.drafts.${wipedId}`)
+        } catch {
+          /* ignore */
+        }
+      }
+      clearUnreadBadge()
+      try {
+        window.localStorage.removeItem('ucxp.beta-accepted')
+      } catch {
+        /* ignore */
+      }
+      revokeAllMediaBlobUrls()
+      set((s) => ({
+        phase: 'auth',
+        me: null,
+        vault: null,
+        sessionToken: null,
+        pendingUnlock: null,
+        bannedReason: null,
+        conversations: [],
+        activeId: null,
+        threads: {},
+        presence: {},
+        typing: {},
+        peerRead: {},
+        verified: {},
+        roomKeys: {},
+        keyCache: {},
+        // BUG SWEEP R2-F7: match logout() — the wiped identity's Megolm
+        // sender/receiver chains and the status audience must not survive
+        // into the next login on a shared device (the persisted ratchet
+        // stores ARE wiped; only the in-memory maps were left behind).
+        ratchetOut: {},
+        ratchetIn: {},
+        cipherLog: [],
+        realtimeOk: false,
+        contacts: [],
+        statuses: [],
+        statusThreads: {},
+        statusAudience: [],
+        notifications: [],
+        toasts: s.toasts,
+      }))
+      get().pushToast('ok', 'ACCOUNT WIPED')
+      return true
+    } catch {
+      get().pushToast('error', 'ACCOUNT DELETION FAILED')
+      return false
+    }
+  },
+
+  // ── local-only security events (Screen Shield) ──
+  logLocalSystemEvent(text) {
+    const { activeId } = get()
+    if (!activeId) return
+    const msg: MessageDTO = {
+      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      conversationId: activeId,
+      senderId: 'system',
+      kind: 'SYSTEM',
+      replyToId: null,
+      ciphertext: '',
+      iv: '',
+      signature: null,
+      mediaId: null,
+      media: null,
+      ttlSeconds: null,
+      expiresAt: null,
+      createdAt: new Date().toISOString(),
+      sender: {
+        id: 'system',
+        displayName: 'SYSTEM',
+        accent: '#D71921',
+        avatar: null,
+        // SYSTEM events carry no crypto identity — placeholder JWKs satisfy
+        // the DTO shape; they are never used for verification on SYSTEM msgs.
+        publicIdentityKey: { kty: 'EC', crv: 'P-256' } as ErJWK,
+        signingPublicKey: { kty: 'EC', crv: 'P-256' } as ErJWK,
+      },
+    }
+    appendMessage(set, get, activeId, msg, text, false)
+  },
+
+  // ── data ──────────────────────────────────────────────────
+
+  async loadConversations() {
+    const { me, vault } = get()
+    if (!me || !vault) return
+    set({ convLoading: true })
+    try {
+      const data = asConversationList(await api.conversations())
+      const users = { ...get().users }
+      for (const c of data) for (const m of c.members) users[m.id] = m
+      set({ conversations: data, users, convLoading: false })
+      refreshUnreadBadge(totalUnread(get()))
+      // Key healing: hand the room key to members that joined after the
+      // last key distribution (fire-and-forget — never blocks the list).
+      void healGroupKeys(set, get)
+      // UCXP-MEGOLM-v2: answer any X3DH-INIT handshakes addressed to me
+      // (responder side of new DIRECT sessions) — fire-and-forget.
+      void processDirectHandshakes(set, get)
+      // Membership changes bump Conversation.keyEpoch — rotate the group
+      // session so removed members lose access to FUTURE traffic.
+      void rotateOnEpochChange(set, get)
+    } catch (err) {
+      set({ convLoading: false })
+      if (!(err instanceof ApiError && err.status === 401)) {
+        get().pushToast('error', 'FAILED TO LOAD CONVERSATIONS')
+      }
+    }
+  },
+
+  async openConversation(id) {
+    set({ activeId: id })
+    rtJoin(id)
+
+    if (!get().threads[id]?.messages?.length) {
+      set((s) => ({
+        threads: {
+          ...s.threads,
+          [id]: s.threads[id] ?? { messages: [], plaintext: {}, mediaUrls: {}, senderVerified: {}, loading: true },
+        },
+      }))
+    }
+    try {
+      const { messages } = await api.messages(id)
+      set((s) => ({
+        threads: {
+          ...s.threads,
+          [id]: { messages, plaintext: s.threads[id]?.plaintext ?? {}, mediaUrls: s.threads[id]?.mediaUrls ?? {}, senderVerified: s.threads[id]?.senderVerified ?? {}, loading: false },
+        },
+      }))
+      void decryptThread(set, get, id, messages)
+    } catch {
+      set((s) => ({
+        threads: { ...s.threads, [id]: { ...(s.threads[id] ?? emptyThread()), loading: false } },
+      }))
+      get().pushToast('error', 'FAILED TO LOAD MESSAGES')
+    }
+    await get().markRead(id)
+    // STALE GUARD (audit 6-b #6): compare the CURRENT selection. The old
+    // check used an `activeId` captured BEFORE `set({ activeId: id })`, so
+    // it fired on the normal first-open path (skipping the roster refresh
+    // + key healing) and passed when the user had already switched away.
+    if (get().activeId !== id) return
+    // refresh conversation meta (unread reset)
+    try {
+      const { conversation } = await api.conversation(id)
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === id
+            ? { ...c, unread: 0, members: conversation.members, keyHolders: conversation.keyHolders }
+            : c,
+        ),
+        users: (() => {
+          const u = { ...s.users }
+          for (const m of conversation.members) u[m.id] = m
+          return u
+        })(),
+      }))
+      // Fresh roster — heal late joiners while I hold the current key.
+      void healGroupKeys(set, get)
+    } catch {
+      /* non-fatal */
+    }
+  },
+
+  closeConversation() {
+    set({ activeId: null })
+  },
+
+  async resolveContentKey(convId) {
+    const conv = get().conversations.find((c) => c.id === convId)
+    if (!conv) return null
+    return getConversationKey(set, get, conv)
+  },
+
+  async resolveMediaKey(convId, pinnedVersion?: number) {
+    const conv = get().conversations.find((c) => c.id === convId)
+    if (!conv) return null
+    return getMediaKey(set, get, conv, pinnedVersion)
+  },
+
+  async sendText(text, ttlSeconds, replyToId) {
+    const { activeId, vault, me } = get()
+    if (!activeId || !vault || !me) return false
+    const conv = get().conversations.find((c) => c.id === activeId)
+    if (!conv) return false
+
+    try {
+      // ── ON-DEVICE SAFETY GUARD ── runs BEFORE encryption and BEFORE any
+      // network. 6/6 consensus → the message is blocked and an encrypted ban
+      // request is submitted to the server (moderation endpoint).
+      const guard = await guardOutgoingText(text)
+      if (guard.blocked) {
+        if (guard.banned) {
+          set({ bannedReason: guard.reason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+        } else {
+          get().pushToast('error', 'MESSAGE BLOCKED BY ON-DEVICE SAFETY GUARD')
+        }
+        return false
+      }
+      // AUDIT F4: resolveSealState rotates the session when the sender chain
+      // nears the 65,536-envelope ceiling (was a permanent send brick).
+      const { st, armorCtx } = await resolveSealState(set, get, conv)
+      const sealed = await e2ee.compositeSeal(st, text, activeId, me.id, 'TEXT', armorCtx)
+      set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
+      persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+      const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+      const { message } = await api.sendMessage(activeId, {
+        kind: 'TEXT',
+        ciphertext: sealed.ciphertext,
+        iv: sealed.iv,
+        signature,
+        ttlSeconds: ttlSeconds > 0 ? ttlSeconds : undefined,
+        replyToId: replyToId ?? undefined,
+      })
+      appendMessage(set, get, activeId, message, text)
+      rtMessage(activeId, message)
+      logEnvelope(set, get, message, text.length)
+      scheduleSelfDestruct(set, get, message)
+      return true
+    } catch (err) {
+      // HONEST ERROR REPORTING (audit C3-F38): the old catch-all labelled
+      // every failure "ENCRYPTION FAILED", which misled users — most send
+      // failures are network or server-side, not crypto. Branch on cause.
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg.includes('NO CONTENT KEY')) {
+        get().pushToast('error', 'MESSAGE NOT SENT — NO ENCRYPTION KEY FOR THIS CHAT YET (THEY MUST COME ONLINE ONCE)')
+      } else if (err instanceof TypeError || /fetch|network|Failed to fetch/i.test(msg)) {
+        get().pushToast('error', 'MESSAGE NOT SENT — NO CONNECTION, TRY AGAIN WHEN ONLINE')
+      } else if (err instanceof ApiError && err.status === 429) {
+        get().pushToast('error', 'MESSAGE NOT SENT — RATE LIMIT, WAIT A MOMENT')
+      } else if (err instanceof ApiError && err.status === 403) {
+        get().pushToast('error', 'MESSAGE NOT SENT — YOU ARE NOT A MEMBER OF THIS CHAT')
+      } else if (err instanceof ApiError) {
+        get().pushToast('error', `MESSAGE NOT SENT — SERVER ERROR (${err.status})`)
+      } else {
+        get().pushToast('error', 'MESSAGE NOT SENT — ENCRYPTION ERROR, REOPEN THE CHAT')
+      }
+      return false
+    }
+  },
+
+  async sendImage(file, caption, ttlSeconds, replyToId, viewOnce = false) {
+    const { activeId, vault, me } = get()
+    if (!activeId || !vault || !me) return false
+    const conv = get().conversations.find((c) => c.id === activeId)
+    if (!conv) return false
+    if (file.size > 5 * 1024 * 1024) {
+      get().pushToast('error', 'FILE TOO LARGE (MAX 5MB — USE THE FILE BUTTON FOR BIGGER)')
+      return false
+    }
+
+    try {
+      // ── ON-DEVICE SAFETY GUARD ── six-crop image scan BEFORE encryption.
+      const guard = await guardOutgoingMedia(file)
+      if (guard.blocked) {
+        if (guard.banned) {
+          set({ bannedReason: guard.reason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+        } else {
+          get().pushToast('error', 'MESSAGE BLOCKED BY ON-DEVICE SAFETY GUARD')
+        }
+        return false
+      }
+      const mediaKey = await getMediaKey(set, get, conv)
+      if (!mediaKey) throw new Error('NO CONTENT KEY')
+
+      const bytes = await file.arrayBuffer()
+      const sealedMedia = await e2ee.encryptBytes(mediaKey, bytes)
+      const up = await api.uploadMedia({
+        ciphertext: sealedMedia.ciphertext,
+        iv: sealedMedia.iv,
+        size: bytes.byteLength,
+      })
+
+      const plainPayload = JSON.stringify({
+        caption,
+        mime: file.type || 'application/octet-stream',
+        name: file.name,
+        // GROUP sessions rotate on roster changes — pin the session version
+        // so this image decrypts with the session it was sealed under.
+        ...(conv.type === 'GROUP' ? { kv: get().roomKeys[conv.id]?.version ?? 0 } : {}),
+        ...(viewOnce ? { viewOnce: true } : {}),
+      })
+      // AUDIT F4: ceiling-aware seal state (auto-rotation past 65,536).
+      const { st, armorCtx } = await resolveSealState(set, get, conv)
+      const sealed = await e2ee.compositeSeal(st, plainPayload, activeId, me.id, 'IMAGE', armorCtx)
+      set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
+      persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+      const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+      const { message } = await api.sendMessage(activeId, {
+        kind: 'IMAGE',
+        ciphertext: sealed.ciphertext,
+        iv: sealed.iv,
+        signature,
+        mediaId: up.id,
+        ttlSeconds: ttlSeconds > 0 ? ttlSeconds : undefined,
+        replyToId: replyToId ?? undefined,
+      })
+      appendMessage(set, get, activeId, message, plainPayload)
+      rtMessage(activeId, message)
+      logEnvelope(set, get, message, bytes.byteLength)
+      scheduleSelfDestruct(set, get, message)
+      get().pushToast('ok', 'ENCRYPTED IMAGE SENT [AES-256-GCM]')
+      return true
+    } catch {
+      get().pushToast('error', 'ENCRYPTED UPLOAD FAILED')
+      return false
+    }
+  },
+
+  // ── E2EE EMOJI REACTIONS ─────────────────────────────────────
+  // A reaction is a first-class sealed envelope (kind 'REACTION',
+  // plaintext JSON {t:'reaction', targetId, emoji}) — the relay sees
+  // only ciphertext, exactly like every other message. It appends to
+  // the thread but deliberately does NOT touch the conversation list
+  // (no lastMessage bump, no reorder): reactions are metadata-grade
+  // signals, not messages.
+  async sendReaction(targetId, emoji) {
+    const { activeId, vault, me } = get()
+    if (!activeId || !vault || !me) return false
+    const conv = get().conversations.find((c) => c.id === activeId)
+    if (!conv) return false
+    if (typeof emoji !== 'string' || emoji.length === 0 || emoji.length > 16) return false
+    try {
+      const plainPayload = JSON.stringify({ t: 'reaction', targetId, emoji })
+      // AUDIT F4: ceiling-aware seal state (auto-rotation past 65,536).
+      const { st, armorCtx } = await resolveSealState(set, get, conv)
+      const sealed = await e2ee.compositeSeal(st, plainPayload, activeId, me.id, 'REACTION', armorCtx)
+      set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
+      persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+      const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+      const { message } = await api.sendMessage(activeId, {
+        kind: 'REACTION',
+        ciphertext: sealed.ciphertext,
+        iv: sealed.iv,
+        signature,
+      })
+      appendMessage(set, get, activeId, message, plainPayload, false)
+      rtMessage(activeId, message)
+      logEnvelope(set, get, message, plainPayload.length)
+      return true
+    } catch {
+      get().pushToast('error', 'REACTION FAILED — NOT SENT')
+      return false
+    }
+  },
+
+  // ── E2EE VOICE NOTES ─────────────────────────────────────────
+  // Recorded mic audio (webm/opus ≤ 8 MB) rides the existing FILE
+  // pipeline: bytes AES-256-GCM encrypted with the conversation MEDIA
+  // key, uploaded as an opaque asset, metadata {t:'voice', durationMs,
+  // wave[]} sealed with the Megolm2 ratchet. The waveform bars live
+  // INSIDE the encrypted envelope — the relay never learns the message
+  // is audio, let alone its shape.
+  async sendVoice(blob, durationMs, wave, ttlSeconds, replyToId) {
+    const { activeId, vault, me } = get()
+    if (!activeId || !vault || !me) return false
+    const conv = get().conversations.find((c) => c.id === activeId)
+    if (!conv) return false
+    if (blob.size > 5 * 1024 * 1024) {
+      // Server cap (POST /api/media rejects > 5MB) — the old 8MB client
+      // limit made longer recordings fail with a generic send error.
+      get().pushToast('error', 'VOICE NOTE TOO LONG (MAX 5MB)')
+      return false
+    }
+    if (blob.size === 0) return false
+    try {
+      const mediaKey = await getMediaKey(set, get, conv)
+      if (!mediaKey) throw new Error('NO CONTENT KEY')
+      const bytes = await blob.arrayBuffer()
+      const sealedMedia = await e2ee.encryptBytes(mediaKey, bytes)
+      const up = await api.uploadMedia({
+        ciphertext: sealedMedia.ciphertext,
+        iv: sealedMedia.iv,
+        size: bytes.byteLength,
+      })
+      const safeWave = Array.isArray(wave)
+        ? wave.slice(0, 48).map((n) => Math.max(2, Math.min(100, Math.round(n))))
+        : []
+      const plainPayload = JSON.stringify({
+        t: 'voice',
+        name: 'voice-note.webm',
+        mime: blob.type || 'audio/webm',
+        size: bytes.byteLength,
+        durationMs: Math.max(0, Math.round(durationMs)),
+        wave: safeWave,
+        // GROUP sessions rotate on roster changes — pin the session version
+        // so this voice note decrypts with the session it was sealed under.
+        ...(conv.type === 'GROUP' ? { kv: get().roomKeys[conv.id]?.version ?? 0 } : {}),
+      })
+      // AUDIT F4: ceiling-aware seal state (auto-rotation past 65,536).
+      const { st, armorCtx } = await resolveSealState(set, get, conv)
+      const sealed = await e2ee.compositeSeal(st, plainPayload, activeId, me.id, 'FILE', armorCtx)
+      set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
+      persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+      const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+      const { message } = await api.sendMessage(activeId, {
+        kind: 'FILE',
+        ciphertext: sealed.ciphertext,
+        iv: sealed.iv,
+        signature,
+        mediaId: up.id,
+        ttlSeconds: ttlSeconds > 0 ? ttlSeconds : undefined,
+        replyToId: replyToId ?? undefined,
+      })
+      appendMessage(set, get, activeId, message, plainPayload)
+      rtMessage(activeId, message)
+      logEnvelope(set, get, message, bytes.byteLength)
+      scheduleSelfDestruct(set, get, message)
+      get().pushToast('ok', 'ENCRYPTED VOICE NOTE SENT [AES-256-GCM]')
+      return true
+    } catch {
+      get().pushToast('error', 'ENCRYPTED VOICE NOTE FAILED')
+      return false
+    }
+  },
+
+  // ═══ SUPER-APP WAVE ═══════════════════════════════════════════
+  // Every feature below rides the UCXP-MEGOLM-v2 ratchet exactly like
+  // TEXT: the payload is sealed BEFORE it leaves this device, signed
+  // with the sender's device key and relayed as opaque ciphertext.
+  // The server cannot tell a poll from a love letter — by design.
+
+  async sendInk(text, ttlSeconds, replyToId) {
+    const clean = text.trim().slice(0, 4000)
+    if (!clean) return false
+    const guard = await guardOutgoingText(clean)
+    if (guard.blocked) {
+      if (guard.banned) {
+        set({ bannedReason: guard.reason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+      } else {
+        get().pushToast('error', 'MESSAGE BLOCKED BY ON-DEVICE SAFETY GUARD')
+      }
+      return false
+    }
+    const ok = await sendSealedKind(set, get, 'INK', JSON.stringify({ t: 'ink', text: clean }), {
+      ttlSeconds,
+      replyToId,
+    })
+    if (!ok) get().pushToast('error', 'INK MESSAGE FAILED — NOT SENT')
+    return ok
+  },
+
+  async sendCapsule(text, unlockAt, ttlSeconds, replyToId) {
+    const clean = text.trim().slice(0, 4000)
+    if (!clean) return false
+    const now = Date.now()
+    if (!Number.isFinite(unlockAt) || unlockAt < now + 60_000 || unlockAt > now + 366 * 86_400_000) {
+      get().pushToast('error', 'CAPSULE UNLOCK TIME OUT OF RANGE')
+      return false
+    }
+    const guard = await guardOutgoingText(clean)
+    if (guard.blocked) {
+      if (guard.banned) {
+        set({ bannedReason: guard.reason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+      } else {
+        get().pushToast('error', 'MESSAGE BLOCKED BY ON-DEVICE SAFETY GUARD')
+      }
+      return false
+    }
+    const ok = await sendSealedKind(
+      set,
+      get,
+      'CAPSULE',
+      JSON.stringify({ t: 'capsule', text: clean, unlockAt: new Date(unlockAt).toISOString() }),
+      { ttlSeconds, replyToId },
+    )
+    if (!ok) get().pushToast('error', 'TIME CAPSULE FAILED — NOT SENT')
+    return ok
+  },
+
+  async sendBurn(text, replyToId) {
+    const clean = text.trim().slice(0, 4000)
+    if (!clean) return false
+    const guard = await guardOutgoingText(clean)
+    if (guard.blocked) {
+      if (guard.banned) {
+        set({ bannedReason: guard.reason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+      } else {
+        get().pushToast('error', 'MESSAGE BLOCKED BY ON-DEVICE SAFETY GUARD')
+      }
+      return false
+    }
+    const ok = await sendSealedKind(set, get, 'BURN', JSON.stringify({ t: 'burn', text: clean }), {
+      replyToId,
+    })
+    if (!ok) get().pushToast('error', 'BURN MESSAGE FAILED — NOT SENT')
+    return ok
+  },
+
+  /** Protocol signal (burnack) — silent, metadata-grade, never bumps. */
+  async sendBurnAck(targetId) {
+    if (!targetId) return false
+    return sendSealedKind(
+      set,
+      get,
+      'SIGNAL',
+      JSON.stringify({ t: 'burnack', targetId }),
+      { updateConvMeta: false },
+    )
+  },
+
+  async sendPoll(question, options, replyToId) {
+    const q = question.trim().slice(0, 200)
+    const opts = options.map((o) => o.trim().slice(0, 80)).filter((o) => o.length > 0).slice(0, 6)
+    if (!q || opts.length < 2) {
+      get().pushToast('error', 'POLL NEEDS A QUESTION + 2 OPTIONS')
+      return false
+    }
+    const guard = await guardOutgoingText([q, ...opts].join(' \u2022 '))
+    if (guard.blocked) {
+      if (guard.banned) {
+        set({ bannedReason: guard.reason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+      } else {
+        get().pushToast('error', 'MESSAGE BLOCKED BY ON-DEVICE SAFETY GUARD')
+      }
+      return false
+    }
+    const qid = randomId12()
+    const ok = await sendSealedKind(
+      set,
+      get,
+      'POLL',
+      JSON.stringify({ t: 'poll', qid, question: q, options: opts }),
+      { replyToId },
+    )
+    if (!ok) get().pushToast('error', 'POLL FAILED — NOT SENT')
+    return ok
+  },
+
+  async sendVote(qid, optionIdx) {
+    if (!qid || !Number.isInteger(optionIdx) || optionIdx < 0 || optionIdx > 63) return false
+    return sendSealedKind(set, get, 'VOTE', JSON.stringify({ t: 'vote', qid, optionIdx }), {
+      updateConvMeta: false,
+    })
+  },
+
+  async sendRoll(game, sides) {
+    const salt = randomId12() + randomId12() // 24 hex chars of commit salt
+    const value = game === 'coin' ? (randomBelow(2) as 0 | 1) : 1 + randomBelow(Math.max(2, Math.min(120, sides ?? 6)))
+    const commit = await sha256HexInput(`${salt}|${value}`)
+    const ok = await sendSealedKind(
+      set,
+      get,
+      'ROLL',
+      JSON.stringify({ t: 'roll', game, sides: game === 'dice' ? Math.max(2, Math.min(120, sides ?? 6)) : 2, value, salt, commit }),
+      {},
+    )
+    if (!ok) get().pushToast('error', 'ROLL FAILED — NOT SENT')
+    return ok
+  },
+
+  async sendIou(op, amountCents, currency, who, note) {
+    const cleanNote = (note ?? '').trim().slice(0, 140)
+    const cents = Math.round(amountCents)
+    if (cents <= 0 || cents > 100_000_000) {
+      get().pushToast('error', 'AMOUNT OUT OF RANGE')
+      return false
+    }
+    const cur = (currency || 'EUR').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'EUR'
+    if (cleanNote) {
+      const guard = await guardOutgoingText(cleanNote)
+      if (guard.blocked) {
+        if (guard.banned) {
+          set({ bannedReason: guard.reason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+        } else {
+          get().pushToast('error', 'MESSAGE BLOCKED BY ON-DEVICE SAFETY GUARD')
+        }
+        return false
+      }
+    }
+    const ok = await sendSealedKind(
+      set,
+      get,
+      'IOU',
+      JSON.stringify({
+        t: 'iou',
+        uid: randomId12(),
+        op,
+        amountCents: cents,
+        currency: cur,
+        who,
+        note: cleanNote,
+      }),
+      {},
+    )
+    if (!ok) get().pushToast('error', 'WALLET ENTRY FAILED — NOT SENT')
+    else get().pushToast('ok', 'E2EE WALLET ENTRY RECORDED')
+    return ok
+  },
+
+  // ── QR LINK — trusted-device approve + ECIES key hand-over ──
+  async linkApproveAndDeliver({ code, linkPub }) {
+    const { vault, me } = get()
+    if (!vault || !me) return false
+    try {
+      const armed = await api.pairApprove({ code })
+      // The vault payload: exactly the private halves the joining device
+      // needs — sealed to ITS ephemeral key, unreadable to the relay.
+      const sealed = await eciesSealToLink(
+        linkPub,
+        JSON.stringify({ identityPrivJwk: vault.identityPrivJwk, signingPrivJwk: vault.signingPrivJwk }),
+      )
+      await api.pairDeliver({
+        approveToken: armed.approveToken,
+        ephPub: sealed.ephPub,
+        iv: sealed.iv,
+        ct: sealed.ct,
+      })
+      get().pushToast('ok', 'DEVICE LINKED — KEYS SEALED END-TO-END')
+      return true
+    } catch (err) {
+      get().pushToast(
+        'error',
+        err instanceof Error && err.message ? err.message : 'LINK FAILED — CODE MAY HAVE EXPIRED',
+      )
+      return false
+    }
+  },
+
+  // ── QR LINK — joining-device consume + login ──
+  async linkFinish(poll, linkPriv) {
+    const vaultJson = await eciesOpenWithLink(linkPriv, poll.wrapped)
+    const parsed = JSON.parse(vaultJson) as { identityPrivJwk?: ErJWK; signingPrivJwk?: ErJWK }
+    if (!parsed.identityPrivJwk || !parsed.signingPrivJwk) {
+      throw new Error('LINK VAULT PAYLOAD MALFORMED')
+    }
+    if (poll.user.status === 'BANNED') {
+      set({ me: poll.user, bannedReason: poll.user.bannedReason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+      return
+    }
+    const vault: Vault = {
+      identityPrivJwk: parsed.identityPrivJwk,
+      signingPrivJwk: parsed.signingPrivJwk,
+      userId: poll.user.id,
+      savedAt: Date.now(),
+    }
+    saveVault(vault, true)
+    adoptSessionToken(poll.sessionToken)
+    set((s) => ({
+      me: poll.user,
+      vault,
+      sessionToken: poll.sessionToken,
+      rememberMe: true,
+      users: { ...s.users, [poll.user.id]: poll.user },
+      phase: 'app',
+    }))
+    void postAuthInit(set, get)
+  },
+
+  async loadMediaUrl(msgId) {
+    const { activeId, threads } = get()
+    if (!activeId) return null
+    const thread = threads[activeId]
+    const cached = thread?.mediaUrls?.[msgId]
+    if (cached) return cached
+    const msg = thread?.messages.find((m) => m.id === msgId)
+    if (!msg?.mediaId) return null
+    const conv = get().conversations.find((c) => c.id === activeId)
+    if (!conv) return null
+    try {
+      const media = await api.media(msg.mediaId)
+      // Media uploaded under a pinned GROUP session version (kv in the
+      // encrypted metadata) must decrypt with THAT session — rotations
+      // otherwise orphan every previously uploaded image/file/voice note.
+      let pinnedKv: number | undefined
+      const rawMeta = thread?.plaintext?.[msgId]
+      if (typeof rawMeta === 'string' && rawMeta.length > 0) {
+        try {
+          const kv = (JSON.parse(rawMeta) as { kv?: unknown }).kv
+          if (typeof kv === 'number' && Number.isFinite(kv)) pinnedKv = kv
+        } catch {
+          /* sealed payload — no pin */
+        }
+      }
+      const mediaKey = await getMediaKey(set, get, conv, pinnedKv)
+      if (!mediaKey) return null
+      const bytes = await e2ee.decryptBytes(mediaKey, media.iv, media.ciphertext)
+      let mime = 'application/octet-stream'
+      const raw = thread?.plaintext?.[msgId]
+      if (raw) {
+        try {
+          mime = (JSON.parse(raw) as { mime?: string }).mime ?? mime
+        } catch {
+          /* keep generic */
+        }
+      }
+      const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
+      // AUDIT F15: track the URL for lifecycle management (LRU eviction +
+      // revoke-on-logout) — blobs previously lived for the tab's whole life.
+      registerMediaBlobUrl(set, get, activeId, msgId, url)
+      // CRITICAL: merge ONLY mediaUrls onto the CURRENT thread. A previous
+      // whole-thread snapshot here raced the realtime decrypt pass — the
+      // stale object (plaintext still unset) was written back AFTER the
+      // decrypt landed, wiping it and leaving IMAGE/FILE bubbles stuck on
+      // "DECRYPTING…" forever on the receiving side.
+      set((s) => {
+        const cur = s.threads[activeId]
+        if (!cur) return {}
+        return {
+          threads: {
+            ...s.threads,
+            [activeId]: { ...cur, mediaUrls: { ...cur.mediaUrls, [msgId]: url } },
+          },
+        }
+      })
+      return url
+    } catch {
+      return null
+    }
+  },
+
+  async markRead(id) {
+    const { me } = get()
+    if (!me) return
+    const settings = me.settings ?? DEFAULT_SETTINGS
+    set((s) => ({
+      conversations: s.conversations.map((c) =>
+        c.id === id ? { ...c, unread: 0, lastReadAt: new Date().toISOString() } : c,
+      ),
+    }))
+    refreshUnreadBadge(totalUnread(get()))
+    if (settings.readReceipts) {
+      try {
+        const { lastReadAt } = await api.markRead(id)
+        rtReceipt(id, lastReadAt)
+      } catch {
+        /* non-fatal */
+      }
+    }
+  },
+
+  async createDirect(userId) {
+    try {
+      const { conversation, created } = await api.createConversation({ type: 'DIRECT', userIds: [userId] })
+      set((s) => ({
+        conversations: [
+          conversation,
+          ...s.conversations.filter((c) => c.id !== conversation.id),
+        ],
+      }))
+      if (created) {
+        // Olm-style X3DH initiation: derive the session root from the peer's
+        // prekey bundle (triple/quad-DH) and publish the handshake. Falls back
+        // silently to the deterministic static root when the peer has no
+        // bundle yet (they never signed in on the upgraded client).
+        const { vault, me } = get()
+        const peer = conversation.members.find((m) => m.id !== me?.id) ?? null
+        if (vault && me && peer) {
+          try {
+            await initiateX3dh(set, get, conversation.id, peer)
+          } catch {
+            /* static-root fallback — still fully ratcheted */
+          }
+        }
+      }
+      await get().openConversation(conversation.id)
+      return conversation.id
+    } catch {
+      get().pushToast('error', 'COULD NOT OPEN CHANNEL')
+      return null
+    }
+  },
+
+  async createGroup(name, userIds) {
+    const { vault, me } = get()
+    if (!vault || !me) return null
+    try {
+      const { conversation, created } = await api.createConversation({
+        type: 'GROUP',
+        userIds,
+        name,
+      })
+      if (created) {
+        // Megolm-style: generate one group key, wrap per member via ECDH.
+        const groupKey = e2ee.generateGroupKey()
+        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+        for (const member of conversation.members) {
+          const sealed = await e2ee.wrapKeyFor(
+            groupKey,
+            vault.identityPrivJwk,
+            member.publicIdentityKey,
+            conversation.id,
+          )
+          wrapped.push({
+            forUserId: member.id,
+            wrappedKey: sealed.wrappedKey,
+            iv: sealed.iv,
+            keyVersion: 1,
+          })
+        }
+        await api.postKeys(conversation.id, { keys: wrapped })
+        const roomKeys = { ...get().roomKeys, [conversation.id]: { keyB64: groupKey, version: 1 } }
+        set({ roomKeys })
+        persistRoomKeys(get().me?.id, roomKeys)
+      }
+      set((s) => ({
+        conversations: [
+          conversation,
+          ...s.conversations.filter((c) => c.id !== conversation.id),
+        ],
+      }))
+      await get().openConversation(conversation.id)
+      return conversation.id
+    } catch {
+      get().pushToast('error', 'GROUP CREATION FAILED')
+      return null
+    }
+  },
+
+  async createCommunity(name, topic) {
+    const { vault, me } = get()
+    if (!vault || !me) return null
+    try {
+      const { conversation } = await api.createCommunity(name, topic)
+      // Megolm-style: the founder generates the group key and wraps it for
+      // themselves — without this the community is permanently un-sendable.
+      const groupKey = e2ee.generateGroupKey()
+      const sealed = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, me.publicIdentityKey, conversation.id)
+      await api.postKeys(conversation.id, {
+        keys: [{ forUserId: me.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: 1 }],
+      })
+      const roomKeys = { ...get().roomKeys, [conversation.id]: { keyB64: groupKey, version: 1 } }
+      set({ roomKeys })
+      persistRoomKeys(get().me?.id, roomKeys)
+      await get().loadConversations()
+      await get().openConversation(conversation.id)
+      return conversation
+    } catch {
+      get().pushToast('error', 'COMMUNITY CREATION FAILED')
+      return null
+    }
+  },
+
+  async updateSettings(patch) {
+    const { me } = get()
+    if (!me) return
+    const next = { ...me.settings, ...patch }
+    set((s) => ({ me: s.me ? { ...s.me, settings: next } : s.me }))
+    try {
+      const { user } = await api.patchProfile({ settings: patch })
+      set((s) => ({ me: s.me ? { ...s.me, settings: user.settings } : s.me }))
+    } catch {
+      get().pushToast('error', 'SETTINGS SYNC FAILED')
+    }
+  },
+
+  async updateProfile(patch) {
+    try {
+      const { user } = await api.patchProfile(patch)
+      set((s) => ({ me: s.me ? { ...s.me, ...user, settings: s.me.settings } : s.me }))
+      get().pushToast('ok', 'PROFILE UPDATED')
+    } catch {
+      get().pushToast('error', 'PROFILE UPDATE FAILED')
+    }
+  },
+
+  // ── contacts (personal address book) ──
+
+  async loadContacts() {
+    const { me } = get()
+    if (!me) return
+    set({ contactsLoading: true })
+    try {
+      const { contacts } = await api.contacts()
+      const users = { ...get().users }
+      for (const c of contacts) users[c.user.id] = c.user
+      set({ contacts, users, contactsLoading: false })
+    } catch {
+      set({ contactsLoading: false })
+    }
+  },
+
+  async addContact(userId, nickname) {
+    try {
+      const { contact } = await api.addContact({ userId, nickname: nickname ?? undefined })
+      set((s) => {
+        const exists = s.contacts.some((c) => c.targetUserId === contact.targetUserId)
+        const contacts = exists
+          ? s.contacts.map((c) => (c.targetUserId === contact.targetUserId ? contact : c))
+          : [...s.contacts, contact]
+        return { contacts, users: { ...s.users, [contact.user.id]: contact.user } }
+      })
+      get().pushToast('ok', 'CONTACT SAVED')
+      return true
+    } catch {
+      get().pushToast('error', 'COULD NOT SAVE CONTACT')
+      return false
+    }
+  },
+
+  async removeContact(userId) {
+    set((s) => ({ contacts: s.contacts.filter((c) => c.targetUserId !== userId) }))
+    try {
+      await api.removeContact(userId)
+    } catch {
+      /* already removed locally — the next load re-syncs */
+    }
+  },
+
+  // ── STATUS — WhatsApp-style 24h ephemeral updates (E2EE) ──
+  // Plaintext exists ONLY in statusThreads (memory) — the server row is
+  // ciphertext + per-viewer wrapped keys it cannot open.
+
+  async loadStatuses() {
+    const { me, vault } = get()
+    if (!me || !vault) return
+    set({ statusesLoading: true })
+    try {
+      const { statuses, audience } = await api.getStatus()
+      // Decrypt every row addressed to us (own rows unwrap the
+      // self-addressed key copy). Tampered rows → null placeholder.
+      const threads: Record<string, StatusPlaintext | null> = {}
+      for (const dto of statuses) {
+        threads[dto.id] = await openStatus(dto, me.id, vault.identityPrivJwk)
+      }
+      const users = { ...get().users }
+      for (const s of statuses) users[s.userId] = s.user
+      // AUDIT F14: keep the MUTUAL audience for the composer.
+      set({ statuses, statusThreads: threads, statusAudience: audience ?? [], users, statusesLoading: false })
+    } catch {
+      set({ statusesLoading: false })
+    }
+  },
+
+  async postStatus(text, bg) {
+    const { me, vault } = get()
+    if (!me || !vault) return false
+    const clean = text.trim()
+    if (!clean) return false
+    if (clean.length > STATUS_MAX_TEXT) {
+      get().pushToast('error', 'STATUS TOO LONG')
+      return false
+    }
+    try {
+      // 1. Fresh content key per status — sealed payload never touches the relay.
+      const { ciphertext, iv, keyB64 } = await sealStatus(clean, bg)
+      const id = newStatusId()
+      // 2. Wrap the content key per viewer: myself (so other devices can
+      //    read my own status) + the MUTUAL audience from the server
+      //    (contacts ∪ followers — AUDIT F14: followers were previously
+      //    silently unable to see my statuses because no key row could
+      //    exist for anyone outside my own address book). Members with a
+      //    stale/missing public key are skipped — they simply won't see
+      //    this one status; the next audience refresh repairs them.
+      const audience = get().statusAudience
+      let viewers: Array<{ id: string; pubJwk: ErJWK }> = []
+      const seenViewers = new Set<string>()
+      if (me.publicIdentityKey) {
+        viewers.push({ id: me.id, pubJwk: me.publicIdentityKey })
+        seenViewers.add(me.id)
+      }
+      for (const a of audience) {
+        if (seenViewers.has(a.id) || viewers.length >= 256) continue
+        if (!a.publicIdentityKey) continue
+        try {
+          viewers.push({ id: a.id, pubJwk: JSON.parse(a.publicIdentityKey) as ErJWK })
+          seenViewers.add(a.id)
+        } catch {
+          /* stale key row — skip this member for this status */
+        }
+      }
+      if (audience.length === 0) {
+        // Audience cache empty (fresh login, no GET yet) — one refresh, then
+        // fall back to the local address book if the server still ships none.
+        await get().loadStatuses()
+        const refreshed = get().statusAudience
+        for (const a of refreshed) {
+          if (seenViewers.has(a.id) || viewers.length >= 256) continue
+          if (!a.publicIdentityKey) continue
+          try {
+            viewers.push({ id: a.id, pubJwk: JSON.parse(a.publicIdentityKey) as ErJWK })
+            seenViewers.add(a.id)
+          } catch {
+            /* stale key row */
+          }
+        }
+        if (refreshed.length === 0) {
+          for (const c of get().contacts) {
+            if (seenViewers.has(c.targetUserId) || viewers.length >= 256) continue
+            if (!c.user?.publicIdentityKey) continue
+            viewers.push({ id: c.targetUserId, pubJwk: c.user.publicIdentityKey })
+            seenViewers.add(c.targetUserId)
+          }
+        }
+      }
+      const keys: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+      for (const v of viewers) {
+        const wrapped = await e2ee.wrapKeyFor(keyB64, vault.identityPrivJwk, v.pubJwk, id)
+        keys.push({ forUserId: v.id, wrappedKey: wrapped.wrappedKey, iv: wrapped.iv, keyVersion: 1 })
+      }
+      // 3. Ship ciphertext + wrapped keys only.
+      await api.postStatus({ id, ciphertext, iv, keys })
+      // 4. Optimistic local thread + re-sync (server sets the authoritative TTL).
+      set((s) => ({
+        statusThreads: {
+          ...s.statusThreads,
+          [id]: { t: 'status', text: clean, bg, ts: Date.now() },
+        },
+      }))
+      await get().loadStatuses()
+      return true
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 429) {
+        get().pushToast('error', 'STATUS LIMIT — TRY LATER')
+      } else {
+        get().pushToast('error', 'STATUS POST FAILED')
+      }
+      return false
+    }
+  },
+
+  async deleteStatus(id) {
+    set((s) => {
+      const threads = { ...s.statusThreads }
+      delete threads[id]
+      return { statuses: s.statuses.filter((st) => st.id !== id), statusThreads: threads }
+    })
+    try {
+      await api.deleteStatus(id)
+    } catch {
+      /* already gone locally — the next load re-syncs */
+    }
+  },
+
+  // ── WhatsApp-style heads-up notifications ──
+
+  pushNotification(n) {
+    const id = notificationSeq()
+    const item: RichNotification = { ...n, id, createdAt: Date.now() }
+    set((s) => ({ notifications: [...s.notifications.slice(-4), item] }))
+    setTimeout(() => get().dismissNotification(id), 6500)
+    return id
+  },
+
+  updateNotificationBody(id, body) {
+    set((s) => ({
+      notifications: s.notifications.map((n) => (n.id === id ? { ...n, body } : n)),
+    }))
+  },
+
+  dismissNotification(id) {
+    set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) }))
+  },
+
+  // ── interaction ───────────────────────────────────────────
+
+  setTyping(isTyping) {
+    const { activeId, me } = get()
+    if (!activeId || !me) return
+    const settings = me.settings ?? DEFAULT_SETTINGS
+    if (!settings.typingIndicators && isTyping) return
+    rtTyping(activeId, isTyping)
+  },
+
+  async fingerprintWith(userId) {
+    const { me, users } = get()
+    if (!me) return null
+    let peer = users[userId]
+    if (!peer) {
+      try {
+        peer = await api.getUser(userId)
+        set((s) => ({ users: { ...s.users, [userId]: peer as PublicUser } }))
+      } catch {
+        return null
+      }
+    }
+    try {
+      return await e2ee.computeFingerprint(me.publicIdentityKey, peer.publicIdentityKey)
+    } catch {
+      return null
+    }
+  },
+
+  confirmVerify(userId, fingerprint) {
+    const { me } = get()
+    if (!me) return
+    const verified = { ...get().verified, [userId]: fingerprint }
+    set({ verified })
+    lsWriteUser(LS_VERIFIED_BASE, me.id, verified)
+    rtVerified(userId, me.displayName)
+    rtGlyph(userId, 'confirm')
+    get().pushToast('ok', 'IDENTITY VERIFIED — SAS MATCHED')
+    get().triggerGlyph('confirm')
+  },
+
+  unverifyUser(userId) {
+    const verified = { ...get().verified }
+    delete verified[userId]
+    set({ verified })
+    lsWriteUser(LS_VERIFIED_BASE, get().me?.id, verified)
+    get().pushToast('info', 'VERIFICATION REMOVED')
+  },
+
+  /** QR CONTACT BEAM — same verified map as SAS, different provenance:
+   *  the peer's identity key was carried OUT-OF-BAND on their QR, the
+   *  server copy matched it, and the contact was saved. rtVerified fires
+   *  so the peer sees the verification event live. */
+  confirmVerifyViaQr(userId, fingerprint) {
+    const { me } = get()
+    if (!me) return
+    const verified = { ...get().verified, [userId]: fingerprint }
+    set({ verified })
+    lsWriteUser(LS_VERIFIED_BASE, me.id, verified)
+    rtVerified(userId, me.displayName)
+    get().pushToast('ok', 'CONTACT QR VERIFIED — IDENTITY KEYS MATCH')
+    get().triggerGlyph('confirm')
+  },
+
+  // SECURITY (audit 6-b #1): the ONLY sanctioned write path for room keys.
+  // Updates live state and persists the map SEALED under the non-extractable
+  // device key (per-user). key-shield rotation/restore used to bypass this
+  // and write a plaintext global blob — that regression is closed.
+  updateRoomKeys(next) {
+    set({ roomKeys: next })
+    persistRoomKeys(get().me?.id, next)
+  },
+
+  pushToast(kind, text) {
+    const id = toastSeq++
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, kind, text }] }))
+    setTimeout(() => get().dismissToast(id), 4200)
+  },
+
+  // ── LIVE USER COUNTER ──────────────────────────────────────
+  async refreshLiveStats() {
+    try {
+      const stats = await api.stats()
+      set({
+        liveStats: {
+          registered: Number(stats?.registered ?? 0),
+          online: Number(stats?.online ?? 0),
+        },
+      })
+    } catch {
+      /* counter is best-effort — never blocks the UI */
+    }
+  },
+
+  dismissToast(id) {
+    set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
+  },
+
+  triggerGlyph(pattern) {
+    set({ glyph: { pattern, ts: Date.now() } })
+    setTimeout(() => {
+      const g = get().glyph
+      if (g && Date.now() - g.ts >= 3800) set({ glyph: null })
+    }, 4000)
+  },
+
+  clearGlyph() {
+    set({ glyph: null })
+  },
+}))
+
+// ── store helpers (non-reactive) ────────────────────────────
+
+function emptyThread(): Thread {
+  return { messages: [], plaintext: {}, mediaUrls: {}, senderVerified: {}, loading: false }
+}
+
+type SetState = (partial: Partial<ErkamaState> | ((s: ErkamaState) => Partial<ErkamaState>)) => void
+type GetState = () => ErkamaState
+
+/**
+ * Anchor a session token after any successful auth (register/login/unlock/
+ * QR-pair/boot): inject it into the API client (Bearer header) and persist
+ * it device-sealed so a reload restores the session (reload-logout fix).
+ */
+function adoptSessionToken(token: string | null | undefined): void {
+  if (!token) return
+  setAuthToken(token)
+  saveSessionToken(token)
+}
+
+let visibilityResyncBound = false
+
+/**
+ * BACK-TO-FOREGROUND RESYNC — mobile browsers freeze background tabs and
+ * may kill their sockets without the page ever noticing. When the user
+ * returns, pull the conversation list + the open thread immediately so
+ * messages that arrived while frozen APPEAR (fixes "message doesn't show
+ * on mobile until reload"). Also re-runs the push subscription check so a
+ * browser that revoked/rotated the subscription while frozen self-heals.
+ */
+function bindVisibilityResync(get: GetState): void {
+  if (visibilityResyncBound || typeof document === 'undefined') return
+  visibilityResyncBound = true
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return
+    const st = get()
+    if (st.phase !== 'app' || !st.sessionToken) return
+    void st.loadConversations()
+    if (st.activeId) void st.openConversation(st.activeId)
+    refreshUnreadBadge(totalUnread(st))
+    void ensurePushSubscription(st.sessionToken)
+  })
+  // FIREFOX SUBSCRIPTION SELF-HEAL — Gecko never fires the SW
+  // `pushsubscriptionchange` event, so a rotated/expired autopush
+  // endpoint used to silently die until the tab happened to refocus.
+  // A bounded hourly re-check keeps the subscription registered for as
+  // long as the app is open (Chromium path is unaffected — the check
+  // is a no-op when the persisted endpoint still matches).
+  setInterval(() => {
+    const st = get()
+    if (st.phase !== 'app' || !st.sessionToken) return
+    void ensurePushSubscription(st.sessionToken)
+  }, 60 * 60 * 1000)
+}
+
+/** After a successful auth: load persisted caches, conversations, and connect realtime. */
+/** PANIC LOCK — the sealed vault blob from the last boot/unlock, kept in
+ *  module memory (never localStorage) so lockNow() can re-present the
+ *  unlock screen instantly, even offline. */
+let sealedVaultCache: { blob: string; salt: string } | null = null
+
+async function postAuthInit(set: SetState, get: GetState) {
+  const { sessionToken, me } = get()
+  if (!sessionToken || !me) return
+
+  // PRIVACY CENTER — load the server-enforced settings + block list so
+  // every gate (face guard, PII guard, call blur, blocks) is live on boot.
+  void useErkama.getState().loadPrivacy()
+
+  // Unlock the Web Audio engine + desktop notifications while we are still
+  // inside the sign-in user gesture — ringtones and alert sounds then work
+  // on the very first incoming call/message without any extra click.
+  ensureAudioCtx()
+  // Notification permission asks happen HERE inside the gesture; Chrome's
+  // quiet UI and iOS Safari resolve the prompt asynchronously, so the
+  // subscribe call is retried the moment the permission actually lands.
+  void primeNotifications().then((granted) => {
+    if (granted) void ensurePushSubscription(get().sessionToken)
+  })
+  // WEB PUSH — subscribe this device so NEW MESSAGES + INCOMING CALLS pop
+  // real system notifications even when the browser is closed or the
+  // device locked (permission primed by the gesture above when needed).
+  void ensurePushSubscription(sessionToken)
+  // PWA / APK readiness: ask the browser to make local storage durable so
+  // the E2EE vault, room keys and safety model survive quota pressure.
+  void ensurePersistentStorage()
+  // BACK-TO-FOREGROUND RESYNC — mobile browsers freeze background pages
+  // (socket dies silently or events are lost). When the user returns to
+  // the tab, pull everything that happened while we were frozen so the
+  // conversation list, unread counts and the open thread are current.
+  // Bound once per page load (postAuthInit can run after re-logins).
+  bindVisibilityResync(get)
+
+  const roomKeys = await loadRoomKeys(me.id)
+  const verified = lsRead<Record<string, string>>(
+    userScopedKey(LS_VERIFIED_BASE, me.id) ?? '',
+    {},
+  )
+  set({ roomKeys, verified })
+
+  // UCXP-MEGOLM-v2: restore sealed sender chains + receiver cursors, and
+  // make sure the account has an X3DH prekey bundle published (fire-and-
+  // forget — an upgrade path, never a login blocker).
+  const ratchet = await loadRatchetStates(me.id)
+  set({ ratchetOut: ratchet.out, ratchetIn: ratchet.inMap })
+  void ensurePrekeys(set, get)
+
+  connectRealtime(sessionToken, {
+    onAuthOk: (d) => {
+      const presence = { ...get().presence }
+      for (const id of d.onlineUserIds) presence[id] = true
+      presence[get().me?.id ?? ''] = true
+      set({ presence, realtimeOk: true })
+    },
+    onAuthError: () => {
+      get().pushToast('error', 'REALTIME AUTH FAILED')
+      disconnectRealtime()
+    },
+    onConnectChange: (connected) => {
+      set({ realtimeOk: connected })
+      if (connected) {
+        const { activeId } = get()
+        if (activeId) rtJoin(activeId)
+        // ── FULL RESYNC ON RECONNECT ── messages missed while the socket
+        // was down are pulled from the server so the UI catches up with
+        // EVERYTHING (sidebar order, unread counts, active thread).
+        void get().loadConversations()
+        void get().loadContacts()
+        if (activeId) void get().openConversation(activeId)
+      }
+    },
+    onMessageNew: ({ conversationId, message }) => {
+      const state = get()
+      const isActive = state.activeId === conversationId
+      const known = state.threads[conversationId]?.messages?.some((m) => m.id === message.id)
+      const convKnown = state.conversations.some((c) => c.id === conversationId)
+
+      if (known) return
+      if (!convKnown) {
+        // Brand-new conversation (e.g. someone opened a channel with us) —
+        // pull the full list so it appears in the sidebar.
+        void get().loadConversations()
+      }
+      let notifId: number | null = null
+      const sender = state.users[message.senderId] ?? message.sender ?? null
+      if (message.senderId !== state.me?.id) {
+        // ── WhatsApp-style heads-up banner (avatar + name + live preview) ──
+        // NOTIFICATION PRIVACY tier 'stealth' hides even the sender here.
+        const stealthBanner = (state.me?.settings.notifPrivacy ?? 'full') === 'stealth'
+        notifId = get().pushNotification({
+          kind: 'message',
+          title: stealthBanner ? 'UCXP MESSENGER' : sender?.displayName ?? 'UNKNOWN',
+          body: 'ENCRYPTED MESSAGE — TAP TO READ',
+          avatar: stealthBanner ? null : sender?.avatar ?? null,
+          accent: sender?.accent ?? '#D71921',
+          conversationId,
+        })
+      }
+      if (isActive && state.threads[conversationId]) {
+        appendMessage(set, get, conversationId, message, undefined, false)
+        // BUGFIX (audit F-21): a HIDDEN tab must not mark the thread as read
+        // — the user hasn't seen the message yet. Only mark read when the
+        // page is actually visible; the visibility-resync re-opens the
+        // conversation (and marks read) when the tab returns to the front.
+        if (typeof document === 'undefined' || !document.hidden) {
+          void get().markRead(conversationId)
+        }
+      } else {
+        set((s) => ({
+          conversations: s.conversations
+            .map((c) =>
+              c.id === conversationId
+                ? { ...c, unread: c.unread + 1, lastMessage: message, updatedAt: message.createdAt }
+                : c,
+            )
+            .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
+        }))
+      }
+      const st = get()
+      refreshUnreadBadge(totalUnread(st))
+      if (message.senderId !== st.me?.id) {
+        const g = st.me?.settings?.glyphPulses !== false
+        if (g) st.triggerGlyph('pulse')
+        // ── Background alerts: custom Web-Audio sound + system notification ──
+        const settings = st.me?.settings
+        if (settings?.backgroundAlerts !== false) {
+          // FIREFOX: Gecko ignores the notification `silent` option and
+          // always plays its own OS alert — firing the Web Audio sound too
+          // produced a double alert. On Gecko the system notification
+          // (below) is the only sound source for hidden tabs.
+          const gecko = isFirefox()
+          const hidden = typeof document !== 'undefined' && document.hidden
+          if (!(gecko && hidden)) {
+            notifyIncomingMessage(
+              (settings?.notificationSound ?? 'glyph') as SoundId,
+              {
+                backgroundOnly: isActive && typeof document !== 'undefined' && !document.hidden,
+              },
+            )
+          }
+          if (hidden) {
+            // Tagged per conversation: a burst in one thread REPLACES its
+            // notification instead of stacking. Silent on Chromium (the
+            // Web Audio alert fired above); Gecko plays its own sound.
+            // NOTIFICATION PRIVACY tiers:
+            //   full    — "Name · Chat" title (WhatsApp-like)
+            //   sender  — name only, chat stays secret
+            //   stealth — a generic UCXP alert; not even the sender leaks
+            const tier = st.me?.settings.notifPrivacy ?? 'full'
+            const convName = st.conversations.find((c) => c.id === conversationId)?.name ?? null
+            const who = st.users[message.senderId]?.displayName ?? 'UNKNOWN'
+            if (tier === 'stealth') {
+              void showSystemNotification({
+                title: 'UCXP Messenger',
+                body: 'NEW ENCRYPTED MESSAGE — OPEN UCXP TO READ',
+                tag: conversationId,
+                data: { conversationId },
+              })
+            } else if (tier === 'sender') {
+              void showSystemNotification({
+                title: who,
+                body: 'SENT YOU AN ENCRYPTED MESSAGE — OPEN UCXP TO READ',
+                tag: conversationId,
+                data: { conversationId },
+              })
+            } else {
+              void showSystemNotification({
+                title: convName ? `${who} · ${convName}` : who,
+                body: 'ENCRYPTED MESSAGE — OPEN UCXP TO READ',
+                tag: conversationId,
+                data: { conversationId },
+              })
+            }
+          }
+        }
+      }
+      // Decrypt in the background, then upgrade the banner preview to the
+      // real decrypted text (the notification lives ONLY on this device).
+      // NOTIFICATION PRIVACY: tiers below 'full' never receive the preview.
+      void decryptThread(set, get, conversationId, [message]).then(() => {
+        if (notifId === null) return
+        if ((get().me?.settings.notifPrivacy ?? 'full') !== 'full') return
+        const plain = get().threads[conversationId]?.plaintext?.[message.id]
+        if (typeof plain !== 'string' || plain.length === 0) return
+        let preview = plain
+        try {
+          const meta = JSON.parse(plain) as { caption?: string; name?: string }
+          if (meta && typeof meta === 'object') {
+            preview = meta.caption ?? meta.name ?? '[ENCRYPTED ATTACHMENT]'
+          }
+        } catch {
+          /* plain text message */
+        }
+        get().updateNotificationBody(
+          notifId,
+          preview.length > 90 ? `${preview.slice(0, 88)}…` : preview,
+        )
+      })
+    },
+    onTyping: ({ conversationId, userId, isTyping }) => {
+      if (userId === get().me?.id) return
+      set((s) => {
+        const conv = { ...(s.typing[conversationId] ?? {}) }
+        if (isTyping) conv[userId] = Date.now()
+        else delete conv[userId]
+        return { typing: { ...s.typing, [conversationId]: conv } }
+      })
+      const key = `${conversationId}:${userId}`
+      const prev = typingTimeouts.get(key)
+      if (prev) clearTimeout(prev)
+      if (isTyping) {
+        typingTimeouts.set(
+          key,
+          setTimeout(() => {
+            set((s) => {
+              const conv = { ...(s.typing[conversationId] ?? {}) }
+              delete conv[userId]
+              return { typing: { ...s.typing, [conversationId]: conv } }
+            })
+            typingTimeouts.delete(key)
+          }, 4200),
+        )
+      }
+    },
+    onReceipt: ({ conversationId, userId, lastReadAt }) => {
+      if (userId === get().me?.id) return
+      set((s) => ({ peerRead: { ...s.peerRead, [conversationId]: lastReadAt } }))
+    },
+    onPresence: ({ userId, online, onlineUserIds }) => {
+      const presence = { ...get().presence, [userId]: online }
+      if (onlineUserIds) {
+        for (const id of onlineUserIds) presence[id] = true
+        for (const id of Object.keys(presence)) {
+          if (!onlineUserIds.includes(id)) presence[id] = false
+        }
+      }
+      set({ presence })
+    },
+    onVerified: ({ byDisplayName }) => {
+      get().pushToast('ok', `${byDisplayName} VERIFIED YOUR SESSION`)
+      get().triggerGlyph('confirm')
+    },
+    onGlyph: ({ pattern }) => {
+      get().triggerGlyph(pattern)
+    },
+  })
+
+  // ── FULL LOGIN RESYNC ── every conversation, contact and the active
+  // thread are pulled fresh from the server so a returning user ALWAYS
+  // sees the complete up-to-date state (messages sent while away included).
+  await get().loadConversations()
+  await get().loadContacts()
+  const { activeId } = get()
+  if (activeId) void get().openConversation(activeId)
+}
+
+/**
+ * E2EE key healing for GROUP conversations: when I hold the current room key
+ * and the roster contains members with NO wrapped key at that version (late
+ * joiners), wrap the key for them and post it. The server stays blind — it
+ * only ever relays opaque wrapped-key blobs. Fire-and-forget by design.
+ */
+async function healGroupKeys(set: SetState, get: GetState): Promise<void> {
+  const { me, vault, conversations } = get()
+  if (!me || !vault) return
+  for (const conv of conversations) {
+    if (conv.type !== 'GROUP') continue
+    const holders = new Set(conv.keyHolders ?? [])
+    const need = conv.members.filter((m) => m.id !== me.id && !holders.has(m.id))
+    if (need.length === 0) continue
+    try {
+      // Resolve the current room key: local cache first, then unwrap the
+      // newest key version that was wrapped for me.
+      let entry = get().roomKeys[conv.id] ?? null
+      if (!entry) {
+        const { keys } = await api.keys(conv.id)
+        if (keys.length === 0) continue
+        const mine = keys
+          .filter((k) => k.forUserId === me.id)
+          .sort((a, b) => b.keyVersion - a.keyVersion)[0]
+        if (!mine) continue
+        let fromUser = get().users[mine.fromUserId]
+        if (!fromUser) {
+          fromUser = await api.getUser(mine.fromUserId)
+          set((s) => ({ users: { ...s.users, [mine.fromUserId]: fromUser as PublicUser } }))
+        }
+        const keyB64 = await e2ee.unwrapWrappedKey(
+          mine.wrappedKey,
+          mine.iv,
+          vault.identityPrivJwk,
+          fromUser.publicIdentityKey,
+          conv.id,
+        )
+        entry = { keyB64, version: mine.keyVersion }
+        const next = { ...get().roomKeys, [conv.id]: entry }
+        set({ roomKeys: next })
+        persistRoomKeys(get().me?.id, next)
+      }
+      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+      for (const m of need) {
+        try {
+          const sealed = await e2ee.wrapKeyFor(entry.keyB64, vault.identityPrivJwk, m.publicIdentityKey, conv.id)
+          wrapped.push({ forUserId: m.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: entry.version })
+        } catch {
+          /* skip this member — public key unreachable/invalid */
+        }
+      }
+      if (wrapped.length > 0) await api.postKeys(conv.id, { keys: wrapped })
+    } catch {
+      /* non-fatal — healing retries on the next roster refresh */
+    }
+  }
+}
+
+// ── UCXP-MEGOLM-v2 membership-driven rotation ───────────────
+// The server bumps Conversation.keyEpoch whenever a member is removed or
+// leaves. The epoch bump used to be a dead signal — remaining members kept
+// the old session and a removed member could decrypt future traffic. Now:
+// every remaining member that observes a NEW epoch immediately issues a
+// fresh session version (Megolm new session) wrapped for the CURRENT
+// roster only. The removed member keeps access to history (same as
+// Matrix's stock behaviour) but can never read anything sent afterwards.
+
+const LS_EPOCHS_BASE = 'erkama.epochs'
+
+function readKnownEpochs(userId: string | null | undefined): Record<string, number> {
+  if (!userId) return {}
+  try {
+    return lsRead<Record<string, number>>(userScopedKey(LS_EPOCHS_BASE, userId) ?? '', {})
+  } catch {
+    return {}
+  }
+}
+
+function writeKnownEpochs(userId: string | null | undefined, epochs: Record<string, number>): void {
+  if (!userId) return
+  try {
+    lsWrite(userScopedKey(LS_EPOCHS_BASE, userId) ?? '', epochs)
+  } catch {
+    /* storage blocked — rotation simply re-checks next refresh */
+  }
+}
+
+async function rotateOnEpochChange(set: SetState, get: GetState): Promise<void> {
+  const { me, vault, conversations } = get()
+  if (!me || !vault) return
+  const known = readKnownEpochs(me.id)
+  let dirty = false
+  for (const conv of conversations) {
+    if (conv.type !== 'GROUP') {
+      if (known[conv.id] !== conv.keyEpoch) {
+        known[conv.id] = conv.keyEpoch
+        dirty = true
+      }
+      continue
+    }
+    const seen = known[conv.id]
+    known[conv.id] = conv.keyEpoch
+    dirty = true
+    if (seen === undefined || seen >= conv.keyEpoch) continue
+    // Fresh Megolm session at max(current rows, epoch base) + 1, wrapped for
+    // the CURRENT roster only — the removed member is no longer a member.
+    try {
+      const { keys } = await api.keys(conv.id)
+      const maxRow = keys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
+      const version = Math.max(maxRow, conv.keyVersion, 1) + 1
+      const groupKey = e2ee.generateGroupKey()
+      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+      for (const member of conv.members) {
+        try {
+          const sealed = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, member.publicIdentityKey, conv.id)
+          wrapped.push({ forUserId: member.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: version })
+        } catch {
+          /* member key unreachable — they re-key via the deadlock path */
+        }
+      }
+      if (wrapped.length === 0) continue
+      await api.postKeys(conv.id, { keys: wrapped })
+      const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: groupKey, version } }
+      set({ roomKeys })
+      persistRoomKeys(get().me?.id, roomKeys)
+      get().pushToast('ok', `ROSTER CHANGE — ROOM ROTATED TO SESSION v${version} [E2EE::MEGOLM]`)
+    } catch {
+      /* 409 split-brain → the winner's session is adopted on next refresh */
+    }
+  }
+  if (dirty) writeKnownEpochs(me.id, known)
+}
+
+/**
+ * Responder side of X3DH — scan DIRECT conversations for handshake rows
+ * addressed to me and establish the session locally. Runs on every roster
+ * refresh. VERSION-AWARE (bugfix): a local entry at v<N> no longer blocks
+ * adoption of a NEWER server session (peer re-key / identity reprovision) —
+ * the old "session already established" skip left peers permanently on
+ * divergent seeds, which users saw as random "couldn't decrypt — no keys".
+ */
+async function processDirectHandshakes(set: SetState, get: GetState): Promise<void> {
+  const { me, vault, conversations } = get()
+  if (!me || !vault) return
+  for (const conv of conversations) {
+    if (conv.type !== 'DIRECT') continue
+    const cur = get().roomKeys[conv.id]?.version
+    // Adopt when we have NO session yet, or the server advertises a newer one.
+    if (cur !== undefined && conv.keyVersion <= cur) continue
+    await adoptDirectSeed(set, get, conv)
+  }
+}
+
+/** Cheap non-crypto cache discriminator over a peer JWK — when a peer
+ *  re-provisions their identity the cache id changes and keys re-derive
+ *  against the new public key instead of dead-locking on a stale entry. */
+function stableKeyHash(jwk: unknown): string {
+  try {
+    const s = JSON.stringify(jwk)
+    let h = 0
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+    return h.toString(36)
+  } catch {
+    return 'x'
+  }
+}
+
+/** Unwrap one wrapped room key for me. Retries ONCE against a live copy of
+ *  the sender when the cached public key fails (their identity may have been
+ *  re-provisioned since it was cached). Throws when genuinely undecryptable. */
+async function unwrapForMe(
+  get: GetState,
+  set: SetState,
+  k: { wrappedKey: string; iv: string; keyVersion: number; fromUserId: string },
+  convId: string,
+  identityPrivJwk: ErJWK,
+): Promise<string> {
+  let fromUser = get().users[k.fromUserId]
+  if (!fromUser) {
+    fromUser = await api.getUser(k.fromUserId)
+    set((s) => ({ users: { ...s.users, [k.fromUserId]: fromUser as PublicUser } }))
+  }
+  try {
+    return await e2ee.unwrapWrappedKey(k.wrappedKey, k.iv, identityPrivJwk, fromUser.publicIdentityKey, convId)
+  } catch {
+    fromUser = await api.getUser(k.fromUserId)
+    set((s) => ({ users: { ...s.users, [k.fromUserId]: fromUser as PublicUser } }))
+    return e2ee.unwrapWrappedKey(k.wrappedKey, k.iv, identityPrivJwk, fromUser.publicIdentityKey, convId)
+  }
+}
+
+/**
+ * GROUP room-session resolution (extracted from getConversationKey so both
+ * the legacy CryptoKey path and the UCXP-MEGOLM-v2 seed path share it):
+ * cached entry → newest server row I can unwrap → deadlock re-key.
+ */
+async function resolveRoomEntry(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+): Promise<{ keyB64: string; version: number } | null> {
+  const { vault, me } = get()
+  if (!vault || !me) return null
+
+  // GROUP — resolve the newest room-key session I can actually unwrap.
+  let entry: { keyB64: string; version: number } | undefined = get().roomKeys[conv.id]
+  // A newer version exists server-side (key rotation, or a re-provisioned
+  // member re-keying the room) — discard the stale local session.
+  if (entry && conv.keyVersion > entry.version) entry = undefined
+
+  if (!entry) {
+    const { keys } = await api.keys(conv.id)
+    keys.sort((a, b) => b.keyVersion - a.keyVersion)
+    const mine = keys.filter((k) => k.forUserId === me.id)
+    for (const k of mine) {
+      try {
+        const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk)
+        entry = { keyB64, version: k.keyVersion }
+        break
+      } catch {
+        /* sealed to an identity I no longer hold — try the next version */
+      }
+    }
+
+    // RE-KEY (Megolm new session): every version on the server is sealed
+    // to an identity I no longer hold — fresh identity after vault-less
+    // re-provisioning, or a wiped device. Issue session version
+    // max(current)+1 wrapped for EVERY member with my CURRENT identity
+    // key, so the room converges instead of dead-locking. Older members
+    // adopt it as soon as their conversation list sees the new version.
+    if (!entry) {
+      const groupKey = e2ee.generateGroupKey()
+      const version = Math.max(conv.keyVersion, 0) + 1
+      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+      for (const member of conv.members) {
+        try {
+          const sealed = await e2ee.wrapKeyFor(
+            groupKey,
+            vault.identityPrivJwk,
+            member.publicIdentityKey,
+            conv.id,
+          )
+          wrapped.push({
+            forUserId: member.id,
+            wrappedKey: sealed.wrappedKey,
+            iv: sealed.iv,
+            keyVersion: version,
+          })
+        } catch {
+          /* member key unreachable — they stay on the older session */
+        }
+      }
+      if (wrapped.length === 0) return null
+      await api.postKeys(conv.id, { keys: wrapped })
+      entry = { keyB64: groupKey, version }
+      get().pushToast('ok', `ROOM RE-KEYED — SESSION v${version} ISSUED [E2EE::MEGOLM]`)
+    }
+
+    const roomKeys = { ...get().roomKeys, [conv.id]: entry }
+    set({ roomKeys })
+    persistRoomKeys(get().me?.id, roomKeys)
+  }
+
+  return entry
+}
+
+/** Content key for a conversation: ECDH-derived (DIRECT) or unwrapped group
+ *  key (GROUP). Both cache tiers are version-bound so identity changes and
+ *  room re-keys invalidate stale entries automatically. */
+async function getConversationKey(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+): Promise<CryptoKey | null> {
+  const { vault, keyCache, me } = get()
+  if (!vault || !me) return null
+
+  try {
+    if (conv.type === 'DIRECT') {
+      const peer = conv.members.find((m) => m.id !== me.id) ?? conv.members[0]
+      if (!peer) return null
+      const cacheId = `${conv.id}::i::${stableKeyHash(peer.publicIdentityKey)}`
+      const cached = keyCache[cacheId]
+      if (cached) return cached
+      const key = await e2ee.deriveConversationKey(
+        vault.identityPrivJwk,
+        peer.publicIdentityKey,
+        conv.id,
+      )
+      set({ keyCache: { ...get().keyCache, [cacheId]: key } })
+      return key
+    }
+
+    const entry = await resolveRoomEntry(set, get, conv)
+    if (!entry) return null
+    const cacheId = `${conv.id}::g::v${entry.version}`
+    const cached = keyCache[cacheId]
+    if (cached) return cached
+    const key = await e2ee.importGroupKey(entry.keyB64)
+    set({ keyCache: { ...get().keyCache, [cacheId]: key } })
+    return key
+  } catch {
+    return null
+  }
+}
+
+// ── DIRECT DEADLOCK RE-KEY ───────────────────────────────────
+// When a device can no longer unwrap ANY row of a DIRECT session (identity
+// re-provisioning, lost prekey privates) while the server advertises a
+// newer version, the only way out is a fresh session published wrapped to
+// BOTH members' CURRENT public identity keys. Mirrors the GROUP deadlock
+// re-key in resolveRoomEntry. Rate-limited per conversation so a
+// persistently-failing wrap can never churn versions in a loop.
+const directRekeyAt = new Map<string, number>()
+
+async function directRekey(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+  floorVersion: number,
+): Promise<{ seedB64: string; version: number } | null> {
+  const { vault, me } = get()
+  if (!vault || !me) return null
+  const peer = conv.members.find((m) => m.id !== me.id) ?? conv.members[0]
+  if (!peer) return null
+  const last = directRekeyAt.get(conv.id) ?? 0
+  if (Date.now() - last < 30_000) return null
+  directRekeyAt.set(conv.id, Date.now())
+  try {
+    const { keys } = await api.keys(conv.id)
+    const maxRow = keys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
+    const version = Math.max(maxRow, floorVersion, 0) + 1
+    const seed = e2ee.generateGroupKey()
+    const rows: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+    for (const target of [peer, me]) {
+      // Use the freshest public key — a re-provisioned peer must be wrapped
+      // to their NEW identity, not a stale conversation roster copy.
+      let pubKey = target.publicIdentityKey
+      const cached = get().users[target.id]
+      if (cached?.publicIdentityKey) pubKey = cached.publicIdentityKey
+      try {
+        const sealed = await e2ee.wrapKeyFor(seed, vault.identityPrivJwk, pubKey, conv.id)
+        rows.push({ forUserId: target.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: version })
+      } catch {
+        /* unreachable member — they re-key via their own deadlock path */
+      }
+    }
+    // Without a row for MYSELF this device would lose the session entirely.
+    if (!rows.some((r) => r.forUserId === me.id)) return null
+    try {
+      await api.postKeys(conv.id, { keys: rows })
+    } catch {
+      return null // 409 split-brain — adopt the winner on the next refresh
+    }
+    const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seed, version } }
+    set({ roomKeys })
+    persistRoomKeys(get().me?.id, roomKeys)
+    get().pushToast('ok', `SESSION RE-KEYED TO v${version} [OLM::RECOVERY]`)
+    return { seedB64: seed, version }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * UCXP-MEGOLM-v2 SEED RESOLUTION — the 32-byte ratchet seed for any
+ * conversation, agreed identically by every member:
+ *   GROUP  → the wrapped room session (Megolm outbound distribution).
+ *   DIRECT → a posted X3DH session root (initiator derived it locally via
+ *            triple-DH; the responder recomputes it from its own prekey
+ *            privates — the root itself is only ever carried wrapped, and
+ *            only in the initiator's own device-recovery row), else a
+ *            deterministic static root for conversations that predate
+ *            prekey bundles.
+ * VERSION-AWARE (bugfix): a cached local entry no longer wins forever —
+ * when the server advertises a NEWER session this device cannot derive,
+ * higher rows are adopted; if adoption fails (identity/prekeys lost) the
+ * deadlock re-key publishes a fresh session so the conversation converges
+ * instead of failing with "couldn't decrypt — no session key" forever.
+ * Returns null only when resolution genuinely fails (no vault / no peer). */
+// ── UCXP-MEGOLM-v4.1 — seed history (rotation-safe history reads) ──
+// Rotations (roster change → epoch bump, chain-ceiling rotation, deadlock
+// re-keys) move a room onto a NEW Megolm session. Messages sealed under an
+// older session must stay readable — decryption now falls back through
+// every seed this device has ever resolved for the conversation.
+// In-memory by design: a fresh device legitimately holds no history
+// (Megolm semantics), and GROUP rows still wrapped for this device are
+// re-unwrapped from the server by archivedSeedsForConv below.
+const seedHistoryByConv = new Map<string, string[]>()
+const SEED_HISTORY_CAP = 24
+
+function rememberSeed(conversationId: string, seedB64: string): void {
+  let list = seedHistoryByConv.get(conversationId)
+  if (!list) {
+    list = []
+    seedHistoryByConv.set(conversationId, list)
+  }
+  if (!list.includes(seedB64)) {
+    list.push(seedB64)
+    if (list.length > SEED_HISTORY_CAP) list.splice(0, list.length - SEED_HISTORY_CAP)
+  }
+}
+
+/** Every seed this device knows for the conversation, newest resolved
+ *  first (the primary seed is recorded by the caller and skipped there). */
+async function seedCandidates(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+  primarySeedB64: string,
+): Promise<string[]> {
+  rememberSeed(conv.id, primarySeedB64)
+  if (conv.type === 'GROUP') await archivedSeedsForConv(set, get, conv)
+  const list = seedHistoryByConv.get(conv.id) ?? []
+  return [...list].reverse()
+}
+
+/** GROUP rotation recovery — unwrap every key row still wrapped for me and
+ *  memoise the seeds. This entitles the device to any session it created,
+ *  adopted or was wrapped into; rows sealed to identities it no longer
+ *  holds are skipped. One unwrap pass per session, then cached in the
+ *  shared seed history. */
+const archivedSeedsJobs = new Map<string, Promise<void>>()
+async function archivedSeedsForConv(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+): Promise<void> {
+  const job = archivedSeedsJobs.get(conv.id)
+  if (job) return job
+  const run = (async (): Promise<void> => {
+    const { vault, me } = get()
+    if (!vault || !me) return
+    try {
+      const { keys } = await api.keys(conv.id)
+      for (const k of keys) {
+        if (k.forUserId !== me.id) continue
+        try {
+          const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk)
+          rememberSeed(conv.id, keyB64)
+        } catch {
+          /* sealed to an identity this device no longer holds */
+        }
+      }
+    } catch {
+      /* keys fetch failed — history fallback still covers same-device */
+    }
+  })()
+  archivedSeedsJobs.set(conv.id, run)
+  return run
+}
+
+/**
+ * COMPOSITE OPEN with rotation-safe history — the current session seed
+ * first; when the Megolm GCM check fails, the message was sealed under an
+ * older session (rotation moved the room). Fall back through every known
+ * seed, re-peeling the GROUP armor under EACH candidate's own armor domain
+ * (GROUP armor roots in the session seed, so pre-rotation messages need
+ * their own seed's KEK). DIRECT armor roots in the static ECDH domain and
+ * is rotation-independent — one peel serves all seeds. Returns null when
+ * no seed opens the message (then legacy v1/v2 handling applies).
+ */
+async function openCompositeWithHistory(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+  m: MessageDTO,
+  ciphertextB64: string,
+  primarySeed: { seedB64: string; version: number },
+): Promise<{
+  plaintext: string
+  cursor: import('@/lib/e2ee/core').RatchetCursor
+  cursorId: string
+} | null> {
+  const cursors = get().ratchetIn
+
+  const trySeed = async (
+    seedB64: string,
+    useCursor: boolean,
+  ): Promise<{
+    plaintext: string
+    cursor: import('@/lib/e2ee/core').RatchetCursor
+    cursorId: string
+  } | null> => {
+    let blob = ciphertextB64
+    if (blob.startsWith('E4:')) {
+      const armorCtx =
+        conv.type === 'GROUP'
+          ? ({ kind: 'SEED', seedB64 } as import('@/lib/e2ee/core').ArmorCtx)
+          : armorCtxForDecrypt(get, conv, seedB64, m)
+      if (!armorCtx) return null
+      blob = await e2ee.armorPeel(blob, armorCtx, conv.id, m.senderId, m.kind)
+    }
+    const header = e2ee.parseRatchetCiphertext(blob)
+    if (!header) return null
+    const cursorId = `${conv.id}|${m.senderId}|${header.saltB64}`
+    const opened = await e2ee.ratchetOpen(
+      seedB64,
+      m.iv,
+      blob,
+      conv.id,
+      m.senderId,
+      m.kind,
+      useCursor ? cursors[cursorId] ?? null : null,
+    )
+    return { plaintext: opened.plaintext, cursor: opened.cursor, cursorId }
+  }
+
+  // 1) current session — full cursor fast path + the stale-identity armor retry
+  try {
+    const primary = await trySeed(primarySeed.seedB64, true)
+    if (primary) return primary
+  } catch {
+    try {
+      const armorCtx = armorCtxForDecrypt(get, conv, primarySeed.seedB64, m)
+      const fresh = armorCtx ? await armorCtxForDecryptFresh(get, set, conv, primarySeed.seedB64) : null
+      if (fresh) {
+        const blob = ciphertextB64.startsWith('E4:')
+          ? await e2ee.armorPeel(ciphertextB64, fresh, conv.id, m.senderId, m.kind)
+          : ciphertextB64
+        const header = e2ee.parseRatchetCiphertext(blob)
+        if (header) {
+          const cursorId = `${conv.id}|${m.senderId}|${header.saltB64}`
+          const opened = await e2ee.ratchetOpen(
+            primarySeed.seedB64,
+            m.iv,
+            blob,
+            conv.id,
+            m.senderId,
+            m.kind,
+            cursors[cursorId] ?? null,
+          )
+          return { plaintext: opened.plaintext, cursor: opened.cursor, cursorId }
+        }
+      }
+    } catch {
+      /* fall through to history */
+    }
+  }
+
+  // 2) rotation history — older sessions this device has held (and, for
+  // GROUP, sessions still wrapped for it server-side). Fresh chain derive
+  // (no cursor): cursors from the current session belong to another chain.
+  for (const cand of await seedCandidates(set, get, conv, primarySeed.seedB64)) {
+    if (cand === primarySeed.seedB64) continue
+    try {
+      const opened = await trySeed(cand, false)
+      if (opened) return opened
+    } catch {
+      /* next candidate */
+    }
+  }
+  return null
+}
+
+async function getRatchetSeed(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+): Promise<{ seedB64: string; version: number } | null> {
+  const seed = await getRatchetSeedInner(set, get, conv)
+  if (seed) rememberSeed(conv.id, seed.seedB64)
+  return seed
+}
+
+async function getRatchetSeedInner(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+): Promise<{ seedB64: string; version: number } | null> {
+  const { vault, me } = get()
+  if (!vault || !me) return null
+  try {
+    if (conv.type === 'GROUP') {
+      const entry = await resolveRoomEntry(set, get, conv)
+      return entry ? { seedB64: entry.keyB64, version: entry.version } : null
+    }
+
+    // DIRECT — an agreed session wins (X3DH root at v≥1, or the deterministic
+    // static root at v0 that both peers derive identically). Later X3DH
+    // upgrades for v0 conversations are handled by processDirectHandshakes.
+    const entry = get().roomKeys[conv.id]
+    if (entry && conv.keyVersion > entry.version) {
+      // A newer session exists server-side (peer X3DH, re-key, or their
+      // identity re-provision). Try to adopt it; never downgrade.
+      const adopted = await adoptDirectSeed(set, get, conv)
+      if (adopted && adopted.version > entry.version) return adopted
+      // Adoption failed — our prekey privates/identity cannot read the new
+      // session. Re-key so BOTH sides converge on a fresh one.
+      return directRekey(set, get, conv, Math.max(conv.keyVersion, entry.version))
+    }
+    if (entry) return { seedB64: entry.keyB64, version: entry.version }
+
+    // Try to adopt from the server: an X3DH-INIT handshake row addressed to
+    // me (responder side) or a raw seed row (device-recovery / fallback).
+    const adopted = await adoptDirectSeed(set, get, conv)
+    if (adopted) return adopted
+
+    // Deterministic static root (identical on both peers, never transmitted).
+    const peer = conv.members.find((m) => m.id !== me.id) ?? conv.members[0]
+    if (!peer) return null
+    const seedB64 = await e2ee.deriveRatchetSeedStatic(
+      vault.identityPrivJwk,
+      peer.publicIdentityKey,
+      conv.id,
+    )
+    const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: 0 } }
+    set({ roomKeys })
+    persistRoomKeys(get().me?.id, roomKeys)
+    return { seedB64, version: 0 }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * DIRECT seed adoption: unwrap my rows newest-first. A raw 32-byte row is a
+ * session seed (peer fallback or initiator device-recovery). An X3DH-INIT
+ * row is the Olm-style handshake: verify the initiator's identity-bound
+ * transcript signature, derive the root locally with MY prekey privates
+ * (triple/quad-DH), and adopt it. The root is never extracted from the row
+ * itself — the server cannot learn it even with full database access.
+ */
+async function adoptDirectSeed(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+): Promise<{ seedB64: string; version: number } | null> {
+  const { vault, me } = get()
+  if (!vault || !me) return null
+  try {
+    const currentVersion = get().roomKeys[conv.id]?.version
+    const { keys } = await api.keys(conv.id)
+    keys.sort((a, b) => b.keyVersion - a.keyVersion)
+    for (const k of keys) {
+      if (k.forUserId !== me.id) continue
+      // DOWNGRADE GUARD — never move to an OLDER session than the one this
+      // device already holds (the old rows stay server-side forever).
+      if (currentVersion !== undefined && k.keyVersion < currentVersion) continue
+      let fromUser = get().users[k.fromUserId]
+      if (!fromUser) {
+        fromUser = await api.getUser(k.fromUserId)
+        set((s) => ({ users: { ...s.users, [k.fromUserId]: fromUser as PublicUser } }))
+      }
+      try {
+        const raw = await e2ee.unwrapBytesFor(
+          k.wrappedKey,
+          k.iv,
+          vault.identityPrivJwk,
+          fromUser.publicIdentityKey,
+          conv.id,
+        )
+        if (raw.length === 32) {
+          // Raw seed row (initiator recovery / peer fallback session).
+          const seedB64 = e2ee.toB64(raw)
+          const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: k.keyVersion } }
+          set({ roomKeys })
+          persistRoomKeys(get().me?.id, roomKeys)
+          return { seedB64, version: k.keyVersion }
+        }
+        const payload = JSON.parse(e2ee.bytesToUtf8(raw)) as {
+          t?: string
+          ek?: ErJWK
+          spkId?: number
+          opkId?: number | null
+          sig?: string
+        }
+        if (payload.t !== 'X3DH-INIT' || !payload.ek || typeof payload.spkId !== 'number' || !payload.sig) {
+          continue
+        }
+        // Transcript authenticity: the initiator signed (convId | EK_A | SPK id | OPK id).
+        const sigOk = await e2ee.verifyTranscript(
+          fromUser.signingPublicKey,
+          'UCXP-X3DH-INIT-v1',
+          [conv.id, e2ee.canonicalJWK(payload.ek), String(payload.spkId), payload.opkId == null ? '' : String(payload.opkId)],
+          payload.sig,
+        )
+        if (!sigOk) continue
+        // Derive the SAME root the initiator derived — from MY prekey privates.
+        const privs = await loadPrekeyPrivs(me.id)
+        // AUDIT A3 — accept the previous signed prekey during its grace window.
+        const spkPriv =
+          privs.signed && privs.signed.keyId === payload.spkId
+            ? privs.signed.privJwk
+            : privs.signedPrev && privs.signedPrev.keyId === payload.spkId
+              ? privs.signedPrev.privJwk
+              : null
+        if (!spkPriv) continue // signed-prekey private not on this device — fall through
+        const opkPriv = payload.opkId != null ? privs.oneTime[String(payload.opkId)] ?? null : null
+        if (payload.opkId != null && !opkPriv) continue // consumed OTK private lost
+        const root = await e2ee.x3dhResponderRoot(conv.id, {
+          identityPrivJwk: vault.identityPrivJwk,
+          signedPrekeyPrivJwk: spkPriv,
+          oneTimePrivJwk: opkPriv,
+          initiatorIdentityPubJwk: fromUser.publicIdentityKey,
+          initiatorEphemeralPubJwk: payload.ek,
+        })
+        const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: root, version: k.keyVersion } }
+        set({ roomKeys })
+        persistRoomKeys(get().me?.id, roomKeys)
+        get().pushToast('ok', 'X3DH SESSION ESTABLISHED [OLM::TRIPLE-DH]')
+        return { seedB64: root, version: k.keyVersion }
+      } catch {
+        /* not for me / wrong format — try the next row */
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * X3DH INITIATION (creator of a DIRECT conversation): fetch the peer's
+ * prekey bundle, verify its identity-keyed signature, derive the root via
+ * triple/quad-DH locally, publish the handshake row (public ephemeral +
+ * transcript signature, wrapped under the authenticated static KEK) and a
+ * device-recovery row carrying the root for MYSELF. The peer recomputes
+ * the identical root from its own prekey privates on its next sync.
+ */
+async function initiateX3dh(
+  set: SetState,
+  get: GetState,
+  conversationId: string,
+  peer: PublicUser,
+): Promise<void> {
+  const { vault, me } = get()
+  if (!vault || !me) return
+  const bundle = await api.fetchPrekeys(peer.id)
+  const sigOk = await e2ee.verifyPrekey(
+    bundle.signingKey,
+    peer.id,
+    bundle.signedPrekey.keyId,
+    bundle.signedPrekey.pubJwk,
+    bundle.signedPrekey.signature,
+  )
+  if (!sigOk) throw new Error('[x3dh] peer prekey signature failed — refusing to establish session')
+
+  const ek = await e2ee.generateEphemeralPair()
+  const root = await e2ee.x3dhInitiatorRoot(conversationId, {
+    identityPrivJwk: vault.identityPrivJwk,
+    ephemeral: ek,
+    peerIdentityPubJwk: bundle.identityKey,
+    peerSignedPrekeyPubJwk: bundle.signedPrekey.pubJwk,
+    peerOneTimePubJwk: bundle.oneTimePrekey?.pubJwk ?? null,
+  })
+
+  // Handshake row → peer: public INIT payload only (EK_A + consumed prekey
+  // ids + identity-signed transcript). The root is derivable by the peer
+  // alone from its prekey privates.
+  const transcriptSig = await e2ee.signTranscript(vault.signingPrivJwk, 'UCXP-X3DH-INIT-v1', [
+    conversationId,
+    e2ee.canonicalJWK(ek.pubJwk),
+    String(bundle.signedPrekey.keyId),
+    bundle.oneTimePrekey ? String(bundle.oneTimePrekey.keyId) : '',
+  ])
+  const initPayload = e2ee.utf8ToBytes(
+    JSON.stringify({
+      t: 'X3DH-INIT',
+      ek: ek.pubJwk,
+      spkId: bundle.signedPrekey.keyId,
+      opkId: bundle.oneTimePrekey?.keyId ?? null,
+      sig: transcriptSig,
+    }),
+  )
+  const forPeer = await e2ee.wrapBytesFor(initPayload, vault.identityPrivJwk, peer.publicIdentityKey, conversationId)
+  // Recovery row → myself: the raw root, wrapped under my own identity KEK
+  // (same durability model as group session distribution).
+  const forMe = await e2ee.wrapKeyFor(root, vault.identityPrivJwk, me.publicIdentityKey ?? peer.publicIdentityKey, conversationId)
+  // BUGFIX (session version collision): the handshake used to be posted at
+  // a hardcoded v1. Re-initiating against a conversation that ALREADY had a
+  // v1 (or v0 static) session produced TWO rows claiming v1 with DIFFERENT
+  // roots — peers then ratcheted on unrelated seeds and every envelope
+  // failed with "no session key" FOREVER. Version must be max+1.
+  const { keys: existingKeys } = await api.keys(conversationId)
+  const existingMax = existingKeys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
+  const sessionVersion = Math.max(existingMax, get().roomKeys[conversationId]?.version ?? 0) + 1
+  await api.postKeys(conversationId, {
+    keys: [
+      { forUserId: peer.id, wrappedKey: forPeer.wrappedKey, iv: forPeer.iv, keyVersion: sessionVersion },
+      { forUserId: me.id, wrappedKey: forMe.wrappedKey, iv: forMe.iv, keyVersion: sessionVersion },
+    ],
+  })
+
+  const roomKeys = { ...get().roomKeys, [conversationId]: { keyB64: root, version: sessionVersion } }
+  set({ roomKeys })
+  persistRoomKeys(get().me?.id, roomKeys)
+  get().pushToast('ok', 'X3DH SESSION ESTABLISHED [OLM::TRIPLE-DH]')
+}
+
+/** Media key: dedicated HKDF domain for DIRECT, group key for GROUP.
+ *  Cache ids track the peer key / room session version (see getConversationKey).
+ *  `pinnedVersion` (GROUP only): media uploaded under a specific room session
+ *  (kv pinned in the encrypted FILE/IMAGE metadata at send time) decrypts
+ *  with THAT session's key — a roster-change rotation used to orphan every
+ *  previously uploaded image/voice note ("decryption failed" on download). */
+async function getMediaKey(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+  pinnedVersion?: number,
+): Promise<CryptoKey | null> {
+  const { vault, keyCache, me } = get()
+  if (!vault || !me) return null
+  try {
+    if (conv.type === 'DIRECT') {
+      const peer = conv.members.find((m) => m.id !== me.id) ?? conv.members[0]
+      if (!peer) return null
+      const cacheId = `${conv.id}::media::i::${stableKeyHash(peer.publicIdentityKey)}`
+      const cached = keyCache[cacheId]
+      if (cached) return cached
+      const key = await e2ee.deriveMediaKey(vault.identityPrivJwk, peer.publicIdentityKey, conv.id)
+      set({ keyCache: { ...get().keyCache, [cacheId]: key } })
+      return key
+    }
+    // GROUP — pinned historical session first (older media), then the
+    // current session (mirrors getConversationKey's adopt-or-rekey).
+    if (typeof pinnedVersion === 'number' && Number.isFinite(pinnedVersion)) {
+      const cacheId = `${conv.id}::media::g::v${pinnedVersion}`
+      const cached = keyCache[cacheId]
+      if (cached) return cached
+      const current = get().roomKeys[conv.id]
+      if (current && current.version === pinnedVersion) {
+        const curKey = await e2ee.importGroupKey(current.keyB64)
+        set({ keyCache: { ...get().keyCache, [cacheId]: curKey } })
+        return curKey
+      }
+      const { keys } = await api.keys(conv.id)
+      const mine = keys
+        .filter((k) => k.forUserId === me.id && k.keyVersion === pinnedVersion)
+        .sort((a, b) => b.keyVersion - a.keyVersion)
+      for (const k of mine) {
+        try {
+          const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk)
+          const key = await e2ee.importGroupKey(keyB64)
+          set({ keyCache: { ...get().keyCache, [cacheId]: key } })
+          return key
+        } catch {
+          /* sealed to an identity I no longer hold — try the next row */
+        }
+      }
+      // Pinned session unrecoverable — fall through to the current key
+      // (decryption will fail with a clear error rather than silently
+      // corrupting the file).
+    }
+    // GROUP — content-key resolution first (this adopts or re-keys the
+    // session), then bind the media cache to that exact session version.
+    const groupKey = await getConversationKey(set, get, conv)
+    if (!groupKey) return null
+    const cacheId = `${conv.id}::media::g::v${get().roomKeys[conv.id]?.version ?? 0}`
+    const cached = keyCache[cacheId]
+    if (cached) return cached
+    set({ keyCache: { ...get().keyCache, [cacheId]: groupKey } })
+    return groupKey
+  } catch {
+    return null
+  }
+}
+
+/** AUDIT F4 — sender-chain ceiling guard (was a permanent send brick).
+ * RATCHET_MAX_INDEX is 65,536: the old code kept throwing "ratchet index out
+ * of range" once the chain reached it — every send in that conversation
+ * failed forever because the state never advanced and the seed never
+ * rotated. Now, when a conversation's sender chain NEARS the ceiling, the
+ * session is rotated FIRST (GROUP: fresh room key wrapped for the roster;
+ * DIRECT: directRekey) and sealing continues on the new chain. */
+const RATCHET_ROTATE_AT = e2ee.RATCHET_MAX_INDEX - 128
+
+async function resolveSealState(
+  set: SetState,
+  get: GetState,
+  conv: ConversationDTO,
+): Promise<{
+  seed: { seedB64: string; version: number }
+  st: import('@/lib/e2ee/core').RatchetState
+  /** UCXP-ARMOR context — the independent L3 cipher domain. */
+  armorCtx: import('@/lib/e2ee/core').ArmorCtx
+}> {
+  const { vault, me } = get()
+  if (!vault || !me) throw new Error('NO CONTENT KEY')
+  const seed = await getRatchetSeed(set, get, conv)
+  if (!seed) throw new Error('NO CONTENT KEY')
+  let st = get().ratchetOut[conv.id]
+  if (!st || st.seedB64 !== seed.seedB64) st = e2ee.newRatchetState(seed.seedB64)
+
+  if (st.index >= RATCHET_ROTATE_AT) {
+    let next: { seedB64: string; version: number } | null = null
+    if (conv.type === 'GROUP') {
+      try {
+        const groupKey = e2ee.generateGroupKey()
+        const { keys } = await api.keys(conv.id)
+        const maxRow = keys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
+        const version = Math.max(maxRow, conv.keyVersion, 1) + 1
+        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+        for (const member of conv.members) {
+          try {
+            const sealedKey = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, member.publicIdentityKey, conv.id)
+            wrapped.push({ forUserId: member.id, wrappedKey: sealedKey.wrappedKey, iv: sealedKey.iv, keyVersion: version })
+          } catch {
+            /* member key unreachable — the deadlock path re-keys them */
+          }
+        }
+        if (wrapped.length > 0) {
+          await api.postKeys(conv.id, { keys: wrapped })
+          const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: groupKey, version } }
+          set({ roomKeys })
+          persistRoomKeys(me.id, roomKeys)
+          get().pushToast('ok', `SESSION LIMIT — ROOM ROTATED TO v${version} [E2EE::MEGOLM]`)
+          next = { seedB64: groupKey, version }
+        }
+      } catch {
+        /* rotation publish failed — fall through; old chain still seals */
+      }
+    } else {
+      next = await directRekey(set, get, conv, Math.max(conv.keyVersion, seed.version))
+      if (next) get().pushToast('ok', 'SESSION LIMIT — DIRECT SESSION ROTATED [E2EE::OLM]')
+    }
+    if (next) st = e2ee.newRatchetState(next.seedB64)
+  }
+  // UCXP-MEGOLM-v4 armor context — computed AFTER any rotation so a
+  // GROUP re-key arms the armor with the NEW session immediately.
+  //   DIRECT → static ECDH domain (independent of the seed on purpose:
+  //   the seed and the armor must be two separate compromises).
+  //   GROUP  → session seed in the armor-only HKDF domain.
+  const armorCtx: import('@/lib/e2ee/core').ArmorCtx =
+    conv.type === 'GROUP'
+      ? { kind: 'SEED', seedB64: st.seedB64 }
+      : (() => {
+          const peer = conv.members.find((m) => m.id !== me.id) ?? conv.members[0]
+          if (!peer) throw new Error('NO CONTENT KEY')
+          return { kind: 'PEER' as const, myPrivJwk: vault.identityPrivJwk, peerPubJwk: peer.publicIdentityKey }
+        })()
+  return { seed, st, armorCtx }
+}
+
+/** AUDIT F3 — per-conversation decrypt coordination (module-level, non-reactive). */
+const decryptRetryAttempts: Record<string, number> = {}
+const decryptInFlight: Record<string, boolean> = {}
+/** Last successfully resolved seed per conversation — a CHANGE triggers one
+ * re-decrypt pass over messages that are currently marked null ("locked"),
+ * because a seed arriving later (X3DH adoption, rekey convergence) can
+ * genuinely unlock bubbles that were poisoned by an earlier transient
+ * seed-resolution failure. Genuinely locked messages simply fail again. */
+const lastSeedByConv: Record<string, string> = {}
+
+/**
+ * UCXP-MEGOLM-v4 armor context for DECRYPT. DIRECT chats armor against the
+ * SENDER's public identity key — taken straight from the message envelope
+ * (the same identity the sender signed with), so a peer re-provisioning
+ * never breaks the armor of messages sealed under it. GROUP rooms armor in
+ * the session-seed domain.
+ */
+function armorCtxForDecrypt(
+  get: GetState,
+  conv: ConversationDTO,
+  seedB64: string,
+  m: MessageDTO,
+): import('@/lib/e2ee/core').ArmorCtx | null {
+  const { vault, me } = get()
+  if (!vault || !me) return null
+  if (conv.type === 'GROUP') return { kind: 'SEED', seedB64 }
+  const peerPub =
+    m.sender?.publicIdentityKey ??
+    conv.members.find((x) => x.id !== me.id)?.publicIdentityKey
+  if (!peerPub) return null
+  return { kind: 'PEER', myPrivJwk: vault.identityPrivJwk, peerPubJwk: peerPub }
+}
+
+/** Fresh-roster armor retry — re-fetches the peer and rebuilds the PEER ctx
+ *  (mirrors unwrapForMe's one-shot stale-identity recovery). */
+async function armorCtxForDecryptFresh(
+  get: GetState,
+  set: SetState,
+  conv: ConversationDTO,
+  seedB64: string,
+): Promise<import('@/lib/e2ee/core').ArmorCtx | null> {
+  const { vault, me } = get()
+  if (!vault || !me) return null
+  if (conv.type === 'GROUP') return { kind: 'SEED', seedB64 }
+  const peer = conv.members.find((x) => x.id !== me.id)
+  if (!peer) return null
+  const fresh = await api.getUser(peer.id)
+  set((s) => ({ users: { ...s.users, [peer.id]: fresh as PublicUser } }))
+  return { kind: 'PEER', myPrivJwk: vault.identityPrivJwk, peerPubJwk: fresh.publicIdentityKey }
+}
+
+/** Decrypt message plaintexts into the thread (signatures verified when present). */
+async function decryptThread(
+  set: SetState,
+  get: GetState,
+  conversationId: string,
+  messages: MessageDTO[],
+) {
+  const conv = get().conversations.find((c) => c.id === conversationId)
+  if (!conv) return
+  const thread = get().threads[conversationId]
+  if (!thread) return
+  // Reentrancy guard: concurrent runs (retry timer + realtime arrival) would
+  // double-persist ratchet cursors for the same envelopes.
+  if (decryptInFlight[conversationId]) return
+  decryptInFlight[conversationId] = true
+  try {
+    await decryptThreadInner(set, get, conversationId, messages)
+  } finally {
+    decryptInFlight[conversationId] = false
+  }
+}
+
+async function decryptThreadInner(
+  set: SetState,
+  get: GetState,
+  conversationId: string,
+  messages: MessageDTO[],
+) {
+  const conv = get().conversations.find((c) => c.id === conversationId)
+  if (!conv) return
+  const thread = get().threads[conversationId]
+  if (!thread) return
+  // UCXP-MEGOLM-v2: v3 envelopes ride the ratchet; v1/v2 envelopes fall back
+  // to the legacy conversation key (resolved LAZILY — only when a legacy
+  // envelope actually appears, so pure-v3 threads skip the second key fetch).
+  const seed = await getRatchetSeed(set, get, conv)
+  let legacyKey: CryptoKey | null = null
+  let legacyResolved = false
+  const ensureLegacyKey = async (): Promise<CryptoKey | null> => {
+    if (!legacyResolved) {
+      legacyKey = await getConversationKey(set, get, conv)
+      legacyResolved = true
+    }
+    return legacyKey
+  }
+  if (!seed) {
+    const lk = await ensureLegacyKey()
+    if (!lk) {
+      // AUDIT F3 — a transient seed-resolution failure (network hiccup inside
+      // resolveRoomEntry/adoptDirectSeed) used to permanently poison the WHOLE
+      // batch as "UNABLE TO DECRYPT" with no retry. Now: leave the batch
+      // untouched (renders as pending) and retry with backoff; only after the
+      // bounded retries are exhausted do we mark the batch terminal-null.
+      const attempt = (decryptRetryAttempts[conversationId] ?? 0) + 1
+      decryptRetryAttempts[conversationId] = attempt
+      if (attempt <= 3) {
+        const delay = attempt === 1 ? 1500 : attempt === 2 ? 4000 : 9000
+        setTimeout(() => {
+          void decryptThread(set, get, conversationId, messages)
+        }, delay)
+      } else {
+        decryptRetryAttempts[conversationId] = 0
+        const plaintext: Record<string, null> = {}
+        for (const m of messages) plaintext[m.id] = null
+        set((s) => ({
+          threads: {
+            ...s.threads,
+            [conversationId]: {
+              ...s.threads[conversationId],
+              plaintext: { ...s.threads[conversationId]?.plaintext, ...plaintext },
+            },
+          },
+        }))
+      }
+      return
+    }
+  }
+  decryptRetryAttempts[conversationId] = 0
+  // AUDIT F3 — seed arrived/changed: one bounded re-decrypt pass over the
+  // thread's currently-null messages (covers batches poisoned before the
+  // X3DH seed was adopted). Locked-for-real messages just fail again.
+  if (seed && lastSeedByConv[conversationId] !== seed.seedB64) {
+    const prev = lastSeedByConv[conversationId]
+    lastSeedByConv[conversationId] = seed.seedB64
+    if (prev !== undefined) {
+      const cur = get().threads[conversationId]
+      const nullIds = cur
+        ? cur.messages.filter((m) => m.kind !== 'SYSTEM' && cur.plaintext[m.id] === null).map((m) => m.id)
+        : []
+      if (nullIds.length > 0) {
+        const retryMsgs = cur.messages.filter((m) => nullIds.includes(m.id))
+        setTimeout(() => {
+          void decryptThread(set, get, conversationId, retryMsgs)
+        }, 300)
+      }
+    }
+  }
+
+  const updates: Record<string, string | null> = {}
+  /** SECURITY (audit H-2): which messages had their sender signature VERIFIED
+   *  before decryption. Unsigned (legacy) messages decrypt for back-compat
+   *  but are surfaced as UNVERIFIED in the UI instead of silently trusted. */
+  const verified: Record<string, boolean> = {}
+  for (const m of messages) {
+    if (m.kind === 'SYSTEM') {
+      updates[m.id] = '[SYSTEM EVENT]'
+      verified[m.id] = true // system events carry no sender identity
+      continue
+    }
+    try {
+      if (m.signature && m.sender?.signingPublicKey) {
+        const ok = await e2ee.verifyEnvelope(
+          m.sender.signingPublicKey,
+          m.signature,
+          conversationId,
+          m.iv,
+          m.ciphertext,
+        )
+        if (!ok) {
+          updates[m.id] = null
+          verified[m.id] = false
+          continue
+        }
+        verified[m.id] = true
+      } else {
+        // Unsigned: legacy back-compat path — decrypt but flag UNVERIFIED.
+        verified[m.id] = false
+      }
+      // UCXP-MEGOLM-v4.1 composite open with ROTATION-SAFE history — the
+      // current session seed first, then every seed this device has ever
+      // held (plus GROUP sessions still wrapped for it server-side), so
+      // history stays readable across roster rotations and re-keys.
+      if (seed && e2ee.isRatchetEnvelope(m.ciphertext)) {
+        const opened = await openCompositeWithHistory(set, get, conv, m, m.ciphertext, seed)
+        if (opened) {
+          set((s) => ({ ratchetIn: { ...s.ratchetIn, [opened.cursorId]: opened.cursor } }))
+          persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+          updates[m.id] = opened.plaintext
+        } else {
+          updates[m.id] = null
+        }
+      } else {
+        const lk = await ensureLegacyKey()
+        if (!lk) {
+          updates[m.id] = null
+        } else {
+          updates[m.id] = await e2ee.openEnvelope(lk, m.iv, m.ciphertext, conversationId, m.senderId, m.kind)
+        }
+      }
+    } catch {
+      updates[m.id] = null
+      verified[m.id] = false
+    }
+  }
+  const cur = get().threads[conversationId]
+  if (!cur) return
+  set((s) => ({
+    threads: {
+      ...s.threads,
+      [conversationId]: {
+        ...s.threads[conversationId],
+        plaintext: { ...s.threads[conversationId]?.plaintext, ...updates },
+        senderVerified: { ...s.threads[conversationId]?.senderVerified, ...verified },
+      },
+    },
+  }))
+
+  // ── BURN-ACK processing (SUPER-APP: burn-after-read convergence) ──
+  // A SIGNAL envelope {t:'burnack', targetId} tells the sender that a
+  // BURN message was just opened by the reader. The sender's client
+  // auto-retracts it (delete for everyone) after a short grace window,
+  // so the message melts on BOTH sides without any server intelligence.
+  for (const m of messages) {
+    const plain = updates[m.id]
+    if (m.kind !== 'SIGNAL' || plain == null) continue
+    try {
+      const sig = JSON.parse(plain) as { t?: string; targetId?: string }
+      if (sig.t !== 'burnack' || typeof sig.targetId !== 'string') continue
+      const key = `${m.id}|${sig.targetId}`
+      if (processedBurnAcks.has(key)) continue
+      const thread = get().threads[conversationId]
+      const target = thread?.messages.find((x) => x.id === sig.targetId)
+      if (!target || target.kind !== 'BURN' || target.senderId !== get().me?.id) continue
+      processedBurnAcks.add(key)
+      if (processedBurnAcks.size > 500) processedBurnAcks.clear()
+      setTimeout(() => {
+        void retractBurnMessage(set, get, conversationId, sig.targetId as string)
+      }, 12_000)
+    } catch {
+      /* malformed signal — ignore */
+    }
+  }
+}
+
+// ── SUPER-APP WAVE helpers ──────────────────────────────────
+
+/** Shared seal + sign + send path for every SUPER-APP envelope kind. */
+async function sendSealedKind(
+  set: SetState,
+  get: GetState,
+  kind: MessageKind,
+  plainPayload: string,
+  opts?: { ttlSeconds?: number; replyToId?: string | null; updateConvMeta?: boolean },
+): Promise<boolean> {
+  const { activeId, vault, me } = get()
+  if (!activeId || !vault || !me) return false
+  const conv = get().conversations.find((c) => c.id === activeId)
+  if (!conv) return false
+  try {
+    // UCXP-MEGOLM-v2: the chain advances per envelope — the seed never
+    // encrypts anything directly and concurrent devices stay isolated.
+    // AUDIT F4: ceiling-aware seal state; resolveSealState also throws
+    // NO CONTENT KEY when no seed can be resolved (the old duplicate
+    // seed probe here caused a second key-fetch round-trip per send).
+    const { st, armorCtx } = await resolveSealState(set, get, conv)
+    const sealed = await e2ee.compositeSeal(st, plainPayload, activeId, me.id, kind, armorCtx)
+    set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
+    persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+    const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+    const { message } = await api.sendMessage(activeId, {
+      kind,
+      ciphertext: sealed.ciphertext,
+      iv: sealed.iv,
+      signature,
+      ttlSeconds: opts?.ttlSeconds && opts.ttlSeconds > 0 ? opts.ttlSeconds : undefined,
+      replyToId: opts?.replyToId ?? undefined,
+    })
+    appendMessage(set, get, activeId, message, plainPayload, opts?.updateConvMeta ?? true)
+    rtMessage(activeId, message)
+    logEnvelope(set, get, message, plainPayload.length)
+    scheduleSelfDestruct(set, get, message)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 12-hex-char collision-resistant id (poll/wallet envelope uid). */
+function randomId12(): string {
+  const bytes = new Uint8Array(6)
+  globalThis.crypto.getRandomValues(bytes)
+  let out = ''
+  for (const b of bytes) out += b.toString(16).padStart(2, '0')
+  return out
+}
+
+/** Unbiased uniform integer in [0, n) via rejection sampling. */
+function randomBelow(n: number): number {
+  if (n <= 1) return 0
+  const max = Math.floor(0x100000000 / n) * n
+  const buf = new Uint32Array(1)
+  let v = 0
+  do {
+    globalThis.crypto.getRandomValues(buf)
+    v = buf[0]
+  } while (v >= max)
+  return v % n
+}
+
+/** SHA-256 of a canonical string → hex (provably-fair commit/verify). */
+async function sha256HexInput(input: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(input) as unknown as ArrayBuffer,
+  )
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+}
+
+/** burnack ids already acted upon (idempotence across decrypt passes). */
+const processedBurnAcks = new Set<string>()
+
+/** Sender-side auto-retract of a BURN message after a burnack signal. */
+async function retractBurnMessage(
+  set: SetState,
+  get: GetState,
+  conversationId: string,
+  messageId: string,
+) {
+  try {
+    await api.deleteMessageEverywhere(conversationId, messageId)
+  } catch {
+    /* already gone — local removal still applies */
+  }
+  set((s) => {
+    const thread = s.threads[conversationId]
+    const patch: Partial<ErkamaState> = {}
+    if (thread) {
+      patch.threads = {
+        ...s.threads,
+        [conversationId]: {
+          ...thread,
+          messages: thread.messages.filter((m) => m.id !== messageId),
+        },
+      }
+    }
+    if (s.conversations.some((c) => c.lastMessage?.id === messageId)) {
+      patch.conversations = s.conversations.map((c) =>
+        c.lastMessage?.id === messageId ? { ...c, lastMessage: null } : c,
+      )
+    }
+    return patch
+  })
+}
+
+/** Append a message (optimistic or realtime), decrypting if possible. */
+function appendMessage(
+  set: SetState,
+  get: GetState,
+  conversationId: string,
+  message: MessageDTO,
+  knownPlaintext?: string,
+  updateConvMeta = true,
+) {
+  set((s) => {
+    const thread = s.threads[conversationId]
+    if (!thread) return {}
+    if (thread.messages.some((m) => m.id === message.id)) return {}
+    const plaintext = { ...thread.plaintext }
+    if (knownPlaintext !== undefined) plaintext[message.id] = knownPlaintext
+    const messages = [...thread.messages, message]
+    const patch: Partial<ErkamaState> = {
+      threads: { ...s.threads, [conversationId]: { ...thread, messages, plaintext } },
+    }
+    if (updateConvMeta) {
+      patch.conversations = s.conversations
+        .map((c) =>
+          c.id === conversationId
+            ? { ...c, lastMessage: message, updatedAt: message.createdAt }
+            : c,
+        )
+        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+    }
+    return patch
+  })
+  if (knownPlaintext === undefined) {
+    void decryptThread(set, get, conversationId, [message])
+  }
+}
+
+function logEnvelope(set: SetState, get: GetState, message: MessageDTO, bytes: number) {
+  const env: CipherEnvelope = {
+    id: message.id,
+    conversationId: message.conversationId,
+    fromUserId: message.senderId,
+    iv: message.iv,
+    ciphertext: message.ciphertext,
+    bytes,
+    algorithm: 'AES-256-GCM · ECDH P-256 → HKDF-SHA256',
+    createdAt: Date.now(),
+  }
+  set((s) => ({ cipherLog: [...s.cipherLog, env].slice(-40) }))
+}
+
+function scheduleSelfDestruct(set: SetState, get: GetState, message: MessageDTO) {
+  if (!message.expiresAt) return
+  const delay = Math.max(0, new Date(message.expiresAt).getTime() - Date.now()) + 800
+  setTimeout(() => {
+    set((s) => {
+      const thread = s.threads[message.conversationId]
+      const patch: Partial<ErkamaState> = {}
+      if (thread) {
+        patch.threads = {
+          ...s.threads,
+          [message.conversationId]: {
+            ...thread,
+            messages: thread.messages.filter((m) => m.id !== message.id),
+          },
+        }
+      }
+      if (s.conversations.some((c) => c.lastMessage?.id === message.id)) {
+        patch.conversations = s.conversations.map((c) =>
+          c.lastMessage?.id === message.id ? { ...c, lastMessage: null } : c,
+        )
+      }
+      return patch
+    })
+    get().pushToast('info', 'SELF-DESTRUCT EXECUTED [TTL EXPIRED]')
+  }, delay)
+}

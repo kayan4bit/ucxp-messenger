@@ -1,0 +1,510 @@
+'use client'
+
+// ─────────────────────────────────────────────────────────────
+// UCXP MESSENGER BY KAYAN ERKAMA — application shell.
+// Phases: boot → (beta-gate | auth | unlock | banned) → app
+// App: top bar (wordmark · pill nav · avatar) + one glass
+// panel per view (Messages / Calls / Privacy) + footer strip.
+// Global overlays: calls, search, settings, security, QR.
+// ─────────────────────────────────────────────────────────────
+
+import { useCallback, useEffect, useState } from 'react'
+import { useErkama } from '@/lib/store'
+import { primeNotifications, restoreCustomRingtone } from '@/lib/sound'
+import { I18nProvider, useI18n } from '@/lib/i18n'
+import { registerSW } from '@/lib/pwa'
+import { ensurePushSubscription, listenForNotifyOpen, onSwResubscribe } from '@/lib/notify'
+import {
+  BetaGate,
+  BannedScreen,
+  BootSplash,
+  SignIn,
+  VaultUnlock,
+} from '@/components/shell/gates'
+import { Footer, TabBar, TopBar, Wallpaper, type ShellView } from '@/components/shell/chrome'
+import MessagesView from '@/components/shell/messages/view'
+import CallsView from '@/components/shell/calls'
+import PrivacyView from '@/components/shell/privacy'
+import CallTakeover, { ActiveCallBar } from '@/components/shell/call-takeover'
+import SearchModal from '@/components/shell/search'
+import SettingsSheet from '@/components/shell/settings'
+import {
+  ContactQrPanel,
+  ContactScanner,
+  ErToasts,
+  FinalGoodbyeOverlay,
+  GlyphOverlay,
+  LinkScanner,
+  NewChatModal,
+  NotificationBanner,
+  NotificationCenter,
+  PrivacyModal,
+  ScreenShield,
+  TermsModal,
+  VerifyModal,
+} from '@/components/shell/overlays'
+import {
+  CipherScope,
+  KeyShield,
+  OwnerConsole,
+  SecurityMonitor,
+} from '@/components/shell/security'
+import { useCall } from '@/lib/calls'
+
+const BETA_KEY = 'ucxp.beta-accepted'
+
+// ── END OF LIFE (owner-ordered sunset block) ──────────────────
+// When NEXT_PUBLIC_UCXP_EOL=1, the whole application is replaced
+// by the EOL screen. Unset or '0' restores the app.
+const SUNSET_EOL = process.env.NEXT_PUBLIC_UCXP_EOL === '1'
+
+function ChatApp() {
+  const { t } = useI18n()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [ownerConsoleOpen, setOwnerConsoleOpen] = useState(false)
+  const [newChatOpen, setNewChatOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchSeed, setSearchSeed] = useState('')
+  const [verifyUserIds, setVerifyUserIds] = useState<string[] | null>(null)
+  const [scopeOpen, setScopeOpen] = useState(false)
+  const [monitorOpen, setMonitorOpen] = useState(false)
+  const [keyShieldOpen, setKeyShieldOpen] = useState(false)
+  const [termsOpen, setTermsOpen] = useState(false)
+  const [privacyOpen, setPrivacyOpen] = useState(false)
+  const [view, setView] = useState<ShellView>('messages')
+  const [callMinimized, setCallMinimized] = useState(false)
+  const [contactAddPayload, setContactAddPayload] = useState<string | null>(null)
+  const [pairPayload, setPairPayload] = useState<string | null>(null)
+  const [myQrOpen, setMyQrOpen] = useState(false)
+  const [contactScanOpen, setContactScanOpen] = useState(false)
+  const [linkScanOpen, setLinkScanOpen] = useState(false)
+
+  const me = useErkama((s) => s.me)
+  const realtimeOk = useErkama((s) => s.realtimeOk)
+  const cipherScopeEnabled = me?.settings.cipherScope ?? true
+  const callPhase = useCall((s) => s.phase)
+  const callActive = callPhase === 'live' || callPhase === 'ringing-out'
+
+  // ── CALL VISIBILITY GUARANTEE ── a started call ALWAYS surfaces: the
+  // fullscreen CallTakeover owns ringing + live UI from anywhere; the
+  // floating ActiveCallBar covers the minimized state (chat while
+  // calling). Reset the minimize flag when a call ends so the next
+  // call opens fullscreen again.
+  useEffect(() => {
+    return useCall.subscribe((s, prev) => {
+      if (s.phase === prev.phase) return
+      if (s.phase === 'ringing-out' || s.phase === 'ringing-in' || s.phase === 'live') {
+        setCallMinimized(false)
+      }
+    })
+  }, [])
+
+  // ── PANIC LOCK HOTKEY (Ctrl/Cmd + Shift + L) ── instantly re-seals the
+  // vault and wipes every in-memory secret. Screen-safe: works even when a
+  // modal owns focus.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'L' || e.key === 'l')) {
+        e.preventDefault()
+        void useErkama.getState().lockNow()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // ── PANIC LOCK idle auto-reseal ── after N idle minutes (settings) the
+  // vault seals itself: pointer/key/scroll/touch activity resets the timer.
+  const autoLockMinutes = me?.settings.autoLockMinutes ?? 0
+  useEffect(() => {
+    if (autoLockMinutes <= 0) return
+    let last = Date.now()
+    const bump = () => {
+      last = Date.now()
+    }
+    const evs = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'visibilitychange'] as const
+    for (const e of evs) window.addEventListener(e, bump, { passive: true })
+    const timer = setInterval(() => {
+      if (Date.now() - last >= autoLockMinutes * 60_000) {
+        last = Date.now()
+        void useErkama.getState().lockNow()
+      }
+    }, 15_000)
+    return () => {
+      for (const e of evs) window.removeEventListener(e, bump)
+      clearInterval(timer)
+    }
+  }, [autoLockMinutes])
+
+  // ── CONTACT QR / PAIRING deep links (`?add=` / `?pair=`) ──
+  useEffect(() => {
+    let done = false
+    const consume = () => {
+      if (done) return true
+      const params = new URLSearchParams(window.location.search)
+      const add = params.get('add')
+      const pair = params.get('pair')
+      if (!add && !pair) return false
+      done = true
+      const url = new URL(window.location.href)
+      url.searchParams.delete('add')
+      url.searchParams.delete('pair')
+      window.history.replaceState(null, '', url.pathname + url.search)
+      if (add) setContactAddPayload(add)
+      if (pair) setPairPayload(pair)
+      return true
+    }
+    const timer = setInterval(consume, 300)
+    return () => clearInterval(timer)
+  }, [])
+
+  const openMonitor = useCallback(() => {
+    setSettingsOpen(false)
+    setMonitorOpen(true)
+  }, [])
+
+  const openKeyShield = useCallback(() => {
+    setMonitorOpen(false)
+    setSettingsOpen(false)
+    setKeyShieldOpen(true)
+  }, [])
+
+  const handleDeleted = useCallback(() => {
+    setKeyShieldOpen(false)
+    setSettingsOpen(false)
+    setMonitorOpen(false)
+    void useErkama.getState().logout()
+    try {
+      window.localStorage.removeItem(BETA_KEY)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  const footerLeft =
+    view === 'messages' ? (
+      <>
+        {t('shell.footerE2ee')}
+        <span className="ucxp-foot-dot"> · </span>
+        {realtimeOk ? t('status.realtimeLive') : t('status.realtimeReconnecting')}
+      </>
+    ) : (
+      <>
+        {t('shell.footerPrivacy')}
+      </>
+    )
+
+  return (
+    <div className="ucxp-root">
+      <Wallpaper />
+
+      <TopBar
+        view={view}
+        onView={setView}
+        me={me}
+        onAvatar={() => setSettingsOpen(true)}
+        onDemo={() => {
+          setSearchSeed('')
+          setSearchOpen(true)
+        }}
+      />
+
+      <main className="ucxp-panel">
+        {view === 'messages' ? (
+          <MessagesView
+            onNewChat={() => setNewChatOpen(true)}
+            onOpenVerify={setVerifyUserIds}
+            onOpenSearch={() => {
+              setSearchSeed('')
+              setSearchOpen(true)
+            }}
+            onOpenPrivacy={() => setView('privacy')}
+          />
+        ) : view === 'calls' ? (
+          <CallsView onNewChat={() => setNewChatOpen(true)} />
+        ) : (
+          <PrivacyView onBackToMessages={() => setView('messages')} />
+        )}
+      </main>
+
+      <Footer left={footerLeft} onBrand={() => setTermsOpen(true)} />
+      <TabBar view={view} onView={setView} />
+
+      {/* the call UI — fullscreen takeover while a call is ringing or live,
+          floating bar once the user minimizes it (chat while calling) */}
+      {!callMinimized ? <CallTakeover onMinimize={() => setCallMinimized(true)} /> : null}
+      {callActive && callMinimized ? <ActiveCallBar onExpand={() => setCallMinimized(false)} /> : null}
+
+      <NotificationBanner />
+      <ScreenShield />
+
+      {cipherScopeEnabled ? (
+        <CipherScope open={scopeOpen} onClose={() => setScopeOpen(false)} />
+      ) : null}
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onVerifyUser={(userId) => {
+          setSettingsOpen(false)
+          setVerifyUserIds([userId])
+        }}
+        onOpenMonitor={openMonitor}
+        onOpenKeyShield={openKeyShield}
+        onOpenOwnerConsole={() => {
+          setSettingsOpen(false)
+          setOwnerConsoleOpen(true)
+        }}
+        onOpenTerms={() => {
+          setSettingsOpen(false)
+          setTermsOpen(true)
+        }}
+        onOpenPrivacyDoc={() => {
+          setSettingsOpen(false)
+          setPrivacyOpen(true)
+        }}
+        onOpenMyQr={() => {
+          setSettingsOpen(false)
+          setMyQrOpen(true)
+        }}
+        onOpenContactScan={() => {
+          setSettingsOpen(false)
+          setContactScanOpen(true)
+        }}
+        onOpenLinkScan={() => {
+          setSettingsOpen(false)
+          setLinkScanOpen(true)
+        }}
+        onOpenSearch={() => {
+          setSettingsOpen(false)
+          setSearchSeed('')
+          setSearchOpen(true)
+        }}
+      />
+      {myQrOpen ? <ContactQrPanel onClose={() => setMyQrOpen(false)} /> : null}
+      {contactScanOpen ? <ContactScanner onClose={() => setContactScanOpen(false)} /> : null}
+      {linkScanOpen ? <LinkScanner onClose={() => setLinkScanOpen(false)} /> : null}
+      {!linkScanOpen && pairPayload ? (
+        <LinkScanner initialPayload={pairPayload} onClose={() => setPairPayload(null)} />
+      ) : null}
+      <NewChatModal open={newChatOpen} onClose={() => setNewChatOpen(false)} />
+      {contactAddPayload ? (
+        <ContactScanner
+          initialPayload={contactAddPayload}
+          onClose={() => setContactAddPayload(null)}
+        />
+      ) : null}
+      <OwnerConsole open={ownerConsoleOpen} onClose={() => setOwnerConsoleOpen(false)} />
+      <VerifyModal
+        open={!!verifyUserIds}
+        userIds={verifyUserIds ?? []}
+        onClose={() => setVerifyUserIds(null)}
+      />
+      <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} initialQuery={searchSeed} />
+      <GlyphOverlay />
+      <ErToasts />
+      <NotificationCenter />
+
+      <SecurityMonitor
+        open={monitorOpen}
+        onClose={() => setMonitorOpen(false)}
+        onOpenKeyShield={openKeyShield}
+      />
+      <KeyShield open={keyShieldOpen} onClose={() => setKeyShieldOpen(false)} onDeleted={handleDeleted} />
+
+      <TermsModal
+        open={termsOpen}
+        onClose={() => setTermsOpen(false)}
+        onOpenPrivacyDoc={() => {
+          setTermsOpen(false)
+          setPrivacyOpen(true)
+        }}
+      />
+      <PrivacyModal
+        open={privacyOpen}
+        onClose={() => setPrivacyOpen(false)}
+        onOpenTerms={() => {
+          setPrivacyOpen(false)
+          setTermsOpen(true)
+        }}
+      />
+    </div>
+  )
+}
+
+export default function Home() {
+  useEffect(() => {
+    registerSW()
+  }, [])
+  return (
+    <I18nProvider>
+      <App />
+    </I18nProvider>
+  )
+}
+
+function App() {
+  const phase = useErkama((s) => s.phase)
+  const boot = useErkama((s) => s.boot)
+  const me = useErkama((s) => s.me)
+  const refreshLiveStats = useErkama((s) => s.refreshLiveStats)
+  const [betaAccepted, setBetaAccepted] = useState<boolean | null>(null)
+  const [gateTermsOpen, setGateTermsOpen] = useState(false)
+  const [gatePrivacyOpen, setGatePrivacyOpen] = useState(false)
+  const [hadSession, setHadSession] = useState(false)
+
+  useEffect(() => {
+    void boot()
+  }, [boot])
+
+  useEffect(() => {
+    void refreshLiveStats()
+    const tmr = setInterval(() => void refreshLiveStats(), 30_000)
+    return () => clearInterval(tmr)
+  }, [refreshLiveStats])
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (cancelled) return
+      try {
+        setBetaAccepted(window.localStorage.getItem(BETA_KEY) === 'v2')
+      } catch {
+        setBetaAccepted(false)
+      }
+      try {
+        const hasVaultMarker =
+          !!window.localStorage.getItem('erkama.vault') ||
+          !!window.localStorage.getItem('erkama.vault.enc')
+        if (hasVaultMarker) setHadSession(true)
+      } catch {
+        /* private mode */
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Prime desktop notifications once signed in.
+  useEffect(() => {
+    if (phase === 'app' && me?.settings.backgroundAlerts) {
+      void primeNotifications()
+    }
+  }, [phase, me?.settings.backgroundAlerts])
+
+  // Notification tap routing (SW postMessage → open conversation).
+  useEffect(() => {
+    const off = listenForNotifyOpen((conversationId) => {
+      if (!conversationId) return
+      const erk = useErkama.getState()
+      if (erk.phase !== 'app') return
+      if (!erk.conversations.some((c) => c.id === conversationId)) return
+      void erk.openConversation(conversationId)
+    })
+    onSwResubscribe(() => {
+      const erk = useErkama.getState()
+      if (erk.phase === 'app' && erk.sessionToken) {
+        void ensurePushSubscription(erk.sessionToken)
+      }
+    })
+    return off
+  }, [])
+
+  // Web push retry on first gesture.
+  useEffect(() => {
+    if (phase !== 'app') return
+    const onGesture = () => {
+      const erk = useErkama.getState()
+      if (erk.phase === 'app' && erk.sessionToken) {
+        void ensurePushSubscription(erk.sessionToken)
+      }
+    }
+    window.addEventListener('pointerdown', onGesture, { once: true })
+    window.addEventListener('keydown', onGesture, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', onGesture)
+      window.removeEventListener('keydown', onGesture)
+    }
+  }, [phase])
+
+  // Push deep link `?conv=<id>`.
+  useEffect(() => {
+    if (phase !== 'app') return
+    let attempts = 0
+    const consume = () => {
+      const params = new URLSearchParams(window.location.search)
+      const convId = params.get('conv')
+      if (!convId) return true
+      const erk = useErkama.getState()
+      if (erk.conversations.length === 0 && attempts < 10) {
+        attempts++
+        return false
+      }
+      const url = new URL(window.location.href)
+      url.searchParams.delete('conv')
+      window.history.replaceState(null, '', url.pathname + url.search)
+      if (erk.conversations.some((c) => c.id === convId)) {
+        void erk.openConversation(convId)
+      }
+      return true
+    }
+    if (consume()) return
+    const timer = setInterval(() => {
+      if (consume()) clearInterval(timer)
+    }, 400)
+    return () => clearInterval(timer)
+  }, [phase])
+
+  useEffect(() => {
+    void restoreCustomRingtone()
+  }, [])
+
+  if (SUNSET_EOL) return <FinalGoodbyeOverlay />
+
+  if (phase === 'boot' || betaAccepted === null) return <BootSplash />
+
+  if (!betaAccepted) {
+    return (
+      <>
+        <BetaGate
+          onAccept={() => {
+            try {
+              window.localStorage.setItem(BETA_KEY, 'v2')
+            } catch {
+              /* ignore */
+            }
+            setBetaAccepted(true)
+          }}
+          onOpenTerms={() => setGateTermsOpen(true)}
+          onOpenPrivacy={() => setGatePrivacyOpen(true)}
+        />
+        <TermsModal
+          open={gateTermsOpen}
+          onClose={() => setGateTermsOpen(false)}
+          onOpenPrivacyDoc={() => {
+            setGateTermsOpen(false)
+            setGatePrivacyOpen(true)
+          }}
+        />
+        <PrivacyModal
+          open={gatePrivacyOpen}
+          onClose={() => setGatePrivacyOpen(false)}
+          onOpenTerms={() => {
+            setGatePrivacyOpen(false)
+            setGateTermsOpen(true)
+          }}
+        />
+      </>
+    )
+  }
+
+  return phase === 'auth' ? (
+    <SignIn notice={hadSession ? undefined : undefined} />
+  ) : phase === 'unlock' ? (
+    <VaultUnlock />
+  ) : phase === 'banned' ? (
+    <BannedScreen />
+  ) : (
+    <ChatApp />
+  )
+}
