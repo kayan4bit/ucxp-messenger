@@ -731,6 +731,8 @@ export const en = {
   'brand.creditsSoft': 'UCXP PROJECT × GHOST PROJECT — KAYAN ERKAMA',
   'gate.heroSubSoft': 'End-to-end encrypted messaging and calls, wrapped in a little calm.',
   'auth.noServerPlaintextSoft': 'Keys never leave this device unencrypted — the server holds ciphertext only.',
+  'auth.dbExport': 'Database export (.zip)',
+  'auth.dbExportHint': 'Full snapshot — every database on this machine',
   'auth.liveCount': '{{registered}} people · {{online}} online now',
   'auth.handleInvalid': 'Handle must be 3–24 characters: a–z, 0–9, underscore.',
   'vault.lockedTitleSoft': 'Unlock your vault',
