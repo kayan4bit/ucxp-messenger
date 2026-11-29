@@ -753,6 +753,8 @@ export const tr: Dict = {
   'brand.creditsSoft': 'UCXP PROJECT × GHOST PROJECT — KAYAN ERKAMA',
   'gate.heroSubSoft': 'Uçtan uca şifreli mesajlaşma ve aramalar, biraz huzura sarılı.',
   'auth.noServerPlaintextSoft': 'Anahtarlar bu cihazdan asla şifresiz çıkmaz — sunucu yalnızca şifreli metin tutar.',
+  'auth.dbExport': 'Veritabanı dışa aktarma (.zip)',
+  'auth.dbExportHint': 'Tam anlık görüntü — bu makinedeki tüm veritabanları',
   'auth.handleInvalid': 'Takma ad 3–24 karakter olmalı: a–z, 0–9, alt çizgi.',
   'vault.lockedTitleSoft': 'Kasanı aç',
   'vault.descriptionSoft': 'Bu cihazda henüz anahtar yok — mühürlenmiş kasayı açmak için parolanı gir.',

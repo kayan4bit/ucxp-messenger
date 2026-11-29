@@ -754,6 +754,8 @@ export const ru: Dict = {
   'brand.creditsSoft': 'UCXP PROJECT × GHOST PROJECT — KAYAN ERKAMA',
   'gate.heroSubSoft': 'Обмен сообщениями и звонки со сквозным шифрованием, окутанные спокойствием.',
   'auth.noServerPlaintextSoft': 'Ключи никогда не покидают это устройство в открытом виде — на сервере хранится только шифротекст.',
+  'auth.dbExport': 'Экспорт базы данных (.zip)',
+  'auth.dbExportHint': 'Полный снимок — все базы данных на этой машине',
   'auth.handleInvalid': 'Ник должен быть от 3 до 24 символов: a–z, 0–9, подчёркивание.',
   'vault.lockedTitleSoft': 'Откройте своё хранилище',
   'vault.descriptionSoft': 'На этом устройстве пока нет ключей — введите пароль, чтобы распаковать запечатанное хранилище.',
