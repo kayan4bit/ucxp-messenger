@@ -69,6 +69,7 @@ db/sync/watchdog.lock
 # tree, not the git tree — untracking keeps the app running while
 # removing personal data + credentials from the repository.
 /db/
+/databases/
 /upload/
 /download/
 /agent-ctx/
