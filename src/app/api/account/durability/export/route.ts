@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
     const me = await requireUser(req)
     await durabilityStatus(me) // warms nothing, but keeps parity with status
     const snap = buildSnapshot(me)
-    const handle = me.username ?? me.email.split('@')[0]
+    const handle = me.username ?? me.id
     const filename = `ucxp-${handle}.account.json`
     return new NextResponse(JSON.stringify(snap, null, 2), {
       headers: {

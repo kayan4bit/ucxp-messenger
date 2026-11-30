@@ -219,7 +219,6 @@ export async function POST(req: NextRequest) {
       const recordData = {
         userId: me.id,
         username: me.username,
-        email: me.email,
         deviceToken,
         reason,
         category,

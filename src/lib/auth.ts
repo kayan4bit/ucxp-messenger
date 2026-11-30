@@ -574,7 +574,7 @@ function parseJWK(raw: string): ErJWK {
   }
 }
 
-export function toPublicUser(user: User, includeEmail = false): PublicUser {
+export function toPublicUser(user: User): PublicUser {
   // GHOST MODE — when enabled, the account's presence footprint is stripped
   // from every public serialization: no online/last-seen metadata ever
   // leaves the server for this identity (server-enforced, not just UI).
@@ -598,9 +598,8 @@ export function toPublicUser(user: User, includeEmail = false): PublicUser {
       : null
   return {
     id: user.id,
-    // PRIVACY: emails are only ever exposed to the account owner.
-    // Directory/search/profile responses ship null — discovery is via @username.
-    email: includeEmail ? user.email : null,
+    // PRIVACY: accounts are USERNAME-ONLY — no email addresses exist.
+    // Discovery happens through @usernames only.
     username: user.username,
     displayName: user.displayName,
     bio: user.bio,

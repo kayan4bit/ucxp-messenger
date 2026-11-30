@@ -15,8 +15,8 @@ datasource db {
 
 model User {
   id                String    @id @default(cuid())
-  email             String    @unique
-  /** Public discovery handle (@username) — lowercase [a-z0-9_], unique, nullable for legacy rows. */
+  /** Public discovery handle (@username) — lowercase [a-z0-9_], unique, nullable for legacy rows.
+   *  USERNAME-ONLY ACCOUNTS: no email column exists anywhere in the system. */
   username          String?   @unique
   passwordHash      String // scrypt$salt$hash
   displayName       String
@@ -149,8 +149,10 @@ model Contact {
 // ── ACCOUNT DURABILITY LEDGER (the registration "database signal") ──
 // Append-only, hash-chained. The moment a user creates an account a
 // REGISTER signal is written here containing the FULL restore payload
-// (email, username, scrypt passwordHash, public keys, sealed vault,
-// settings). Later mutations append SYNC entries. Because these rows
+// (username, scrypt passwordHash, public keys, sealed vault,
+// settings — never the plaintext password, the server never sees it).
+// USERNAME-ONLY: no email column exists anywhere in the system.
+// Later mutations append SYNC entries. Because these rows
 // intentionally have NO foreign key to User, they SURVIVE even if the
 // User table is dropped by an update/removal. On every server boot the
 // reconcile pass replays the ledger (and the disk snapshots under
@@ -160,7 +162,6 @@ model Contact {
 model AccountLedger {
   id        String   @id @default(cuid())
   userId    String // plain column — deliberately NOT a relation/cascade
-  email     String
   username  String?
   kind      String // REGISTER | SYNC | RESTORED | DELETED (test-only)
   payload   String // JSON restore snapshot (credentials included, never plaintext)
@@ -169,7 +170,7 @@ model AccountLedger {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
-  @@index([email])
+  @@index([username])
   @@index([createdAt]) // owner-console tail scans (audit 6-a #17)
 }
 
@@ -351,7 +352,6 @@ model BanRecord {
   id           String   @id @default(cuid())
   userId       String?
   username     String?
-  email        String?
   deviceToken  String
   reason       String
   category     String // CSAM | SEVERE_ABUSE | TERRORISM | EXPLOITATION

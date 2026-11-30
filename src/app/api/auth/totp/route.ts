@@ -24,6 +24,7 @@ import {
   consumeTotpLoginToken,
 } from '@/lib/totp'
 import { pushSecurityAlert } from '@/lib/push'
+import { sealAtRest, openAtRest } from '@/lib/at-rest'
 import { AuthPayload } from '@/lib/contracts'
 
 export const dynamic = 'force-dynamic'
@@ -55,7 +56,9 @@ export async function POST(req: NextRequest) {
       if (!user || !user.totpEnabled || !user.totpSecret) {
         throw new HttpError(401, 'TOTP NOT ENABLED')
       }
-      if (!verifyTotp(user.totpSecret, code)) {
+      // AT-REST: the TOTP secret is sealed with the machine key (enc1:).
+      const secretPlain = openAtRest(user.totpSecret)
+      if (!secretPlain || !verifyTotp(secretPlain, code)) {
         logSecurityEvent(user.id, 'TOTP_FAIL')
         throw new HttpError(401, 'INVALID CODE')
       }
@@ -83,7 +86,7 @@ export async function POST(req: NextRequest) {
         }
       }
       const payload: AuthPayload = {
-        user: { ...toPublicUser(user, true), settings: toSettings(user) },
+        user: { ...toPublicUser(user), settings: toSettings(user) },
         vault: user.vaultBlob && user.vaultSalt ? { blob: user.vaultBlob, salt: user.vaultSalt } : null,
         sessionToken: session.token,
       }
@@ -97,8 +100,11 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'setup') {
       const secret = generateTotpSecret()
-      await db.user.update({ where: { id: me.id }, data: { totpPending: secret } })
-      const account = me.username ? `@${me.username}` : me.email
+      // AT-REST: the pending secret is sealed with the machine key — the
+      // plaintext leaves this handler exactly once (in this response body,
+      // over TLS, into the user's authenticator app) and is never stored.
+      await db.user.update({ where: { id: me.id }, data: { totpPending: sealAtRest(secret) } })
+      const account = me.username ? `@${me.username}` : me.displayName
       return NextResponse.json({
         secret,
         otpauth: otpauthUrl(secret, account),
@@ -107,11 +113,12 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'enable') {
       const code = typeof body.code === 'string' ? body.code : ''
-      if (!me.totpPending) throw new HttpError(400, 'RUN SETUP FIRST')
-      if (!verifyTotp(me.totpPending, code)) throw new HttpError(401, 'INVALID CODE')
+      const pendingPlain = openAtRest(me.totpPending)
+      if (!pendingPlain) throw new HttpError(400, 'RUN SETUP FIRST')
+      if (!verifyTotp(pendingPlain, code)) throw new HttpError(401, 'INVALID CODE')
       await db.user.update({
         where: { id: me.id },
-        data: { totpSecret: me.totpPending, totpEnabled: true, totpPending: null },
+        data: { totpSecret: sealAtRest(pendingPlain), totpEnabled: true, totpPending: null },
       })
       logSecurityEvent(me.id, 'TOTP_ENABLED')
       return NextResponse.json({ ok: true })
@@ -123,7 +130,8 @@ export async function POST(req: NextRequest) {
       if (!verifyPassword(password, me.passwordHash)) throw new HttpError(401, 'INVALID PASSWORD')
       if (me.totpEnabled && me.totpSecret) {
         const code = typeof body.code === 'string' ? body.code : ''
-        if (!verifyTotp(me.totpSecret, code)) throw new HttpError(401, 'INVALID CODE')
+        const secretPlain = openAtRest(me.totpSecret)
+        if (!secretPlain || !verifyTotp(secretPlain, code)) throw new HttpError(401, 'INVALID CODE')
       }
       await db.user.update({
         where: { id: me.id },

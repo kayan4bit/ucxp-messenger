@@ -192,7 +192,6 @@ export async function POST(req: NextRequest) {
     const recordData = {
       userId: me.id,
       username: banned.username,
-      email: banned.email,
       deviceToken,
       reason,
       category,

@@ -35,15 +35,13 @@ export const de: Dict = {
   'auth.signInTab': 'Anmelden',
   'auth.registerTab': 'Konto erstellen',
   'auth.displayName': 'Anzeigename',
-  'auth.usernameOrEmail': 'Benutzername oder E-Mail',
-  'auth.emailOptional': 'E-MAIL — OPTIONAL · PRIVATER ANMELDE-ALIAS',
+  'auth.username': 'Benutzername',
   'auth.password': 'Passwort',
   'auth.rememberMe': 'Auf diesem Gerät angemeldet bleiben',
   'auth.rememberMeHint': 'Schlüssel versiegelt im Geräte-Tresor · 30-Tage-Sitzung',
   'auth.zeroAccessWarning':
     'Vergessene Passwörter lassen sich NICHT wiederherstellen — der E2EE-Tresor ist damit versiegelt. Keine Resets, niemals. Ohne dein Passwort NULL ZUGRIFF: nicht für uns, nicht für irgendjemanden.',
   'auth.errorNameLength': 'Der Anzeigename muss 1–32 Zeichen haben',
-  'auth.errorEmailInvalid': 'Die optionale E-Mail muss gültig sein — oder lass das Feld leer',
   'auth.errorPasswordShort': 'Das Passwort muss mindestens 8 Zeichen haben',
   'auth.errorMissingFields': 'Benutzername/E-Mail und Passwort eingeben',
   'auth.generatingKeypair': 'Schlüsselpaar wird erzeugt…',
@@ -316,8 +314,6 @@ export const de: Dict = {
   'settings.privacyCurtainHint': 'Verschleiert den Chatinhalt, sobald dieser Tab den Fokus verliert',
 
   // ── auth placeholders & footer ──
-  'auth.identifierPlaceholder': '@benutzername oder E-Mail',
-  'auth.emailOptionalPlaceholder': 'OPTIONAL — MELDE DICH MIT DEINEM @HANDLE AN',
   'auth.betaFooter': 'PRODUKTION · ZERO-KNOWLEDGE E2EE · SCHWEIZER PRIVATHEIT · OLED · NOTHING OS INSPIRIERT',
 
   // ── verify actions ──
@@ -980,13 +976,8 @@ export const de: Dict = {
   'monitor.breachTitle': 'Datenleck-Intelligenz',
   'monitor.breachCount': '{{count}} Datenlecks',
   'monitor.searchCatalog': 'Datenleck-Katalog durchsuchen',
-  'monitor.checkDomain': 'Meine E-Mail-Domain prüfen',
-  'monitor.checking': 'Prüfen…',
   'monitor.checkFailed': 'Datenleck-Prüfung fehlgeschlagen',
   'monitor.clear': 'Leeren',
-  'monitor.domainCleanTitle': 'Domain sauber',
-  'monitor.domainClean': 'Keine bekannten Datenlecks für diese Domain.',
-  'monitor.checkedAt': 'Geprüft {{date}}',
   'monitor.verified': 'Verifiziert',
   'monitor.unverified': 'Unverifiziert',
   'monitor.breachedOn': 'Geleakt {{date}}',
@@ -1008,7 +999,6 @@ export const de: Dict = {
   'monitor.refresh': 'Aktualisieren',
   'monitor.noEvents': 'Keine Ereignisse protokolliert.',
   'monitor.noDetail': 'Keine Details erfasst.',
-  'monitor.emailUnavailable': 'Konto-E-Mail in diesem Kontext nicht verfügbar.',
   'shield.title': 'Key-Shield',
   'shield.tabBackup': 'Backup',
   'shield.tabRotation': 'Rotation',

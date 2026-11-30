@@ -82,12 +82,10 @@ export function parseSettings(raw: string | null | undefined): UserSettings {
 export type UserStatus = 'ACTIVE' | 'BANNED'
 
 /** Publicly visible user record (public keys included, secrets never).
- *  PRIVACY: `email` is only populated for the account owner (auth payloads);
- *  directory/search responses ship `email: null` — emails are NEVER exposed
- *  to other users. Discovery happens through @usernames instead. */
+ *  PRIVACY: accounts are USERNAME-ONLY — no email addresses exist anywhere
+ *  in the system. Discovery happens through @usernames. */
 export interface PublicUser {
   id: string
-  email: string | null
   /** Public @handle for discovery — lowercase [a-z0-9_], searchable. */
   username: string | null
   displayName: string
@@ -266,11 +264,6 @@ export interface MediaDTO {
 // ── API request bodies ──────────────────────────────────────
 
 export interface RegisterBody {
-  /** OPTIONAL private sign-in alias. When omitted the account is
-   *  USERNAME-ONLY: the server synthesizes an opaque internal alias
-   *  (never displayed, never used for recovery) so the schema stays
-   *  stable while the user never needs an email address at all. */
-  email?: string
   password: string
   displayName: string
   /** Optional public handle; auto-generated from displayName when omitted. */
@@ -286,8 +279,8 @@ export interface RegisterBody {
 }
 
 export interface LoginBody {
-  /** Email OR username — login works with the public handle so the email stays private. */
-  email: string
+  /** USERNAME ONLY — accounts have no email addresses. */
+  username: string
   password: string
   rememberMe?: boolean
   /** Optional device fingerprint token — stored on the session row. */
@@ -671,17 +664,6 @@ export interface BreachInfoDTO {
   pwnCount: number
   dataClasses: string[]
   verified: boolean
-}
-
-export interface BreachCheckBody {
-  /** email domain, e.g. "gmail.com" — the monitor flags domains seen in real breaches. */
-  domain: string
-}
-
-export interface BreachCheckResponse {
-  domain: string
-  breaches: BreachInfoDTO[]
-  checkedAt: string
 }
 
 // ── E2EE key rotation + passphrase backup ────────────────────

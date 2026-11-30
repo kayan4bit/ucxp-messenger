@@ -324,10 +324,10 @@ async function main() {
 
   // ── 1) USERS (FK root — everything else depends on them) ──
   for (const u of exportUsers) {
-    // Collision guards: a stale local row holding the same email/username
-    // with a DIFFERENT id would break the unique constraints — remove it
+    // Collision guards: a stale local row holding the same username
+    // with a DIFFERENT id would break the unique constraint — remove it
     // (live is the source of truth for live accounts).
-    for (const key of ['email', 'username']) {
+    for (const key of ['username']) {
       const val = u[key]
       if (val == null) continue
       const clash = await db.user.findUnique({ where: { [key]: val } })
@@ -347,7 +347,6 @@ async function main() {
       }
     }
     const data = {
-      email: u.email,
       username: u.username ?? null,
       passwordHash: u.passwordHash,
       displayName: u.displayName,
@@ -391,7 +390,6 @@ async function main() {
       data: {
         id: e.id,
         userId: e.userId,
-        email: e.email,
         username: e.username ?? null,
         kind: e.kind,
         payload: e.payload,
@@ -408,7 +406,6 @@ async function main() {
       const body = JSON.stringify({
         version: 1,
         id: u.id,
-        email: u.email,
         username: u.username,
         passwordHash: u.passwordHash,
         displayName: u.displayName,
@@ -431,8 +428,7 @@ async function main() {
       await db.accountLedger.create({
         data: {
           userId: u.id,
-          email: u.email,
-          username: u.username ?? null,
+            username: u.username ?? null,
           kind: 'REGISTER',
           payload: body,
           prevHash: 'GENESIS',
@@ -521,7 +517,6 @@ async function main() {
         id: b.id,
         userId: b.userId ?? null,
         username: b.username ?? null,
-        email: b.email ?? null,
         deviceToken: b.deviceToken,
         reason: b.reason,
         category: b.category,

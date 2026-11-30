@@ -264,7 +264,7 @@ export async function PATCH(req: NextRequest) {
     await writeUserFile(me.id)
 
     return NextResponse.json({
-      user: { ...toPublicUser(updated, true), settings: toSettings(updated) },
+      user: { ...toPublicUser(updated), settings: toSettings(updated) },
     })
   } catch (err) {
     return errorResponse(err)

@@ -4,7 +4,7 @@
 //
 // Restores an account to ACTIVE:
 //   · status ACTIVE, bannedReason/bannedAt cleared, lockdown cleared
-//   · every BanRecord for the account (userId | username | email) deactivated
+//   · every BanRecord for the account (userId | username) deactivated
 //   · sessions are NOT recreated — the user simply signs in again
 //   · durability: forced SYNC ledger signal + disk snapshot + entity-store
 //     mirror so the unban survives restarts, deploys and reconcile passes
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
     const bans = await db.banRecord.updateMany({
       where: {
         active: true,
-        OR: [{ userId: user.id }, { username: user.username }, { email: user.email }],
+        OR: [{ userId: user.id }, { username: user.username }],
       },
       data: { active: false },
     })

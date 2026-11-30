@@ -60,7 +60,7 @@ async function verifyChain(userId) {
 if (target) {
   const u =
     (await db.user.findUnique({ where: { username: target } })) ??
-    (await db.user.findUnique({ where: { email: target } }))
+    (await db.user.findUnique({ where: { username: target } }))
   if (!u) {
     console.error(`NO ACCOUNT "${target}" — nothing changed.`)
     process.exit(1)
@@ -69,7 +69,7 @@ if (target) {
     console.log(`note: ${target} is a self-cleaning TEST artifact — removing it too.`)
   }
 
-  console.log(`target account: ${u.email} (@${u.username}) [${u.id}]`)
+  console.log(`target account: @${u.username} [${u.id}]`)
   console.log(`isTest=${u.isTest} createdAt=${u.createdAt.toISOString()}`)
 
   // DIRECT conversations with the account — delete them outright (they
@@ -125,7 +125,7 @@ if (target) {
   const payload = 'null'
   const hash = chainHash(prevHash, 'DELETED', u.id, payload)
   await db.accountLedger.create({
-    data: { userId: u.id, email: u.email, username: u.username, kind: 'DELETED', payload, prevHash, hash },
+    data: { userId: u.id, username: u.username, kind: 'DELETED', payload, prevHash, hash },
   })
   await rm(path.join(ACCOUNTS_DIR, `${u.id}.json`), { force: true }).catch(() => {})
   console.log(`ledger DELETED tombstone appended (prev=${prevHash.slice(0, 10)}…)`)

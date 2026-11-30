@@ -37,15 +37,13 @@ export const ar: Dict = {
   'auth.signInTab': 'تسجيل الدخول',
   'auth.registerTab': 'إنشاء حساب',
   'auth.displayName': 'الاسم الظاهر',
-  'auth.usernameOrEmail': 'اسم المستخدم أو البريد الإلكتروني',
-  'auth.emailOptional': 'البريد الإلكتروني — اختياري · مُعرِّف دخول خاص',
+  'auth.username': 'اسم المستخدم',
   'auth.password': 'كلمة المرور',
   'auth.rememberMe': 'تذكَّرني على هذا الجهاز',
   'auth.rememberMeHint': 'المفاتيح مختومة في خزنة الجهاز · جلسة 30 يومًا',
   'auth.zeroAccessWarning':
     'كلمات المرور المنسية لا يمكن استرجاعها — خزنة E2EE مختومة بها. لا إعادة تعيين أبدًا. بلا كلمة مرورك صفر وصول: لا لنا ولا لأي أحد.',
   'auth.errorNameLength': 'يجب أن يتراوح الاسم الظاهر بين 1 و32 حرفًا',
-  'auth.errorEmailInvalid': 'البريد الاختياري يجب أن يكون صالحًا — أو اتركه فارغًا',
   'auth.errorPasswordShort': 'يجب ألا تقل كلمة المرور عن 8 أحرف',
   'auth.errorMissingFields': 'أدخل اسم المستخدم/البريد وكلمة المرور',
   'auth.generatingKeypair': 'جارٍ توليد زوج المفاتيح…',
@@ -317,8 +315,6 @@ export const ar: Dict = {
   'settings.privacyCurtainHint': 'يعتّم محتوى المحادثة فور فقدان هذه النافذة للتركيز',
 
   // ── auth placeholders & footer ──
-  'auth.identifierPlaceholder': '@اسم-المستخدم أو البريد الإلكتروني',
-  'auth.emailOptionalPlaceholder': 'اختياري — سجّل الدخول عبر @المعرّف',
   'auth.betaFooter': 'إنتاج · تشفير شامل zero-knowledge · خصوصية سويسرية · OLED · مستوحى من NOTHING OS',
 
   // ── verify actions ──
@@ -963,16 +959,10 @@ export const ar: Dict = {
   'monitor.catalogSyncing': 'جارٍ مزامنة الفهرس…',
   'monitor.chainBroken': 'السلسلة مكسورة',
   'monitor.chainIntact': 'السلسلة سليمة',
-  'monitor.checkDomain': 'افحص نطاق بريدي',
   'monitor.checkFailed': 'فشل فحص الاختراقات',
-  'monitor.checkedAt': 'آخر فحص {{date}}',
-  'monitor.checking': 'جارٍ الفحص…',
   'monitor.cipherHint': 'هذا بالضبط ما يخزّنه خادم الترحيل — من دون مفتاحك الخاص هذه البايتات بلا فاعلية.',
   'monitor.cipherTitle': 'مغلفات التشفير الحيّة',
   'monitor.clear': 'مسح',
-  'monitor.domainClean': 'لا اختراقات معروفة لهذا النطاق.',
-  'monitor.domainCleanTitle': 'النطاق نظيف',
-  'monitor.emailUnavailable': 'البريد الإلكتروني للحساب غير متاح في هذا السياق.',
   'monitor.eventsTitle': 'أحداث أمنية',
   'monitor.failedLogins': 'محاولات دخول فاشلة',
   'monitor.hintLabel': 'التلميح: {{hint}}',

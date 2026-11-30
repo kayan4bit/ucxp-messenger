@@ -6,7 +6,6 @@
 
 import type {
   AuthPayload,
-  BreachCheckResponse,
   ConversationDTO,
   CreateConversationBody,
   CreateKeyBackupBody,
@@ -337,12 +336,6 @@ export const api = {
     request<{ breaches: import('@/lib/contracts').BreachInfoDTO[]; catalogSize: number; source: string }>(
       `/api/security/breaches${q ? `?q=${encodeURIComponent(q)}` : ''}`,
     ),
-  breachCheck: (domain: string) =>
-    request<BreachCheckResponse>('/api/security/breaches', {
-      method: 'POST',
-      body: JSON.stringify({ domain }),
-    }),
-
   // ── E2EE key backup + rotation ──
   keyBackupStatus: () => request<KeyBackupStatus>('/api/key-backup'),
   createKeyBackup: (body: CreateKeyBackupBody) =>
