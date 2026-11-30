@@ -35,20 +35,6 @@ mkdir -p "$BUILD_DIR"
 echo "📦 安装依赖..."
 bun install
 
-# ── LIVE DB CONNECTOR ────────────────────────────────────────
-# The deploy pipeline copies this workspace's db/ over the live one.
-# Pull the LIVE deployment's database state FIRST (all users, all
-# messages, ledger chains, sessions) so accounts registered on the
-# live site are NEVER wiped by a redeploy. Tombstone-aware merge:
-# locally-deleted accounts stay deleted. Non-fatal: if the live
-# site is unreachable, the build continues with the workspace DB.
-echo "🔄 Live DB connector: pulling live state before packaging..."
-if bun scripts/sync-live-db.mjs; then
-    echo "✅ Live DB merged into workspace (all live accounts preserved)"
-else
-    echo "⚠️  Live DB pull failed — continuing with workspace DB only"
-fi
-
 # 构建 Next.js 应用
 echo "🔨 构建 Next.js 应用..."
 bun run build

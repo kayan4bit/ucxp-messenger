@@ -34,14 +34,16 @@ export default function CallLauncher({ conversationId }: { conversationId: strin
   }
 
   return (
-    <div className="flex items-center gap-2" role="group" aria-label="Call controls">
+    /* SQUISH FIX: shrink-0 stops the chat header flex row from squeezing
+       these round buttons into ellipses on narrow screens. */
+    <div className="flex shrink-0 items-center gap-2" role="group" aria-label="Call controls">
       <button
         type="button"
         onClick={() => launch('audio')}
         disabled={busy}
         title="START ENCRYPTED AUDIO CALL [1:1 OR GROUP MESH]"
         aria-label="Start encrypted audio call"
-        className="shell-icon-btn h-10 w-10 outline-none focus-visible:ring-2 focus-visible:ring-erk/60 disabled:cursor-not-allowed disabled:opacity-40"
+        className="shell-icon-btn h-10 w-10 shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-erk/60 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Phone size={17} strokeWidth={1.9} aria-hidden />
       </button>
@@ -52,7 +54,7 @@ export default function CallLauncher({ conversationId }: { conversationId: strin
         disabled={busy}
         title="START ENCRYPTED VIDEO CALL [HD/UHD MESH]"
         aria-label="Start encrypted video call"
-        className="shell-icon-btn h-10 w-10 outline-none focus-visible:ring-2 focus-visible:ring-erk/60 disabled:cursor-not-allowed disabled:opacity-40"
+        className="shell-icon-btn h-10 w-10 shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-erk/60 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Video size={17} strokeWidth={1.9} aria-hidden />
       </button>
@@ -63,7 +65,7 @@ export default function CallLauncher({ conversationId }: { conversationId: strin
         disabled={busy}
         title="DEFAULT CALL QUALITY — CLICK TO CYCLE (720P / 1080P / 2160P)"
         aria-label="Default call quality"
-        className="shell-icon-btn relative hidden h-9 w-auto gap-1 px-2.5 text-[10px] font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-40 sm:flex"
+        className="shell-icon-btn relative hidden h-9 w-auto shrink-0 gap-1 px-2.5 text-[10px] font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-40 sm:flex"
       >
         {(callQuality as CallQualityProfile).toUpperCase()}
         {busy ? (

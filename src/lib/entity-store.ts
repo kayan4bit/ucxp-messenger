@@ -23,6 +23,7 @@ import { createHash } from 'crypto'
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { db } from '@/lib/db'
+import { sealAtRest, openAtRest } from '@/lib/at-rest'
 
 const ACCOUNTS_DIR = join(process.cwd(), 'db', 'accounts')
 const MAILBOX_DIR = join(process.cwd(), 'db', 'messages')
@@ -98,7 +99,12 @@ function writeFileEntity(filePath: string, body: Record<string, unknown>): void 
   // digest LAST so plain JSON.stringify of the parsed file preserves the
   // canonical key order for every other reader in the codebase.
   file.digest = digest
-  atomicWriteSync(filePath, JSON.stringify(file, null, 2))
+  // AT-REST ENCRYPTION: the whole file body is sealed with the machine-local
+  // AES-256-GCM key (db/.machine-key). These tiers carry scrypt hashes,
+  // sealed vaults and contact graphs — nothing on disk is readable without
+  // the machine key. Legacy plaintext files keep reading via openAtRest
+  // passthrough and are re-sealed on their next write.
+  atomicWriteSync(filePath, sealAtRest(JSON.stringify(file, null, 2)))
 }
 
 // ── file row shapes ─────────────────────────────────────────
@@ -383,7 +389,11 @@ function safeListDir(dir: string): string[] {
 function parseFileRecord(dir: string, file: string, version: number): Record<string, unknown> | null {
   try {
     const raw = readFileSync(join(dir, file), 'utf8')
-    const parsed = JSON.parse(raw) as Record<string, unknown>
+    // AT-REST: open the machine-sealed body first (legacy plaintext passes
+    // through unchanged, so pre-encryption files stay hydratable).
+    const body = openAtRest(raw)
+    if (!body) return null
+    const parsed = JSON.parse(body) as Record<string, unknown>
     if (!parsed || typeof parsed !== 'object') return null
     if (parsed.version !== version) return null
     const digest = typeof parsed.digest === 'string' ? parsed.digest : null

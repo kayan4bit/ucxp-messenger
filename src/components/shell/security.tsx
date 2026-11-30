@@ -283,6 +283,39 @@ function group4(hex: string): string {
   return hex.match(/.{1,4}/g)?.join(' ') ?? hex
 }
 
+/** Runtime array guard — request() resolves to `{}` when a 200 response
+ *  carries a non-JSON / truncated body (JSON parse failures are silently
+ *  swallowed into `{}`), so an array-typed DTO field can arrive missing
+ *  at runtime. Every list a security panel renders is coerced through
+ *  this guard: degraded to an empty list (its empty-state note shows)
+ *  instead of a TypeError that trips the panel fault card — the reported
+ *  "Cannot read properties of undefined (reading 'length')" monitor crash. */
+function asArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : []
+}
+
+/** Number-or-default guard for numeric DTO fields (undefined/NaN →
+ *  fallback instead of leaking NaN into the render). */
+function finiteOr(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+/** Defensive normalizer for GET /api/security/monitor — guarantees every
+ *  field the render tree touches has the documented shape even when the
+ *  response was truncated or reshaped by an intermediary. */
+function normalizeMonitor(raw: SecurityMonitorDTO | null): SecurityMonitorDTO | null {
+  if (!raw || typeof raw !== 'object') return null
+  return {
+    failedLoginCount: Math.max(0, Math.trunc(finiteOr(raw.failedLoginCount, 0))),
+    lockedUntil: typeof raw.lockedUntil === 'string' ? raw.lockedUntil : null,
+    locked: raw.locked === true,
+    activeSessions: Math.max(0, Math.trunc(finiteOr(raw.activeSessions, 0))),
+    keyBackupAt: typeof raw.keyBackupAt === 'string' ? raw.keyBackupAt : null,
+    keyBackupHint: typeof raw.keyBackupHint === 'string' ? raw.keyBackupHint : null,
+    lastEvents: asArray<SecurityEventDTO>(raw.lastEvents),
+  }
+}
+
 /** One captured cipher envelope rendered as a mono block. Every
  *  field is guarded — an envelope with any missing/odd field must
  *  degrade to placeholders, never crash the panel. */
@@ -359,12 +392,19 @@ const KIND_META: Record<SecurityEventKind, { label: string; tone: Tone }> = {
  *  an unmapped kind renders as a plain muted chip instead of crashing the
  *  whole monitor (the crash users saw as "something went wrong"). */
 function KindChip({ kind }: { kind: SecurityEventKind }) {
-  const meta = KIND_META[kind] ?? { label: kind.replace(/_/g, ' '), tone: 'muted' as Tone }
+  const meta = KIND_META[kind] ?? {
+    // The server may always be newer than this client — an unmapped kind
+    // degrades to a plain muted chip. A NON-STRING kind (malformed row)
+    // must never reach .replace() either.
+    label: typeof kind === 'string' && kind ? kind.replace(/_/g, ' ') : 'EVENT',
+    tone: 'muted' as Tone,
+  }
   return <Pill tone={meta.tone}>{meta.label}</Pill>
 }
 
 function BreachCard({ b }: { b: BreachInfoDTO }) {
   const { t } = useI18n()
+  const dataClasses = asArray<string>(b.dataClasses)
   return (
     <div
       style={{
@@ -391,17 +431,17 @@ function BreachCard({ b }: { b: BreachInfoDTO }) {
       >
         {b.domain ? <span>[{b.domain.toUpperCase()}]</span> : null}
         {b.breachDate ? <span>{t('monitor.breachedOn', { date: b.breachDate })}</span> : null}
-        <span style={{ color: 'var(--red)' }}>{t('monitor.pwned', { count: pwnFmt.format(b.pwnCount) })}</span>
+        <span style={{ color: 'var(--red)' }}>{t('monitor.pwned', { count: pwnFmt.format(b.pwnCount ?? 0) })}</span>
       </div>
-      {b.dataClasses.length > 0 ? (
+      {dataClasses.length > 0 ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 9 }}>
-          {b.dataClasses.slice(0, 6).map((dc) => (
+          {dataClasses.slice(0, 6).map((dc) => (
             <Pill key={dc} tone="muted">
               {dc.toUpperCase()}
             </Pill>
           ))}
-          {b.dataClasses.length > 6 ? (
-            <Pill tone="muted">{t('monitor.more', { count: b.dataClasses.length - 6 })}</Pill>
+          {dataClasses.length > 6 ? (
+            <Pill tone="muted">{t('monitor.more', { count: dataClasses.length - 6 })}</Pill>
           ) : null}
         </div>
       ) : null}
@@ -432,7 +472,7 @@ function CatalogRow({ b }: { b: BreachInfoDTO }) {
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
         {b.verified ? <Pill tone="green">{t('monitor.verified')}</Pill> : null}
-        <span style={{ ...MONO, fontSize: 11, color: 'var(--muted)' }}>{pwnFmt.format(b.pwnCount)}</span>
+        <span style={{ ...MONO, fontSize: 11, color: 'var(--muted)' }}>{pwnFmt.format(b.pwnCount ?? 0)}</span>
       </div>
     </div>
   )
@@ -514,8 +554,11 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
     setErr(null)
     try {
       const [m, ev] = await Promise.all([api.securityMonitor(), api.securityEvents(100)])
-      setMon(m)
-      setEvents(ev)
+      // Defensive shape guards: a reshaped/truncated 200 body (request()
+      // resolves to `{}` on a JSON parse failure) must degrade to empty
+      // states, never to a render TypeError inside the monitor.
+      setMon(normalizeMonitor(m))
+      setEvents(asArray<SecurityEventDTO>(ev).filter((e) => !!e && typeof e.id === 'string'))
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : t('monitor.offline')
       setErr(msg)
@@ -536,7 +579,13 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
     api
       .keyTransparency(me.id)
       .then((res) => {
-        if (alive) setKt({ entries: res.entries, chainOk: res.chainOk, headHash: res.headHash })
+        if (alive) {
+          setKt({
+            entries: asArray<{ seq: number; hash: string; createdAt: string }>(res?.entries),
+            chainOk: res?.chainOk === true,
+            headHash: typeof res?.headHash === 'string' ? res.headHash : null,
+          })
+        }
       })
       .catch(() => {
         if (alive) setKt(null)
@@ -554,7 +603,16 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
         void (async () => {
           try {
             const res = await api.breachCatalog(q.trim() || undefined)
-            if (alive) setCatalog(res)
+            if (alive) {
+              setCatalog({
+                breaches: asArray<BreachInfoDTO>(res?.breaches),
+                catalogSize: Math.max(0, Math.trunc(finiteOr(res?.catalogSize, 0))),
+                source:
+                  typeof res?.source === 'string' && res.source
+                    ? res.source
+                    : 'HAVEIBEEPWNED-PUBLIC-CATALOG',
+              })
+            }
           } catch (e) {
             if (alive && e instanceof ApiError) pushToast('error', e.message)
           }
@@ -574,7 +632,7 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
     mon?.lockedUntil && Number.isFinite(lockedUntilMs)
       ? Math.max(1, Math.ceil((lockedUntilMs - Date.now()) / 60000))
       : 0
-  const witnessed = events?.length ?? mon?.lastEvents.length ?? 0
+  const witnessed = events?.length ?? mon?.lastEvents?.length ?? 0
 
   const legendCounts = new Map<SecurityEventKind, number>()
   for (const e of events ?? []) {
@@ -582,6 +640,15 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
   }
 
   const recentEnvelopes = useMemo(() => [...cipherLog].reverse().slice(0, 8), [cipherLog])
+
+  // Render-side guard for the breach list: never call .length/.map on a
+  // possibly-missing `breaches` array (root cause of the reported monitor
+  // fault card). Rows without a usable name are dropped, not rendered.
+  const catalogBreaches = useMemo(
+    () =>
+      asArray<BreachInfoDTO>(catalog?.breaches).filter((b) => !!b && typeof b.name === 'string'),
+    [catalog],
+  )
 
   return (
     <>
@@ -743,8 +810,8 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
           style={{ marginTop: 12, maxHeight: 320, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}
         >
           {catalog ? (
-            catalog.breaches.length > 0 ? (
-              catalog.breaches.map((b) => <CatalogRow key={`${b.name}-${b.breachDate}`} b={b} />)
+            catalogBreaches.length > 0 ? (
+              catalogBreaches.map((b) => <CatalogRow key={`${b.name}-${b.breachDate}`} b={b} />)
             ) : (
               <Note style={{ padding: '10px 2px' }}>{t('monitor.noMatches')}</Note>
             )
@@ -1493,7 +1560,7 @@ function BackupTab() {
               <div style={{ marginTop: 10 }}>
                 <Row
                   label={t('monitor.sealedLabel')}
-                  value={t('shield.sealedAt', { date: status.createdAt ? format(new Date(status.createdAt), 'yyyy-MM-dd HH:mm') : '—' })}
+                  value={t('shield.sealedAt', { date: safeFmt(status.createdAt, 'yyyy-MM-dd HH:mm') })}
                   mono
                 />
               </div>
@@ -1731,7 +1798,7 @@ function BackupTab() {
                 : t('shield.restoreSummaryStale', { count: restoreSummary.rooms })}
             </Note>
             <Note style={{ fontSize: 11.5, color: 'var(--faint)' }}>
-              {t('shield.restoreNote', { date: format(new Date(restoreSummary.at), 'yyyy-MM-dd HH:mm') })}
+              {t('shield.restoreNote', { date: safeFmt(restoreSummary.at, 'yyyy-MM-dd HH:mm') })}
             </Note>
           </div>
         ) : null}
@@ -2061,7 +2128,7 @@ function RotationTab() {
             title={t('shield.rotationDone')}
             right={
               <>
-                <Pill tone="green">{t('shield.rotatedAt', { time: format(new Date(report.rotatedAt), 'HH:mm:ss') })}</Pill>
+                <Pill tone="green">{t('shield.rotatedAt', { time: safeFmt(report.rotatedAt, 'HH:mm:ss') })}</Pill>
                 {report.withBackup ? <Pill tone="blue">{t('shield.backupResealed')}</Pill> : null}
               </>
             }
@@ -2472,6 +2539,47 @@ const dt = (iso: string | null) =>
     ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
     : '—'
 
+/** Defensive normalizer for the owner audit payload — every list/section
+ *  the tabs render is coerced to its documented shape, so a truncated or
+ *  reshaped 200 body degrades to empty states, never to a render TypeError
+ *  (data.ledger.map / data.system.logTail.join / data.chain.ok are all
+ *  guarded here instead of at ten render sites). */
+function normalizeAudit(raw: Audit | null): Audit | null {
+  if (!raw || typeof raw !== 'object') return null
+  const chain =
+    raw.chain && typeof raw.chain === 'object'
+      ? {
+          ok: raw.chain.ok === true,
+          entries: Math.max(0, Math.trunc(finiteOr(raw.chain.entries, 0))),
+          brokenAt: typeof raw.chain.brokenAt === 'string' ? raw.chain.brokenAt : null,
+        }
+      : { ok: false, entries: 0, brokenAt: null }
+  const sync =
+    raw.system?.sync && typeof raw.system.sync === 'object'
+      ? {
+          ok: raw.system.sync.ok === true,
+          finishedAt:
+            typeof raw.system.sync.finishedAt === 'string' ? raw.system.sync.finishedAt : null,
+          tail: typeof raw.system.sync.tail === 'string' ? raw.system.sync.tail : '',
+        }
+      : { ok: false, finishedAt: null, tail: '' }
+  return {
+    ...raw,
+    users: asArray<AuditUser>(raw.users),
+    ledger: asArray<LedgerEntry>(raw.ledger),
+    securityEvents: asArray<SecurityEventEntry>(raw.securityEvents),
+    bans: asArray<BanEntry>(raw.bans),
+    chain,
+    system: {
+      uptimeSec: Math.max(0, Math.trunc(finiteOr(raw.system?.uptimeSec, 0))),
+      sync,
+      pushConfigured: raw.system?.pushConfigured === true,
+      logTail: asArray<string>(raw.system?.logTail),
+      generatedAt: typeof raw.system?.generatedAt === 'string' ? raw.system.generatedAt : '',
+    },
+  }
+}
+
 export function OwnerConsole({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useI18n()
   const me = useErkama((s) => s.me)
@@ -2544,7 +2652,7 @@ function OwnerConsoleBody() {
     try {
       const r = await fetch('/api/owner/audit', { cache: 'no-store' })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
-      setData((await r.json()) as Audit)
+      setData(normalizeAudit((await r.json()) as Audit | null))
       setFeedErr(false)
     } catch {
       setFeedErr(true)

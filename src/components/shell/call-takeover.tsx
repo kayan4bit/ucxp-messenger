@@ -110,8 +110,22 @@ function PeerTile({
   const hasVideo = !!stream && stream.getVideoTracks().length > 0
   const showAvatar = !hasVideo || !meta.cam
 
+  // SQUISH FIX: the shared .ucxp-tk-tile rule pins tiles to aspect-ratio
+  // 16/10 (3/4 on mobile). Peer video must hold a true 16:9 frame — an
+  // inline aspectRatio wins over the class without touching the design
+  // system CSS. The "big" single-peer tile also gets a deterministic
+  // width/height cap so it centers instead of overflowing on short
+  // viewports (the old height:min(100%,78vh) resolved to auto).
   return (
-    <div className={`ucxp-tk-tile ${big ? 'is-big' : ''}`} data-peer={userId}>
+    <div
+      className={`ucxp-tk-tile ${big ? 'is-big' : ''}`}
+      data-peer={userId}
+      style={
+        big
+          ? { aspectRatio: '16 / 9', width: 'min(100%, 1100px)', maxHeight: 'calc(100dvh - 250px)' }
+          : { aspectRatio: '16 / 9' }
+      }
+    >
       <video ref={videoRef} autoPlay playsInline muted className="ucxp-tk-video" />
 
       {showAvatar ? (
@@ -157,8 +171,16 @@ function LocalPip() {
 
   if (!stream || stream.getVideoTracks().length === 0) return null
 
+  // SQUISH FIX: the CSS bottom offsets (122px / 132px mobile) put the pip
+  // UNDER the wrapped control dock (a 2-row dock reserves ~140px + safe
+  // area, and dock-wrap z-20 paints over the pip z-15). Anchor it above
+  // the worst-case dock + home-indicator inset instead.
   return (
-    <div className="ucxp-tk-pip" aria-label="Your preview">
+    <div
+      className="ucxp-tk-pip"
+      aria-label="Your preview"
+      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 168px)' }}
+    >
       <video
         ref={ref}
         autoPlay
@@ -440,9 +462,24 @@ function RingingIn() {
   const peer = fromUserId ? users[fromUserId] : undefined
   const conv = conversations.find((c) => c.id === conversationId)
 
+  // SQUISH FIX: .ucxp-tk-center is a plain centered flex box with no
+  // overflow — the ~530px glass card clipped top AND bottom on landscape
+  // phones, leaving ACCEPT/DECLINE unreachable. Scroll the phase and let
+  // margin:auto center the card whenever there is room (auto margins
+  // collapse to 0 on overflow, so the top is never clipped).
   return (
-    <div className="ucxp-tk-center">
-      <div className="ucxp-gate-card ucxp-tk-card ucxp-rise">
+    <div
+      className="ucxp-tk-center"
+      style={{
+        overflowY: 'auto',
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 24px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 24px)',
+      }}
+    >
+      <div
+        className="ucxp-gate-card ucxp-tk-card ucxp-rise"
+        style={{ margin: 'auto' }}
+      >
         <span className="ucxp-tk-inbadge">
           <span className="ucxp-tk-dot is-red" aria-hidden />
           {kind === 'video' ? t('call.incomingVideo') : t('call.incomingVoice')}
@@ -501,9 +538,21 @@ function RingingOut() {
   }, [localStream])
   const hasVideo = !!localStream && localStream.getVideoTracks().length > 0
 
+  // SQUISH FIX (same pattern as RingingIn): scrollable phase + margin-auto
+  // card so the CANCEL dock stays reachable on short viewports.
   return (
-    <div className="ucxp-tk-center">
-      <div className="ucxp-gate-card ucxp-tk-card ucxp-rise">
+    <div
+      className="ucxp-tk-center"
+      style={{
+        overflowY: 'auto',
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 24px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 24px)',
+      }}
+    >
+      <div
+        className="ucxp-gate-card ucxp-tk-card ucxp-rise"
+        style={{ margin: 'auto' }}
+      >
         <span className="ucxp-tk-inbadge">
           <span className="ucxp-tk-dot" aria-hidden />
           {kind === 'video' ? t('call.videoNote') : t('call.audioNote')}
@@ -590,8 +639,19 @@ function Live({ onMinimize }: { onMinimize: () => void }) {
         </div>
       </header>
 
-      {/* video mesh */}
-      <div className={`ucxp-tk-grid ${gridClass}`}>
+      {/* video mesh — SQUISH FIX: inline safe-area paddings override the
+          CSS 76/116 (68/128 mobile) reserves that let a 2-row wrapped dock
+          overlap the bottom tile row and let the notched header overlap the
+          top row; align-content 'safe center' keeps few-peer grids centered
+          WITHOUT clipping the top when the mesh overflows and scrolls. */}
+      <div
+        className={`ucxp-tk-grid ${gridClass}`}
+        style={{
+          alignContent: 'safe center',
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 76px)',
+          paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 168px)',
+        }}
+      >
         {peerIds.map((uid) => (
           <PeerTile key={uid} userId={uid} meta={peers[uid]} stream={peerStreams[uid]} big={peerCount === 1} />
         ))}
@@ -610,9 +670,11 @@ function Live({ onMinimize }: { onMinimize: () => void }) {
         <PeerAudio key={`a-${uid}`} stream={stream} />
       ))}
 
-      {/* control dock */}
+      {/* control dock — maxWidth:100% keeps the glass pill inside the
+          wrap's padding box (the CSS max-width 100vw-24px is wider than
+          the 100vw-28px available on narrow screens). */}
       <div className="ucxp-tk-dock-wrap">
-        <div className="ucxp-tk-dock">
+        <div className="ucxp-tk-dock" style={{ maxWidth: '100%' }}>
           <CtrlBtn
             icon={local.mic ? <Mic size={20} /> : <MicOff size={20} />}
             label={local.mic ? t('call.muteMic') : t('call.unmuteMic')}

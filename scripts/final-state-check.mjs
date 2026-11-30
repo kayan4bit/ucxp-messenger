@@ -33,7 +33,8 @@ const stats = await fetch(`${BASE}/api/stats`, { headers: { origin: BASE } })
 const statsJson = await stats.json()
 t('/api/stats counter shows 1 registered account', stats.status === 200 && statsJson?.registered === 1, JSON.stringify(statsJson))
 
-const accountFile = JSON.parse(readFileSync(`db/accounts/${users[0].id}.json`, 'utf8'))
+const { readEntityFile } = await import('./lib/entity-file.mjs')
+const accountFile = readEntityFile(`db/accounts/${users[0].id}.json`)
 t('tier file synced (avatar + name)', accountFile.displayName === 'UCXP PROJECT' && (accountFile.avatar ?? '').length > 1000)
 
 const messagesFiles = (await import('node:fs')).readdirSync('db/messages').filter((f) => f.endsWith('.json'))

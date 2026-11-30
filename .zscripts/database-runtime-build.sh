@@ -12,23 +12,6 @@ TARGET_DB_PATH="$TARGET_DB_DIR/custom.db"
 mkdir -p "$TARGET_DB_DIR"
 
 # ── LIVE DB CONNECTOR (final pull) ──────────────────────────
-# The LAST possible moment before the database is frozen into the
-# package: pull the live deployment's full state (all users, ledger
-# chains, sessions, ciphertext messages, tiers) into the workspace
-# db/. This closes the account-loss window to the FC rollout itself —
-# any account that existed on live seconds before packaging ships in
-# the package. Tombstone-aware: locally/live deleted accounts stay
-# deleted. Non-fatal: an unreachable live site must not break builds.
-(
-    cd "$PROJECT_DIR"
-    echo "🔄 Live DB connector: final pre-packaging pull..."
-    if bun scripts/sync-live-db.mjs; then
-        echo "✅ Live DB merged (final) — every live account ships in this package"
-    else
-        echo "⚠️  Live DB final pull failed — continuing with the workspace DB (earlier pull, if any, stands)"
-    fi
-)
-
 if [ -f "$SOURCE_DB_PATH" ]; then
     echo "🗄️  复制 Preview 数据库到构建产物..."
     cp -a "$SOURCE_DB_DIR/." "$TARGET_DB_DIR/"
