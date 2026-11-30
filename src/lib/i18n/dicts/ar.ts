@@ -755,8 +755,6 @@ export const ar: Dict = {
   'brand.creditsSoft': 'UCXP PROJECT × GHOST PROJECT — KAYAN ERKAMA',
   'gate.heroSubSoft': 'مراسلات ومكالمات مشفرة من الطرف إلى الطرف، بلمسة من الهدوء.',
   'auth.noServerPlaintextSoft': 'المفاتيح لا تغادر هذا الجهاز غير مشفرة أبدًا — الخادم يحتفظ بالنص المشفر فقط.',
-  'auth.dbExport': 'تصدير قاعدة البيانات (.zip)',
-  'auth.dbExportHint': 'لقطة كاملة — كل قواعد البيانات على هذا الجهاز',
   'auth.handleInvalid': 'يجب أن يكون المعرّف 3–24 حرفًا: a–z و0–9 والشرطة السفلية.',
   'vault.lockedTitleSoft': 'افتح خزنتك',
   'vault.descriptionSoft': 'لا توجد مفاتيح على هذا الجهاز بعد — أدخل كلمة المرور لفتح الخزنة المختومة.',

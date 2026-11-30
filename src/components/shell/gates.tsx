@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
-import { AlertTriangle, ArrowRight, Database, Lock, ShieldCheck, Sparkles } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Lock, ShieldCheck, Sparkles } from 'lucide-react'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { Avatar, Wallpaper, Slider, Toggle } from './chrome'
@@ -349,37 +349,6 @@ export function SignIn({ notice }: { notice?: string }) {
               />
               {t('auth.noServerPlaintextSoft')}
             </p>
-
-            {/* Owner utility: download the full databases/ snapshot. */}
-            <a
-              className="ucxp-db-export"
-              href="/api/database/archive"
-              download
-              title={t('auth.dbExportHint')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 7,
-                marginTop: 14,
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: 'var(--muted)',
-                textDecoration: 'none',
-                padding: '8px 14px',
-                borderRadius: 999,
-                border: '1px solid var(--glass-border, rgba(0,0,0,0.08))',
-                background: 'rgba(255,255,255,0.45)',
-                transition: 'color .15s ease, border-color .15s ease',
-              }}
-            >
-              <Database
-                strokeWidth={1.8}
-                style={{ width: 14, height: 14 }}
-                aria-hidden
-              />
-              {t('auth.dbExport')}
-            </a>
           </form>
         )}
 

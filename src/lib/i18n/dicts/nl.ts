@@ -754,8 +754,6 @@ export const nl: Dict = {
   'brand.creditsSoft': 'UCXP PROJECT × GHOST PROJECT — KAYAN ERKAMA',
   'gate.heroSubSoft': 'Berichten en oproepen end-to-end versleuteld, gehuld in een beetje rust.',
   'auth.noServerPlaintextSoft': 'Sleutels verlaten dit apparaat nooit onversleuteld — de server bewaart alleen ciphertext.',
-  'auth.dbExport': 'Database-export (.zip)',
-  'auth.dbExportHint': 'Volledige momentopname — elke database op deze machine',
   'auth.handleInvalid': 'Handle moet 3–24 tekens zijn: a–z, 0–9, underscore.',
   'vault.lockedTitleSoft': 'Ontgrendel je kluis',
   'vault.descriptionSoft': 'Dit apparaat bewaart nog geen sleutels — voer je wachtwoord in om de verzegelde kluis te openen.',
