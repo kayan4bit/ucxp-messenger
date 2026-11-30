@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
     // owner's client — the row is restored to ACTIVE before serialization.
     const user = await ensureOwnerActive(await requireUser(req))
     const payload: AuthPayload = {
-      user: { ...toPublicUser(user, true), settings: toSettings(user) },
+      user: { ...toPublicUser(user), settings: toSettings(user) },
       vault: user.vaultBlob && user.vaultSalt ? { blob: user.vaultBlob, salt: user.vaultSalt } : null,
       sessionToken: readToken(req) ?? undefined,
     }

@@ -61,7 +61,6 @@ export async function GET(req: NextRequest) {
           id: true,
           username: true,
           displayName: true,
-          email: true,
           status: true,
           bannedReason: true,
           bannedAt: true,
@@ -86,7 +85,6 @@ export async function GET(req: NextRequest) {
         select: {
           id: true,
           username: true,
-          email: true,
           deviceToken: true,
           reason: true,
           category: true,
@@ -131,7 +129,6 @@ export async function GET(req: NextRequest) {
       {
         users: users.map((u) => ({
           ...u,
-          email: u.id === me.id ? u.email : null, // emails stay owner-private
           isOwner: u.username === me.username,
         })),
         ledger,

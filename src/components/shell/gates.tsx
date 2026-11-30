@@ -15,7 +15,6 @@ import { useI18n } from '@/lib/i18n'
 import { Avatar, Wallpaper, Slider, Toggle } from './chrome'
 import LinkQrPanel from './link-qr'
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /* ═══════════════════════ boot splash ═══════════════════════ */
 
@@ -89,7 +88,6 @@ export function SignIn({ notice }: { notice?: string }) {
   const { t } = useI18n()
 
   const [mode, setMode] = React.useState<Mode>('signin')
-  const [email, setEmail] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [displayName, setDisplayName] = React.useState('')
   const [handle, setHandle] = React.useState('')
@@ -110,7 +108,6 @@ export function SignIn({ notice }: { notice?: string }) {
     if (busy) return
     setError(null)
 
-    const mail = email.trim().toLowerCase()
     const name = displayName.trim()
     let explicitHandle = ''
 
@@ -124,16 +121,12 @@ export function SignIn({ notice }: { notice?: string }) {
         setError(t('auth.errorHandleInvalid'))
         return
       }
-      if (mail && !EMAIL_RE.test(mail)) {
-        setError(t('auth.errorEmailInvalid'))
-        return
-      }
       if (password.length < 8) {
         setError(t('auth.errorPasswordShort'))
         return
       }
       explicitHandle = cleanHandle
-    } else if (!mail || !password) {
+    } else if (!handle.trim() || !password) {
       setError(t('auth.errorMissingFields'))
       return
     }
@@ -143,7 +136,6 @@ export function SignIn({ notice }: { notice?: string }) {
       if (mode === 'register') {
         await register({
           displayName: name,
-          email: mail || undefined,
           username: explicitHandle || undefined,
           password,
           rememberMe,
@@ -156,7 +148,7 @@ export function SignIn({ notice }: { notice?: string }) {
             : t('auth.identityForged'),
         )
       } else {
-        await login({ email: mail, password, rememberMe })
+        await login({ username: handle.trim().toLowerCase().replace(/^@/, ''), password, rememberMe })
         pushToast(
           'ok',
           t('auth.welcomeBack', {
@@ -281,20 +273,21 @@ export function SignIn({ notice }: { notice?: string }) {
               </>
             ) : null}
 
-            <label className="ucxp-field">
-              <span className="ucxp-field-label">
-                {mode === 'register' ? t('auth.emailOptional') : t('auth.usernameOrEmail')}
-              </span>
-              <input
-                className="ucxp-input"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t('auth.identifierPlaceholder')}
-                autoComplete="username"
-                spellCheck={false}
-                disabled={busy}
-              />
-            </label>
+            {mode === 'signin' ? (
+              <label className="ucxp-field">
+                <span className="ucxp-field-label">{t('auth.username')}</span>
+                <input
+                  className="ucxp-input"
+                  value={handle}
+                  onChange={(e) => setHandle(e.target.value.toLowerCase())}
+                  placeholder={t('auth.handlePlaceholder')}
+                  maxLength={24}
+                  autoComplete="username"
+                  spellCheck={false}
+                  disabled={busy}
+                />
+              </label>
+            ) : null}
 
             <label className="ucxp-field">
               <span className="ucxp-field-label">{t('auth.password')}</span>

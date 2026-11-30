@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
     const res = NextResponse.json({
       status: 'APPROVED',
       sessionToken: session.token,
-      user: { ...toPublicUser(user, true), settings: toSettings(user) },
+      user: { ...toPublicUser(user), settings: toSettings(user) },
       wrapped,
     })
     // AUDIT C6-L1: this GET response carries a live 30-day credential — it

@@ -35,15 +35,13 @@ export const ru: Dict = {
   'auth.signInTab': 'Войти',
   'auth.registerTab': 'Создать аккаунт',
   'auth.displayName': 'Отображаемое имя',
-  'auth.usernameOrEmail': 'Имя пользователя или эл. почта',
-  'auth.emailOptional': 'ЭЛ. ПОЧТА — НЕОБЯЗАТЕЛЬНО · ПРИВАТНЫЙ ПСЕВДОНИМ ДЛЯ ВХОДА',
+  'auth.username': 'Имя пользователя',
   'auth.password': 'Пароль',
   'auth.rememberMe': 'Запомнить меня на этом устройстве',
   'auth.rememberMeHint': 'Ключи запечатаны в хранилище устройства · сессия на 30 дней',
   'auth.zeroAccessWarning':
     'Забытые пароли восстановить НЕВОЗМОЖНО — хранилище E2EE запечатано ими. Никаких сбросов, никогда. Без вашего пароля НУЛЕВОЙ доступ: ни для нас, ни для кого-либо ещё.',
   'auth.errorNameLength': 'Отображаемое имя должно быть от 1 до 32 символов',
-  'auth.errorEmailInvalid': 'Необязательная эл. почта должна быть корректной — или оставьте поле пустым',
   'auth.errorPasswordShort': 'Пароль должен быть не короче 8 символов',
   'auth.errorMissingFields': 'Введите имя пользователя / эл. почту и пароль',
   'auth.generatingKeypair': 'Генерация пары ключей…',
@@ -316,8 +314,6 @@ export const ru: Dict = {
   'settings.privacyCurtainHint': 'Размывает содержимое чата, как только вкладка теряет фокус',
 
   // ── auth placeholders & footer ──
-  'auth.identifierPlaceholder': '@имя-пользователя или e-mail',
-  'auth.emailOptionalPlaceholder': 'НЕОБЯЗАТЕЛЬНО — ВОЙДИТЕ ЧЕРЕЗ @ХЭНДЛ',
   'auth.betaFooter': 'ПРОДАКШН · ZERO-KNOWLEDGE E2EE · ШВЕЙЦАРСКАЯ ПРИВАТНОСТЬ · OLED · В СТИЛЕ NOTHING OS',
 
   // ── verify actions ──
@@ -962,16 +958,10 @@ export const ru: Dict = {
   'monitor.catalogSyncing': 'Синхронизация каталога…',
   'monitor.chainBroken': 'Цепочка разорвана',
   'monitor.chainIntact': 'Цепочка цела',
-  'monitor.checkDomain': 'Проверить домен моей почты',
   'monitor.checkFailed': 'Проверка на утечки не удалась',
-  'monitor.checkedAt': 'Проверено {{date}}',
-  'monitor.checking': 'Проверка…',
   'monitor.cipherHint': 'Именно то, что хранит релейный сервер — без вашего приватного ключа эти байты мертвы.',
   'monitor.cipherTitle': 'Живые конверты шифра',
   'monitor.clear': 'Очистить',
-  'monitor.domainClean': 'Нет известных утечек для этого домена.',
-  'monitor.domainCleanTitle': 'Домен чист',
-  'monitor.emailUnavailable': 'Почта аккаунта недоступна в этом контексте.',
   'monitor.eventsTitle': 'События безопасности',
   'monitor.failedLogins': 'Неудачные входы',
   'monitor.hintLabel': 'Подсказка: {{hint}}',

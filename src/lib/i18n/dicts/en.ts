@@ -37,15 +37,13 @@ export const en = {
   'auth.signInTab': 'Sign in',
   'auth.registerTab': 'Create account',
   'auth.displayName': 'Display name',
-  'auth.usernameOrEmail': 'Username or email',
-  'auth.emailOptional': 'EMAIL — OPTIONAL · PRIVATE SIGN-IN ALIAS',
+  'auth.username': 'Username',
   'auth.password': 'Password',
   'auth.rememberMe': 'Remember me on this device',
   'auth.rememberMeHint': 'Keys sealed in device vault · 30-day session',
   'auth.zeroAccessWarning':
     'Forgotten passwords CANNOT be recovered — the E2EE vault is sealed by it. No resets, ever. ZERO ACCESS without your password: not for us, not for anyone.',
   'auth.errorNameLength': 'DISPLAY NAME MUST BE 1–32 CHARACTERS',
-  'auth.errorEmailInvalid': 'OPTIONAL EMAIL MUST BE VALID — OR LEAVE IT EMPTY',
   'auth.errorPasswordShort': 'PASSWORD MUST BE AT LEAST 8 CHARACTERS',
   'auth.errorMissingFields': 'ENTER USERNAME / EMAIL AND PASSWORD',
   'auth.generatingKeypair': 'GENERATING KEYPAIR…',
@@ -316,8 +314,6 @@ export const en = {
   'settings.privacyCurtainHint': 'Blur conversation content as soon as this tab loses focus',
 
   // ── auth placeholders & footer ──
-  'auth.identifierPlaceholder': '@username or email',
-  'auth.emailOptionalPlaceholder': 'OPTIONAL — SIGN IN WITH YOUR @HANDLE',
   'auth.betaFooter': 'PRODUCTION · ZERO-KNOWLEDGE E2EE · SWISS PRIVACY STANCE · OLED · NOTHING OS INSPIRED',
 
   // ── verify actions ──
@@ -980,13 +976,8 @@ export const en = {
   'monitor.breachTitle': 'Breach intelligence',
   'monitor.breachCount': '{{count}} breaches',
   'monitor.searchCatalog': 'Search the breach catalog',
-  'monitor.checkDomain': 'Check my email domain',
-  'monitor.checking': 'Checking…',
   'monitor.checkFailed': 'Breach check failed',
   'monitor.clear': 'Clear',
-  'monitor.domainCleanTitle': 'Domain clean',
-  'monitor.domainClean': 'No known breaches for this domain.',
-  'monitor.checkedAt': 'Checked {{date}}',
   'monitor.verified': 'Verified',
   'monitor.unverified': 'Unverified',
   'monitor.breachedOn': 'Breached {{date}}',
@@ -1008,7 +999,6 @@ export const en = {
   'monitor.refresh': 'Refresh',
   'monitor.noEvents': 'No events on record.',
   'monitor.noDetail': 'No detail recorded.',
-  'monitor.emailUnavailable': 'Account email unavailable in this context.',
   'shield.title': 'Key-Shield',
   'shield.tabBackup': 'Backup',
   'shield.tabRotation': 'Rotation',

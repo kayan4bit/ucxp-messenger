@@ -71,7 +71,7 @@ const TERMS_ARTICLES: Articles30 = [
   {
     title: "ACCOUNTS & CREDENTIALS",
     paras: [
-      "An account is an email address, a public username, and a password-sealed vault. You are solely responsible for the secrecy of your credentials and for all activity performed through your account, on every device you sign in on.",
+      "An account is a public username and a password-sealed vault. There are no email addresses in this system. You are solely responsible for the secrecy of your credentials and for all activity performed through your account, on every device you sign in on.",
       "Treat an unexpected entry in your session list as a compromised password: revoke the session, rotate what can be rotated, or delete the account outright. Sharing an account between people, or selling access, is not permitted.",
       "ACCOUNT PERMANENCE: every account is anchored at birth in a hash-chained durability ledger and mirrored to tamper-evident disk snapshots. Updates, migrations, restarts, and re-deploys replay that anchor and recreate your account exactly — username, password, keys, and history keep working. Your account survives every change we ever ship, until you delete it (Article XIX). The sign-in handle you choose at registration (or the full-name handle auto-derived from your display name) is the name you sign in with — the success screen states it explicitly.",
     ],
@@ -87,7 +87,7 @@ const TERMS_ARTICLES: Articles30 = [
     title: "END-TO-END ENCRYPTED ARCHITECTURE",
     paras: [
       "Messages, calls, and files are end-to-end encrypted on your devices with AES-256-GCM, ECDH P-256 key agreement, and Ed25519-signed envelopes with per-conversation content keys. Encryption and decryption happen on your hardware; the server transports and stores ciphertext only.",
-      "The server never holds a readable copy of your content, never logs IP addresses, and never exposes your email to other users — your username is the only public handle. See the Privacy & Policy for the full data surface.",
+      "The server never holds a readable copy of your content and never logs IP addresses — your username is the only identity that exists, publicly or privately. See the Privacy & Policy for the full data surface.",
     ],
   },
   {
@@ -153,7 +153,7 @@ const TERMS_ARTICLES: Articles30 = [
   {
     title: "SURVEILLANCE-PROOF — THE HONEST SCOPE",
     paras: [
-      "We aim for surveillance-proof and we build accordingly: end-to-end encryption, no IP logging, hidden email addresses, ciphertext-only storage. Absolute claims would still be dishonest. Metadata exists — account-creation timestamps, ciphertext sizes, traffic timing. A hostile hosting layer could tamper with the code served to your browser, and end-to-end encryption cannot defend against a tampered client.",
+      "We aim for surveillance-proof and we build accordingly: end-to-end encryption, no IP logging, no email addresses at all, ciphertext-only storage. Absolute claims would still be dishonest. Metadata exists — account-creation timestamps, ciphertext sizes, traffic timing. A hostile hosting layer could tamper with the code served to your browser, and end-to-end encryption cannot defend against a tampered client.",
       "The countermeasure available to you is the source: audit it, build it yourself, or accept this article as the risk it names. Use it at your own risk.",
     ],
   },
@@ -270,7 +270,7 @@ const PRIVACY_ARTICLES: Articles30 = [
     title: "CIPHERTEXT-ONLY STORAGE",
     paras: [
       "The database holds usernames, sealed vault blobs, session records, and ciphertext — messages, files, and room state as encrypted bytes. There is no plaintext content table, because there is no plaintext content to put in one.",
-      "WHAT A STOLEN DATABASE CONTAINS: message, file and voice ciphertext no one can decrypt (the keys never leave your devices), password-sealed vault blobs, scrypt2 password hashes (per-user salt, parameter-encoded, resistant to offline brute-force), session records stored as SHA-256 digests — no usable bearer tokens — and the account metadata of the honesty article (username, email, contact graph, timestamps, ciphertext sizes). No plaintext content column exists anywhere in the schema, because no plaintext content ever reaches the server.",
+      "WHAT A STOLEN DATABASE CONTAINS: message, file and voice ciphertext no one can decrypt (the keys never leave your devices), password-sealed vault blobs, scrypt2 password hashes (per-user salt, parameter-encoded, resistant to offline brute-force), session records stored as SHA-256 digests — no usable bearer tokens — and the account metadata of the honesty article (username, contact graph, timestamps, ciphertext sizes). No plaintext content column and no email column exist anywhere in the schema, because no plaintext content and no email ever reach the server.",
       "DURABILITY & THE DEPLOYMENT CONNECTOR: the same ciphertext-only state is mirrored to a hash-chained account ledger and tamper-evident per-entity snapshot files, and every deployment transfers the complete prior state (accounts, sessions, ciphertext) from the old deployment to the new one through a token-gated export — so accounts survive updates without ever existing as plaintext anywhere. The export carries scrypt password hashes, sealed vault blobs, opaque session tokens, and ciphertext: nothing readable, because nothing readable exists. Deletion markers travel with it (Article XXIII) so deleted accounts cannot be resurrected by a deployment.",
     ],
   },
@@ -283,7 +283,7 @@ const PRIVACY_ARTICLES: Articles30 = [
   {
     title: "EMAILS — LOGIN ONLY, NEVER DISPLAYED",
     paras: [
-      "Your email address exists solely as a login credential. It is never shown to other users, never listed in directories, never attached to messages, and never used to address you publicly. Your username is the only handle other people ever see.",
+      "UCXP has no email addresses whatsoever: accounts are created and signed in to with a username only, and no email is requested, stored, synced or recoverable anywhere in the system. Your username is the only handle anyone ever sees — including us.",
     ],
   },
   {
@@ -336,7 +336,7 @@ const PRIVACY_ARTICLES: Articles30 = [
   {
     title: "BREACH INTELLIGENCE — HIBP, DOMAINS ONLY",
     paras: [
-      "The public Have I Been Pwned catalog of breached-site domains is fetched once by the server and cached. The comparison against the handles you saved runs on your device. Your email is never sent to HIBP, never proxied to it, and never matched against it anywhere but locally.",
+      "The public Have I Been Pwned catalog of breached-site domains is fetched once by the server and cached, so you can browse which services and data classes have appeared in real breaches. UCXP never submits any identifier of yours to HIBP — there is no email to submit and nothing is matched against your account.",
     ],
   },
   {
@@ -394,7 +394,7 @@ const PRIVACY_ARTICLES: Articles30 = [
     title: "DATA RETENTION — UNTIL YOU DELETE",
     paras: [
       "Ciphertext is retained until you delete it or its message TTL expires; sessions until you revoke them; the account until you annihilate it (Article XXIII). There are no shadow copies, no 'anonymized derivatives', no archival tier. Deleted means deleted.",
-      "What does outlive deletion — by design and disclosed here — is the credential-free deletion marker (the tombstone, Terms Article XIX): a ledger entry that states only that the account id in question was deleted, carrying no email, no handle, no password hash, no keys, and no content. It exists for exactly one purpose: making sure nothing, ever, brings the account back.",
+      "What does outlive deletion — by design and disclosed here — is the credential-free deletion marker (the tombstone, Terms Article XIX): a ledger entry that states only that the account id in question was deleted, carrying no handle, no password hash, no keys, and no content. It exists for exactly one purpose: making sure nothing, ever, brings the account back.",
     ],
   },
   {
@@ -440,7 +440,7 @@ const PRIVACY_ARTICLES: Articles30 = [
   {
     title: "CONTACT — THE UCXP PROJECT",
     paras: [
-      "There is no UCXP email inbox, no web form, and no data protection officer — an inbox would be a data-collection surface, which is precisely what this project refuses to be. The UCXP PROJECT is reachable through the credits screen inside the app itself.",
+      "There is no contact form and no data protection officer — a contact channel would be a data-collection surface, which is precisely what this project refuses to be. The UCXP PROJECT is reachable through the credits screen inside the app itself.",
     ],
   },
   {

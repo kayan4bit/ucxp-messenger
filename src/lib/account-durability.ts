@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'crypto'
 import { mkdir, readFile, readdir, rm, writeFile } from 'fs/promises'
 import path from 'path'
 import { db } from '@/lib/db'
+import { sealAtRest, openAtRest } from '@/lib/at-rest'
 import { hashPassword, serializedAppend } from '@/lib/auth'
 import type { User } from '@prisma/client'
 
@@ -11,8 +12,9 @@ import type { User } from '@prisma/client'
 //
 // When a user creates an account we write an append-only, hash-chained
 // REGISTER signal into AccountLedger containing the FULL restore payload
-// (email, username, scrypt passwordHash, public keys, sealed vault,
-// settings — never the plaintext password, the server never sees it).
+// (username, scrypt passwordHash, public keys, sealed vault, settings —
+// never the plaintext password, the server never sees it; accounts are
+// USERNAME-ONLY, no email addresses exist anywhere in the system).
 // The same snapshot is mirrored to a disk file db/accounts/<id>.json.
 //
 // Even if an app update, migration or removal wipes the User table (or
@@ -31,7 +33,6 @@ export type LedgerKind = 'REGISTER' | 'SYNC' | 'RESTORED' | 'DELETED'
 export interface AccountSnapshot {
   version: 1
   id: string
-  email: string
   username: string | null
   passwordHash: string
   displayName: string
@@ -95,7 +96,6 @@ function snapshotBody(u: User): Omit<AccountSnapshot, 'digest'> {
   return {
     version: 1,
     id: u.id,
-    email: u.email,
     username: u.username,
     passwordHash: u.passwordHash,
     displayName: u.displayName,
@@ -170,13 +170,19 @@ async function migrateLegacyJsonSnapshots(): Promise<void> {
 
 async function writeDiskSnapshot(snap: AccountSnapshot): Promise<void> {
   await ensureAccountsDir()
-  await writeFile(accountFilePath(snap.id), JSON.stringify(snap, null, 2), 'utf8')
+  // AT-REST: snapshots hold scrypt hashes + sealed vaults — still credential
+  // material, so the file body is sealed with the machine-local key
+  // (db/.machine-key). Legacy plaintext files keep reading via openAtRest
+  // passthrough and are re-sealed on their next SYNC.
+  await writeFile(accountFilePath(snap.id), sealAtRest(JSON.stringify(snap, null, 2)), 'utf8')
 }
 
 async function readDiskSnapshot(userId: string): Promise<AccountSnapshot | null> {
   try {
     const raw = await readFile(accountFilePath(userId), 'utf8')
-    const snap = JSON.parse(raw) as AccountSnapshot
+    const plain = openAtRest(raw)
+    if (!plain) return null
+    const snap = JSON.parse(plain) as AccountSnapshot
     if (!snap || snap.version !== 1 || typeof snap.passwordHash !== 'string') return null
     return snap
   } catch {
@@ -212,7 +218,6 @@ async function diskSnapshotMeta(userId: string): Promise<{ exists: boolean; at: 
 
 async function appendLedger(
   userId: string,
-  email: string,
   username: string | null,
   kind: LedgerKind,
   payload: string,
@@ -227,7 +232,7 @@ async function appendLedger(
     const prevHash = last?.hash ?? 'GENESIS'
     const hash = chainHash(prevHash, kind, userId, payload)
     await db.accountLedger.create({
-      data: { userId, email, username, kind, payload, prevHash, hash },
+      data: { userId, username, kind, payload, prevHash, hash },
     })
   })
 }
@@ -254,11 +259,11 @@ export async function signalAccount(
       // Tombstone — a minimal audit record with NO credential payload, so
       // nothing remains to resurrect and no secrets linger. The disk
       // snapshot dies with it.
-      await appendLedger(user.id, user.email, user.username, kind, 'null')
+      await appendLedger(user.id, user.username, kind, 'null')
       await removeDiskSnapshot(user.id)
       // AUDIT C5-M1 (GDPR/FADP Art. 17 — right to erasure): the account's
       // EARLIER ledger rows (REGISTER + SYNC) each carry the FULL restore
-      // payload — email, username, scrypt passwordHash, sealed vault, key
+      // payload — username, scrypt passwordHash, sealed vault, key
       // backup + hint — and used to remain at rest forever even after
       // deletion, on both the live DB and every synced copy. Now the
       // tombstone REPLACES the history: every credential-bearing row of
@@ -285,7 +290,7 @@ export async function signalAccount(
     }
     const snap = buildSnapshot(user)
     const payload = JSON.stringify(snap)
-    await appendLedger(user.id, user.email, user.username, kind, payload)
+    await appendLedger(user.id, user.username, kind, payload)
     await writeDiskSnapshot(snap)
   } catch (err) {
     // Durability must never break the request that triggered it.
@@ -303,7 +308,6 @@ export async function signalAccount(
 export async function restoreFromSnapshot(snap: AccountSnapshot): Promise<User> {
   const data = {
     id: snap.id,
-    email: snap.email,
     username: snap.username,
     passwordHash: snap.passwordHash,
     displayName: snap.displayName,
@@ -327,7 +331,7 @@ export async function restoreFromSnapshot(snap: AccountSnapshot): Promise<User> 
     update: data,
     create: data,
   })
-  await appendLedger(user.id, user.email, user.username, 'RESTORED', JSON.stringify(buildSnapshot(user)))
+  await appendLedger(user.id, user.username, 'RESTORED', JSON.stringify(buildSnapshot(user)))
   return user
 }
 
@@ -341,7 +345,6 @@ function validSnapshot(snap: AccountSnapshot | null): snap is AccountSnapshot {
     !!snap &&
     snap.version === 1 &&
     typeof snap.id === 'string' &&
-    typeof snap.email === 'string' &&
     typeof snap.passwordHash === 'string' &&
     /^scrypt2?\$/.test(snap.passwordHash) &&
     typeof snap.publicIdentityKey === 'string' &&
@@ -464,7 +467,7 @@ export async function reconcileAccounts(): Promise<DurabilityReport> {
         // Legacy account predating the ledger — open its permanent ledger
         // now with the current state.
         const snap = buildSnapshot(u)
-        await appendLedger(u.id, u.email, u.username, 'REGISTER', JSON.stringify(snap))
+        await appendLedger(u.id, u.username, 'REGISTER', JSON.stringify(snap))
         await writeDiskSnapshot(snap)
         report.backfilled.push(u.id)
         continue
@@ -556,7 +559,6 @@ export async function durabilitySelfTest(): Promise<SelfTestResult> {
     const probe = await db.user.create({
       data: {
         id: probeId,
-        email: `${probeId}@durability.invalid`,
         username: probeId.slice(0, 24),
         // Use the LIVE hashPassword() so the probe exercises the real
         // current format (scrypt2$N$r$p$salt$hash). The old hand-written
@@ -597,7 +599,6 @@ export async function durabilitySelfTest(): Promise<SelfTestResult> {
     // 5) FIELD-LEVEL EQUALITY — username + password + keys + vault intact.
     const eq =
       !!resurrected &&
-      resurrected.email === probe.email &&
       resurrected.username === probe.username &&
       resurrected.passwordHash === probe.passwordHash &&
       resurrected.publicIdentityKey === probe.publicIdentityKey &&

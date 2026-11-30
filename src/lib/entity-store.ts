@@ -158,7 +158,6 @@ export async function writeUserFile(userId: string): Promise<void> {
     const body: Record<string, unknown> = {
       version: 3,
       id: user.id,
-      email: user.email,
       username: user.username,
       passwordHash: user.passwordHash,
       displayName: user.displayName,
@@ -507,9 +506,8 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
       const rec = parseFileRecord(ACCOUNTS_DIR, file, 3)
       if (!rec) continue
       const id = asString(rec.id)
-      const email = asString(rec.email)
       const passwordHash = asString(rec.passwordHash)
-      if (!id || !email || !passwordHash || !asString(rec.publicIdentityKey) || !asString(rec.signingPublicKey)) {
+      if (!id || !passwordHash || !asString(rec.publicIdentityKey) || !asString(rec.signingPublicKey)) {
         console.warn(`[ENTITY-STORE] invalid account file — skipping ${file}`)
         continue
       }
@@ -526,15 +524,8 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
       }
       const username = asString(rec.username)
       try {
-        // Collision guards: never steal another user's email/handle.
-        // AUDIT C5-L5: log ids only — never email/handle text in server logs.
-        if (email) {
-          const clash = await db.user.findUnique({ where: { email } })
-          if (clash && clash.id !== id) {
-            console.warn(`[ENTITY-STORE] email collision (→ ${clash.id}) — skipping ${file}`)
-            continue
-          }
-        }
+        // Collision guard: never steal another user's handle.
+        // AUDIT C5-L5: log ids only — never handle text in server logs.
         if (username) {
           const clash = await db.user.findUnique({ where: { username } })
           if (clash && clash.id !== id) {
@@ -545,7 +536,6 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
         const createdAt = asDate(rec.createdAt) ?? new Date()
         const data = {
           id,
-          email,
           username,
           passwordHash,
           displayName: asString(rec.displayName) ?? id,

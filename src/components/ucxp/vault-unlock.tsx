@@ -90,9 +90,9 @@ export default function VaultUnlock() {
                 <NDotText as="h1" weight={900} className="text-xl tracking-[0.2em] text-erk-bright">
                   {t('vault.lockedTitle')}
                 </NDotText>
-                {me?.email ? (
+                {me?.username ? (
                   <ErkBadge tone="outline" className="mt-1 max-w-[230px] truncate">
-                    {me.email}
+                    @{me.username}
                   </ErkBadge>
                 ) : (
                   <ErkBadge tone="red" className="mt-1">

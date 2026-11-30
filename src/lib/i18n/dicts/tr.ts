@@ -35,15 +35,13 @@ export const tr: Dict = {
   'auth.signInTab': 'Giriş yap',
   'auth.registerTab': 'Hesap oluştur',
   'auth.displayName': 'Görünen ad',
-  'auth.usernameOrEmail': 'Kullanıcı adı veya e-posta',
-  'auth.emailOptional': 'E-POSTA — İSTEĞE BAĞLI · ÖZEL GİRİŞ TAKMA ADI',
+  'auth.username': 'Kullanıcı adı',
   'auth.password': 'Parola',
   'auth.rememberMe': 'Bu cihazda beni hatırla',
   'auth.rememberMeHint': 'Anahtarlar cihaz kasasında mühürlü · 30 günlük oturum',
   'auth.zeroAccessWarning':
     'Unutulan parolalar geri getirilemez — E2EE kasası onunla mühürlenmiştir. Asla sıfırlama yok. Parolan olmadan SIFIR ERİŞİM: ne bizim için ne de kimse için.',
   'auth.errorNameLength': 'Görünen ad 1–32 karakter olmalı',
-  'auth.errorEmailInvalid': 'İsteğe bağlı e-posta geçerli olmalı — ya da boş bırak',
   'auth.errorPasswordShort': 'Parola en az 8 karakter olmalı',
   'auth.errorMissingFields': 'Kullanıcı adı/e-posta ve parola gir',
   'auth.generatingKeypair': 'Anahtar çifti üretiliyor…',
@@ -315,8 +313,6 @@ export const tr: Dict = {
   'settings.privacyCurtainHint': 'Bu sekme odağı kaybettiği anda sohbet içeriğini bulanıklaştırır',
 
   // ── auth placeholders & footer ──
-  'auth.identifierPlaceholder': '@kullanıcıadı veya e-posta',
-  'auth.emailOptionalPlaceholder': 'İSTEĞE BAĞLI — @HANDLE İLE GİRİŞ YAP',
   'auth.betaFooter': 'PRODUCTION · ZERO-KNOWLEDGE E2EE · İSVİÇRE GİZLİLİĞİ · OLED · NOTHING OS ESİNTİLİ',
 
   // ── verify actions ──
@@ -979,13 +975,8 @@ export const tr: Dict = {
   'monitor.breachTitle': 'Veri ihlali istihbaratı',
   'monitor.breachCount': '{{count}} ihlal',
   'monitor.searchCatalog': 'İhlal kataloğunda ara',
-  'monitor.checkDomain': 'E-posta alan adımı kontrol et',
-  'monitor.checking': 'Kontrol ediliyor…',
   'monitor.checkFailed': 'İhlal kontrolü başarısız',
   'monitor.clear': 'Temizle',
-  'monitor.domainCleanTitle': 'Alan adı temiz',
-  'monitor.domainClean': 'Bu alan adı için bilinen ihlal yok.',
-  'monitor.checkedAt': 'Kontrol edildi {{date}}',
   'monitor.verified': 'Doğrulanmış',
   'monitor.unverified': 'Doğrulanmamış',
   'monitor.breachedOn': 'İhlal {{date}}',
@@ -1007,7 +998,6 @@ export const tr: Dict = {
   'monitor.refresh': 'Yenile',
   'monitor.noEvents': 'Kayıtlı olay yok.',
   'monitor.noDetail': 'Kayıtlı ayrıntı yok.',
-  'monitor.emailUnavailable': 'Hesap e-postası bu bağlamda mevcut değil.',
   'shield.title': 'Key-Shield',
   'shield.tabBackup': 'Yedek',
   'shield.tabRotation': 'Rotasyon',

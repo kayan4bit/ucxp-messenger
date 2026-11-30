@@ -57,9 +57,9 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as LoginBody | null
     if (!body || typeof body !== 'object') throw new HttpError(400, 'INVALID BODY')
 
-    // `email` accepts the account email OR the public @username —
-    // users can keep their email private and sign in by handle.
-    const identifier = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+    // USERNAME ONLY — accounts have no email addresses. Sign-in is by
+    // the public @handle exclusively.
+    const identifier = typeof body.username === 'string' ? body.username.trim().toLowerCase() : ''
     const password = typeof body.password === 'string' ? body.password : ''
     if (!identifier || !password) throw new HttpError(400, 'INVALID BODY')
     // scrypt cost is proportional to input size — an unbounded password
@@ -73,15 +73,10 @@ export async function POST(req: NextRequest) {
     }
 
     let user: User | null = null
-    if (identifier.includes('@') && identifier.includes('.')) {
-      user = await db.user.findUnique({ where: { email: identifier } })
-    } else {
+    {
       const handle = identifier.startsWith('@') ? identifier.slice(1) : identifier
       if (USERNAME_RE.test(handle)) {
         user = await db.user.findUnique({ where: { username: handle } })
-      }
-      if (!user && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) {
-        user = await db.user.findUnique({ where: { email: identifier } })
       }
     }
 
@@ -179,7 +174,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payload: AuthPayload = {
-      user: { ...toPublicUser(user, true), settings: toSettings(user) },
+      user: { ...toPublicUser(user), settings: toSettings(user) },
       vault: user.vaultBlob && user.vaultSalt ? { blob: user.vaultBlob, salt: user.vaultSalt } : null,
       sessionToken: session.token,
     }

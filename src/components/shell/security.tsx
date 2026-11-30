@@ -56,7 +56,6 @@ import * as e2ee from '@/lib/e2ee/core'
 import { bytesToUtf8, canonicalJWK, fromB64, toB64, utf8ToBytes } from '@/lib/e2ee/core'
 import { packVault, saveVault, type Vault } from '@/lib/e2ee/vault'
 import type {
-  BreachCheckResponse,
   BreachInfoDTO,
   CipherEnvelope,
   ConversationDTO,
@@ -502,8 +501,6 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
     source: string
   } | null>(null)
   const [q, setQ] = useState('')
-  const [checking, setChecking] = useState(false)
-  const [check, setCheck] = useState<BreachCheckResponse | null>(null)
 
   // key transparency — auditable key-directory chain for the own account
   const [kt, setKt] = useState<{
@@ -570,23 +567,6 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
       clearTimeout(tmr)
     }
   }, [q, pushToast])
-
-  const runDomainCheck = async () => {
-    const email = me?.email
-    if (!email || !email.includes('@')) {
-      pushToast('error', t('monitor.emailUnavailable'))
-      return
-    }
-    const domain = email.split('@')[1] ?? ''
-    setChecking(true)
-    try {
-      setCheck(await api.breachCheck(domain))
-    } catch (e) {
-      pushToast('error', e instanceof ApiError ? e.message : t('monitor.checkFailed'))
-    } finally {
-      setChecking(false)
-    }
-  }
 
   const ipShieldOn = me?.settings?.ipShield !== false
   const lockedUntilMs = mon?.lockedUntil ? new Date(mon.lockedUntil).getTime() : NaN
@@ -756,64 +736,7 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
               spellCheck={false}
             />
           </label>
-          <button
-            type="button"
-            className="ucxp-cta"
-            style={{ width: '100%' }}
-            disabled={checking}
-            onClick={() => void runDomainCheck()}
-          >
-            {checking ? <RefreshCw size={16} className="animate-spin" aria-hidden /> : <Database size={16} aria-hidden />}
-            {checking ? t('monitor.checking') : t('monitor.checkDomain')}
-          </button>
         </div>
-
-        {check ? (
-          <div style={{ marginTop: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-              <Pill tone="blue">{check.domain.toUpperCase()}</Pill>
-              <button
-                type="button"
-                onClick={() => setCheck(null)}
-                style={{
-                  background: 'none',
-                  border: 0,
-                  padding: '4px 6px',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  color: 'var(--muted)',
-                  cursor: 'pointer',
-                }}
-              >
-                {t('monitor.clear')}
-              </button>
-            </div>
-            {check.breaches.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {check.breaches.map((b) => (
-                  <BreachCard key={`${b.name}-${b.breachDate}`} b={b} />
-                ))}
-              </div>
-            ) : (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '12px 14px',
-                  borderRadius: 14,
-                  background: 'rgba(36, 128, 104, 0.08)',
-                }}
-              >
-                <Pill tone="green">{t('monitor.domainCleanTitle')}</Pill>
-                <span style={{ fontSize: 13, color: 'var(--muted)' }}>{t('monitor.domainClean')}</span>
-              </div>
-            )}
-            <div style={{ ...MONO, marginTop: 6, fontSize: 10.5, color: 'var(--faint)' }}>
-              {t('monitor.checkedAt', { date: safeFmt(check.checkedAt, 'yyyy-MM-dd HH:mm') })}
-            </div>
-          </div>
-        ) : null}
 
         <div
           className="ucxp-scroll"

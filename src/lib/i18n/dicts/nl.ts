@@ -35,15 +35,13 @@ export const nl: Dict = {
   'auth.signInTab': 'Inloggen',
   'auth.registerTab': 'Account aanmaken',
   'auth.displayName': 'Weergavenaam',
-  'auth.usernameOrEmail': 'Gebruikersnaam of e-mail',
-  'auth.emailOptional': 'E-MAIL — OPTIONEEL · PRIVÉ INLOGALIAS',
+  'auth.username': 'Gebruikersnaam',
   'auth.password': 'Wachtwoord',
   'auth.rememberMe': 'Onthoud me op dit apparaat',
   'auth.rememberMeHint': 'Sleutels verzegeld in de apparaatkluis · sessie van 30 dagen',
   'auth.zeroAccessWarning':
     'Een vergeten wachtwoord kan NIET worden hersteld — de E2EE-kluis is ermee verzegeld. Nooit resets. Zonder je wachtwoord is er NUL TOEGANG: niet voor ons, niet voor wie dan ook.',
   'auth.errorNameLength': 'De weergavenaam moet 1–32 tekens zijn',
-  'auth.errorEmailInvalid': 'De optionele e-mail moet geldig zijn — of laat het veld leeg',
   'auth.errorPasswordShort': 'Het wachtwoord moet ten minste 8 tekens zijn',
   'auth.errorMissingFields': 'Vul gebruikersnaam/e-mail en wachtwoord in',
   'auth.generatingKeypair': 'Sleutelpaar genereren…',
@@ -316,8 +314,6 @@ export const nl: Dict = {
   'settings.privacyCurtainHint': 'Vervaagt de gespreksinhoud zodra dit tabblad de focus verliest',
 
   // ── auth placeholders & footer ──
-  'auth.identifierPlaceholder': '@gebruikersnaam of e-mailadres',
-  'auth.emailOptionalPlaceholder': 'OPTIONEEL — MELD JE AAN MET JE @HANDLE',
   'auth.betaFooter': 'PRODUCTIE · ZERO-KNOWLEDGE E2EE · ZWITSERS PRIVACY · OLED · NOTHING OS GEÏNSPIREERD',
 
   // ── verify actions ──
@@ -980,13 +976,8 @@ export const nl: Dict = {
   'monitor.breachTitle': 'Datalek-intelligentie',
   'monitor.breachCount': '{{count}} datalekken',
   'monitor.searchCatalog': 'Zoek in de datalekcatalogus',
-  'monitor.checkDomain': 'Controleer mijn e-maildomein',
-  'monitor.checking': 'Controleren…',
   'monitor.checkFailed': 'Datalekcontrole mislukt',
   'monitor.clear': 'Wissen',
-  'monitor.domainCleanTitle': 'Domein schoon',
-  'monitor.domainClean': 'Geen bekende datalekken voor dit domein.',
-  'monitor.checkedAt': 'Gecontroleerd {{date}}',
   'monitor.verified': 'Geverifieerd',
   'monitor.unverified': 'Ongeverifieerd',
   'monitor.breachedOn': 'Gehackd {{date}}',
@@ -1008,7 +999,6 @@ export const nl: Dict = {
   'monitor.refresh': 'Vernieuwen',
   'monitor.noEvents': 'Geen gebeurtenissen geregistreerd.',
   'monitor.noDetail': 'Geen details vastgelegd.',
-  'monitor.emailUnavailable': 'Account-e-mail niet beschikbaar in deze context.',
   'shield.title': 'Key-Shield',
   'shield.tabBackup': 'Back-up',
   'shield.tabRotation': 'Rotatie',

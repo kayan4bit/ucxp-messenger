@@ -20,7 +20,6 @@ import { signalAccount } from '@/lib/account-durability'
 import { writeUserFile, writeMailboxFile } from '@/lib/entity-store'
 import { db } from '@/lib/db'
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/
 
 /** JWK must be a plain object with non-empty string kty / crv / x / y. */
@@ -83,14 +82,8 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Validation ────────────────────────────────────────────
-    // EMAIL IS NO LONGER REQUIRED. When omitted the account is
-    // USERNAME-ONLY: an opaque internal alias (<handle>@ucxp.local) is
-    // synthesized purely to satisfy the schema — never displayed, never
-    // used for recovery (zero-access stays: password or nothing).
-    const rawEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
-    if (rawEmail && (!EMAIL_RE.test(rawEmail) || rawEmail.length > 254)) {
-      throw new HttpError(400, 'INVALID EMAIL')
-    }
+    // USERNAME-ONLY ACCOUNTS: no email addresses exist anywhere in the
+    // system. Sign-in and discovery are by @handle exclusively.
 
     const password = typeof body.password === 'string' ? body.password : ''
     if (password.length < 8) throw new HttpError(400, 'PASSWORD TOO SHORT (MIN 8)')
@@ -114,8 +107,7 @@ export async function POST(req: NextRequest) {
       throw new HttpError(413, 'VAULT TOO LARGE')
     }
 
-    // ── Public @username handle (privacy: discovery is by handle only —
-    // emails are never shown to other users) ──
+    // ── Public @username handle (privacy: discovery is by handle only) ──
     let username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : ''
     if (username.startsWith('@')) username = username.slice(1)
     if (!username) {
@@ -158,25 +150,13 @@ export async function POST(req: NextRequest) {
       username = candidate
     }
 
-    // Resolve the account email: user-supplied alias, or opaque internal.
-    let email = rawEmail
-    if (!email) {
-      email = `${username}@ucxp.local`
-      if (await db.user.findUnique({ where: { email } })) {
-        email = `${username}-${Math.floor(Math.random() * 9000 + 1000)}@ucxp.local`
-      }
-    }
-
     // ── Uniqueness ────────────────────────────────────────────
-    const existing = await db.user.findUnique({ where: { email } })
-    if (existing) throw new HttpError(409, 'EMAIL REGISTERED')
-    const takenHandle = await db.user.findUnique({ where: { username } })
-    if (takenHandle) throw new HttpError(409, 'USERNAME TAKEN')
+    const existing = await db.user.findUnique({ where: { username } })
+    if (existing) throw new HttpError(409, 'USERNAME TAKEN')
 
     // ── Create user (accent = NDot default; settings null = defaults) ──
     const user = await db.user.create({
       data: {
-        email,
         username,
         passwordHash: hashPassword(password),
         displayName,
@@ -222,7 +202,7 @@ export async function POST(req: NextRequest) {
     )
 
     const payload: AuthPayload = {
-      user: { ...toPublicUser(user, true), settings: parseSettings(user.settings) },
+      user: { ...toPublicUser(user), settings: parseSettings(user.settings) },
       vault: { blob: vaultBlob, salt: vaultSalt },
       sessionToken: session.token,
     }

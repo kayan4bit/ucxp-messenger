@@ -588,15 +588,13 @@ interface ErkamaState {
   boot: () => Promise<void>
   register: (p: {
     displayName: string
-    /** OPTIONAL — username-only accounts never need an email. */
-    email?: string
     /** OPTIONAL — public @handle; auto-slugged from the display name when
      *  omitted. Explicit so users always know EXACTLY what they sign in with. */
     username?: string
     password: string
     rememberMe: boolean
   }) => Promise<void>
-  login: (p: { email: string; password: string; rememberMe: boolean }) => Promise<void>
+  login: (p: { username: string; password: string; rememberMe: boolean }) => Promise<void>
   unlockVault: (p: { password: string; rememberMe: boolean }) => Promise<void>
   /** PANIC LOCK — instantly re-seal the vault and drop every in-memory
    *  secret (keys, ratchets, threads, plaintext). The server session is
@@ -989,12 +987,11 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     }
   },
 
-  async register({ displayName, email, username, password, rememberMe }) {
+  async register({ displayName, username, password, rememberMe }) {
     const keys = await e2ee.generateIdentityKeys()
     const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password)
     const payload = assertAuthPayload(
       await api.register({
-      email: email || undefined,
       username: username || undefined,
       password,
       displayName,
@@ -1030,11 +1027,11 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     void postAuthInit(set, get)
   },
 
-  async login({ email, password, rememberMe }) {
+  async login({ username, password, rememberMe }) {
     let payload: Awaited<ReturnType<typeof api.login>>
     try {
       payload = assertAuthPayload(
-        await api.login({ email, password, rememberMe }),
+        await api.login({ username, password, rememberMe }),
         'SERVER RESPONSE INVALID — TRY AGAIN',
       )
     } catch (err) {
