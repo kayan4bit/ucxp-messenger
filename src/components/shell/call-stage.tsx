@@ -69,16 +69,29 @@ export function CallStage() {
 
   return (
     <div className="ucxp-stage">
-      {/* remote video tiles */}
+      {/* remote video tiles — SQUISH FIX: the old inline hack switched the
+          grid to display:block for a single peer (tile height then collapsed
+          to the video's intrinsic size) and the CSS grid never centered
+          1-2 tiles vertically. One grid, safe-centered: */}
       {camOn || remoteLive.some(([, p]) => p.cam || p.screen) ? (
-        <div className="ucxp-stage-videogrid" style={remoteLive.length <= 1 ? { display: 'block' } : { gridTemplateColumns: '1fr 1fr' }}>
+        <div
+          className="ucxp-stage-videogrid"
+          style={{
+            gridTemplateColumns:
+              remoteLive.length <= 1 ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr)',
+            alignContent: 'safe center',
+          }}
+        >
           {remoteLive.length === 0 ? (
-            <div className="ucxp-stage-video" style={{ borderRadius: 18 }}>
+            <div
+              className="relative flex aspect-video min-h-0 items-center justify-center"
+              style={{ borderRadius: 18, background: '#16202e' }}
+            >
               <PeerWaiting />
             </div>
           ) : (
             remoteLive.map(([peerId, p]) => (
-              <div key={peerId} className="ucxp-stage-tile">
+              <div key={peerId} className="ucxp-stage-tile aspect-video min-h-0">
                 <PeerVideo peerId={peerId} />
                 <span className="ucxp-stage-tile-name">
                   {p.displayName}
@@ -183,7 +196,14 @@ function PeerVideo({ peerId }: { peerId: string }) {
       el.srcObject = stream ?? null
     }
   }, [stream])
-  return <video ref={ref} autoPlay playsInline />
+  return (
+    <video
+      ref={ref}
+      autoPlay
+      playsInline
+      className="h-full w-full min-h-0 object-cover"
+    />
+  )
 }
 
 function LocalVideo() {
@@ -195,7 +215,15 @@ function LocalVideo() {
       el.srcObject = localStream ?? null
     }
   }, [localStream])
-  return <video ref={ref} autoPlay playsInline muted />
+  return (
+    <video
+      ref={ref}
+      autoPlay
+      playsInline
+      muted
+      className="h-full w-full min-h-0 object-cover"
+    />
+  )
 }
 
 /* ═══════════════════ floating active-call bar (any view) ═══════════════════ */

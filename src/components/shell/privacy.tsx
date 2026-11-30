@@ -27,6 +27,187 @@ import { Segmented, Slider, Toggle } from './chrome'
 
 type Section = 'overview' | 'identity' | 'media' | 'calls' | 'notifications'
 
+// ── PRIVACY HARDENING SCORE ──────────────────────────────────
+// NEW: a live audit of every protection guarding this account.
+// Ten checks, all read from the real client store — no server
+// round-trip, nothing leaves the device. Each item that is off
+// shows a one-tap "Enable" fix that writes the same setters the
+// rest of this panel uses.
+function PrivacyScore() {
+  const { t } = useI18n()
+  const privacyClient = useErkama((s) => s.privacyClient)
+  const setPrivacyClient = useErkama((s) => s.setPrivacyClient)
+  const me = useErkama((s) => s.me)
+  const updateSettings = useErkama((s) => s.updateSettings)
+  const settings = me?.settings
+
+  const setS = (patch: Parameters<typeof updateSettings>[0]) => void updateSettings(patch)
+
+  const items: Array<{ id: string; label: string; on: boolean; fix?: () => void }> = [
+    {
+      id: 'e2ee',
+      label: t('shell.privScoreE2ee'),
+      // The vault is sealed on-device; messages are always AES-GCM sealed
+      // before they ever leave the client. Signed in ⇒ active.
+      on: !!me,
+    },
+    {
+      id: 'meta',
+      label: t('shell.privScoreMeta'),
+      on: privacyClient.stripMetadata,
+      fix: () => void setPrivacyClient({ stripMetadata: true }),
+    },
+    {
+      id: 'faces',
+      label: t('shell.privScoreFaces'),
+      on: privacyClient.imageFaceGuard,
+      fix: () => void setPrivacyClient({ imageFaceGuard: true }),
+    },
+    {
+      id: 'pii',
+      label: t('shell.privScorePii'),
+      on: privacyClient.piiGuard,
+      fix: () => void setPrivacyClient({ piiGuard: true }),
+    },
+    {
+      id: 'gps',
+      label: t('shell.privScoreGps'),
+      on: privacyClient.gpsWarn,
+      fix: () => void setPrivacyClient({ gpsWarn: true }),
+    },
+    {
+      id: 'preview',
+      label: t('shell.privScorePreview'),
+      on: privacyClient.metaPreview,
+      fix: () => void setPrivacyClient({ metaPreview: true }),
+    },
+    {
+      id: 'callblur',
+      label: t('shell.privScoreCallBlur'),
+      on: privacyClient.callFaceBlur,
+      fix: () => void setPrivacyClient({ callFaceBlur: true }),
+    },
+    {
+      id: 'ip',
+      label: t('shell.privScoreIp'),
+      on: settings?.ipShield ?? true,
+      fix: () => setS({ ipShield: true }),
+    },
+    {
+      id: 'ghost',
+      label: t('shell.privScoreGhost'),
+      on: !!(settings?.ghostMode || settings?.presence === false),
+      fix: () => setS({ ghostMode: true }),
+    },
+    {
+      id: 'lock',
+      label: t('shell.privScoreLock'),
+      on: (settings?.autoLockMinutes ?? 0) > 0,
+      fix: () => setS({ autoLockMinutes: 5 }),
+    },
+  ]
+
+  const enabled = items.filter((it) => it.on).length
+  const pct = Math.round((enabled / items.length) * 100)
+
+  return (
+    <div className="ucxp-priv-card" style={{ gridColumn: '1 / -1', alignItems: 'stretch' }}>
+      <ShieldCheck strokeWidth={2} />
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="ucxp-priv-card-title">
+          {t('shell.privScoreTitle')}
+          <span
+            aria-label={`${pct}%`}
+            style={{
+              marginLeft: 10,
+              fontVariantNumeric: 'tabular-nums',
+              fontSize: 13,
+              fontWeight: 700,
+              color: pct === 100 ? 'var(--ucxp-ok, #0e9f6e)' : pct >= 70 ? '#b8860b' : '#d71921',
+            }}
+          >
+            {pct}%
+          </span>
+        </div>
+        <div className="ucxp-priv-card-body">{t('shell.privScoreSub')}</div>
+        {/* progress bar — pure CSS, no extra deps */}
+        <div
+          role="progressbar"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          style={{
+            marginTop: 10,
+            height: 6,
+            width: '100%',
+            maxWidth: 420,
+            background: 'rgba(0,0,0,0.08)',
+            borderRadius: 999,
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              height: '100%',
+              width: `${pct}%`,
+              background: pct === 100 ? 'var(--ucxp-ok, #0e9f6e)' : '#d71921',
+              borderRadius: 999,
+              transition: 'width 240ms ease',
+            }}
+          />
+        </div>
+        {/* checklist chips */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+          {items.map((it) => (
+            <span
+              key={it.id}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 12,
+                lineHeight: 1,
+                padding: '6px 10px',
+                borderRadius: 999,
+                border: '1px solid rgba(0,0,0,0.10)',
+                background: it.on ? 'rgba(14,159,110,0.08)' : 'rgba(215,25,33,0.06)',
+                color: 'inherit',
+              }}
+            >
+              <span
+                aria-hidden
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: 999,
+                  background: it.on ? 'var(--ucxp-ok, #0e9f6e)' : '#d71921',
+                  flexShrink: 0,
+                }}
+              />
+              {it.label}
+              {!it.on && it.fix ? (
+                <button
+                  type="button"
+                  className="ucxp-ghost-pill"
+                  style={{ padding: '3px 8px', fontSize: 11, marginLeft: 2 }}
+                  onClick={it.fix}
+                >
+                  {t('shell.privScoreFix')}
+                </button>
+              ) : null}
+            </span>
+          ))}
+        </div>
+        {pct === 100 ? (
+          <div style={{ marginTop: 10, fontSize: 12, fontWeight: 600, color: 'var(--ucxp-ok, #0e9f6e)' }}>
+            {t('shell.privScoreDone')}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 export default function PrivacyView({ onBackToMessages }: { onBackToMessages: () => void }) {
   const { t } = useI18n()
   const [section, setSection] = React.useState<Section>('overview')
@@ -82,6 +263,8 @@ export default function PrivacyView({ onBackToMessages }: { onBackToMessages: ()
             <div className="ucxp-eyebrow">{t('shell.privEyebrow')}</div>
             <h1 className="ucxp-priv-h1">{t('shell.privHeroTitle')}</h1>
             <p className="ucxp-priv-h1sub">{t('shell.privHeroSub')}</p>
+
+            <PrivacyScore />
 
             <div className="ucxp-priv-cards">
               <div className="ucxp-priv-card">

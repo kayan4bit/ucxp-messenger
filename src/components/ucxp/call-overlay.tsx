@@ -110,7 +110,10 @@ function PeerAudio({ stream, index = 0 }: { stream: MediaStream; index?: number 
         <button
           type="button"
           onClick={unlock}
-          style={{ top: `calc(env(safe-area-inset-top) + ${56 + index * 40}px)` }}
+          /* SQUISH FIX: base offset moved below the in-call error banner
+             (which sits at safe+56 and can wrap to ~94px tall) so the
+             unlock pill and the banner can never paint over each other. */
+          style={{ top: `calc(env(safe-area-inset-top) + ${100 + index * 40}px)` }}
           className="font-ndot absolute left-1/2 z-20 -translate-x-1/2 border border-white/40 bg-black/85 px-4 py-2 text-[10px] tracking-[0.18em] text-white shadow-[0_0_40px_rgba(0,0,0,0.8)] transition-colors hover:border-white"
         >
           [TAP TO ENABLE AUDIO]
@@ -256,8 +259,11 @@ function LocalPip() {
   if (!stream || stream.getVideoTracks().length === 0) return null
 
   return (
+    /* SQUISH FIX: the pip's hard top-[76px]/[88px] ignored the notch — on
+       notched phones the header (safe-area padded) painted over it. Both
+       offsets now add env(safe-area-inset-top). */
     <div
-      className="absolute right-3 top-[76px] z-10 aspect-video w-28 overflow-hidden border border-white/25 bg-[#050505] sm:top-[88px] sm:w-44"
+      className="absolute right-3 z-10 aspect-video w-28 overflow-hidden border border-white/25 bg-[#050505] top-[calc(env(safe-area-inset-top)+76px)] sm:top-[calc(env(safe-area-inset-top)+88px)] sm:w-44"
       aria-label="Local preview"
     >
       <video
@@ -335,7 +341,7 @@ function CallPrivacyBadge() {
         : 'border-emerald-400/60 bg-emerald-500/15 text-emerald-100'
   return (
     <div
-      className={`font-ndot pointer-events-none absolute left-3 top-3 z-10 border px-2 py-1 text-[8px] tracking-[0.14em] ${tone}`}
+      className={`font-ndot pointer-events-none border px-2 py-1 text-[8px] tracking-[0.14em] ${tone}`}
       aria-live="polite"
     >
       {`[FACES::${label}]`}
@@ -595,12 +601,16 @@ function RingingInScreen() {
 
   return (
     <div
-      className="relative flex h-full flex-col overflow-y-auto px-6 py-6 text-center"
-      style={DOT_GRID_STYLE}
+      className="relative flex h-full flex-col overflow-y-auto px-6 pt-6 text-center"
+      /* SQUISH FIX: keyboard/permission prompts eat the bottom of the
+         viewport on phones — the scroll column now keeps a guaranteed
+         bottom clearance (safe-area aware) so ACCEPT/DECLINE always
+         scrolls back into view. */
+      style={{
+        ...DOT_GRID_STYLE,
+        paddingBottom: 'max(2.5rem, calc(env(safe-area-inset-bottom, 0px) + 1.5rem))',
+      }}
     >
-      {/* SQUISH-PROOF (round-1 bugfix): the whole phase content flows in a
-          scroll-safe column — short viewports (mobile landscape, split
-          view) scroll instead of clipping the ACCEPT/DECLINE dock. */}
       <div className="mx-auto my-auto flex w-full flex-col items-center gap-5">
         <div className="animate-[erk-fade-up_0.22s_ease-out]">
           <ErkBadge tone="red">[INCOMING::E2EE CALL]</ErkBadge>
@@ -696,8 +706,14 @@ function RingingOutScreen() {
 
   return (
     <div
-      className="relative flex h-full flex-col overflow-y-auto px-6 py-6 text-center"
-      style={DOT_GRID_STYLE}
+      className="relative flex h-full flex-col overflow-y-auto px-6 pt-6 text-center"
+      /* SQUISH FIX (same as RingingInScreen): guaranteed bottom clearance
+         so CANCEL stays reachable when permission prompts compress the
+         viewport. */
+      style={{
+        ...DOT_GRID_STYLE,
+        paddingBottom: 'max(2.5rem, calc(env(safe-area-inset-bottom, 0px) + 1.5rem))',
+      }}
     >
       <div className="mx-auto my-auto flex w-full flex-col items-center gap-4">
         <ErkBadge tone="outline" className="border-white/40 text-white/75">
@@ -786,29 +802,41 @@ function LiveScreen() {
           <span>{duration}</span>
           <span className="text-white/50">{`[${peerCount} PEER${peerCount === 1 ? '' : 'S'}]`}</span>
           <LinkMeter />
+          {/* SQUISH FIX: the anonymizer badge used to be absolutely pinned
+              at left-3/top-3 — exactly on top of the [CALL::ENCRYPTED]
+              header badge (both z-10). It now lives inside the header row. */}
+          <CallPrivacyBadge />
         </div>
       </header>
 
       <LocalPip />
-      <CallPrivacyBadge />
 
       {/* IN-CALL ERROR BANNER (round-1 bugfix): the store's error field was
           dead code — device/permission failures mid-call only surfaced as a
           transient toast that vanished behind the fullscreen overlay. The
-          banner lives INSIDE the call so the reason is never invisible. */}
+          banner lives INSIDE the call so the reason is never invisible.
+          SQUISH FIX: the old max-w-[92vw] let a wide banner run over the
+          LocalPip column (right-3, top ~76px) — it is now width-capped so
+          it wraps before reaching the pip on any screen size. */}
       {error ? (
         <div
           role="alert"
-          className="font-ndot absolute left-1/2 top-16 z-20 w-max max-w-[92vw] -translate-x-1/2 border border-erk-red bg-black/90 px-4 py-2.5 text-[10px] leading-relaxed tracking-[0.14em] text-erk-red shadow-[0_0_40px_rgba(0,0,0,0.85)]"
+          className="font-ndot absolute left-1/2 top-16 z-20 w-max max-w-[min(92vw,calc(100vw-9.5rem))] -translate-x-1/2 border border-erk-red bg-black/90 px-4 py-2.5 text-[10px] leading-relaxed tracking-[0.14em] text-erk-red shadow-[0_0_40px_rgba(0,0,0,0.85)] sm:max-w-[min(92vw,calc(100vw-13rem))]"
           style={{ top: 'calc(env(safe-area-inset-top) + 56px)' }}
         >
           {error}
         </div>
       ) : null}
 
-      {/* video grid */}
-      <div className="erk-scroll h-full overflow-y-auto px-3 pb-44 pt-24">
-        <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+      {/* video grid — SQUISH FIX: the scroll column is a flex column and the
+          grid carries my-auto, so 1-2 peer tiles center vertically in the
+          space between header and dock instead of hugging the top; auto
+          margins collapse on overflow so tall meshes still scroll from the
+          top with nothing clipped. The max-height media variant returns
+          space to the video on landscape phones where the dock is a single
+          row anyway. */}
+      <div className="erk-scroll flex h-full flex-col overflow-y-auto px-3 pb-44 pt-24 [@media(max-height:560px)]:pb-36 [@media(max-height:560px)]:pt-20">
+        <div className="mx-auto my-auto grid w-full max-w-5xl grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
           {peerIds.map((uid) => (
             <PeerTile key={uid} userId={uid} meta={peers[uid]} stream={peerStreams[uid]} />
           ))}

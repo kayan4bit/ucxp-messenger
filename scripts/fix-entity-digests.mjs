@@ -8,7 +8,8 @@
 // Idempotent — safe to run any time.
 // ─────────────────────────────────────────────────────────────
 import { createHash } from 'crypto'
-import { readdirSync, readFileSync, writeFileSync } from 'fs'
+import { readdirSync } from 'fs'
+import { readEntityFile, writeEntityFile } from './lib/entity-file.mjs'
 import { join } from 'path'
 
 function canonicalJson(value) {
@@ -39,7 +40,7 @@ function stripEmail(v) {
 function fixFile(p, scheme) {
   let parsed
   try {
-    parsed = JSON.parse(readFileSync(p, 'utf8'))
+    parsed = readEntityFile(p)
   } catch {
     return 'unreadable'
   }
@@ -55,7 +56,7 @@ function fixFile(p, scheme) {
   const out = {}
   for (const k of Object.keys(body).sort()) out[k] = body[k]
   out.digest = digest
-  writeFileSync(p, JSON.stringify(out, null, 2))
+  writeEntityFile(p, out)
   return 'fixed'
 }
 

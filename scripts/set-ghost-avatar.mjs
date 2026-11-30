@@ -41,7 +41,8 @@ console.log(`patch ok — avatar length on wire: ${patched?.user?.avatar?.length
 const u = await db.user.findUnique({ where: { username: 'ghost' } })
 console.log('DB avatar length:', u.avatar?.length ?? 0)
 console.log('display name:', JSON.stringify(u.displayName))
-const accFile = JSON.parse(readFileSync(`db/accounts/${u.id}.json`, 'utf8'))
+const { readEntityFile } = await import('./lib/entity-file.mjs')
+const accFile = readEntityFile(`db/accounts/${u.id}.json`)
 console.log('tier file avatar length:', accFile.avatar?.length ?? 0, '| version:', accFile.version)
 
 await db.$disconnect()

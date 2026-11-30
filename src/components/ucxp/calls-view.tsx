@@ -144,8 +144,13 @@ export default function CallsView({ onNewChat }: { onNewChat: () => void }) {
       {/* ── hero panel — start a real encrypted call ── */}
       <div className="shell-divider hidden w-px shrink-0 md:block" aria-hidden />
       <div className="hidden min-h-0 flex-1 md:block">
+        {/* SQUISH FIX: the hero used justify-center with no overflow — on short
+            windows the 132px avatar + CTAs clipped at BOTH ends. A flex
+            scroll column + m-auto child centers when there is room and
+            collapses to a normal scroll from the top when there isn't. */}
         {hero && heroOther ? (
-          <div className="flex h-full flex-col items-center justify-center gap-5 px-8 py-8 text-center">
+          <div className="erk-scroll flex h-full min-h-0 flex-col overflow-y-auto">
+            <div className="m-auto flex w-full flex-col items-center gap-5 px-8 py-8 text-center">
             <div className="shell-card inline-flex items-center gap-2 rounded-full px-4 py-1.5">
               <Lock size={12} strokeWidth={2.2} aria-hidden />
               <span className="shell-eyebrow !tracking-[0.18em]">{t('shell.callE2eePill')}</span>
@@ -182,11 +187,14 @@ export default function CallsView({ onNewChat }: { onNewChat: () => void }) {
               </button>
             </div>
             <div className="shell-eyebrow pt-1">{t('shell.callHeroNote')}</div>
+            </div>
           </div>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-            <Phone size={26} className="text-erk-dim/40" aria-hidden />
-            <p className="max-w-[260px] text-[13px] leading-snug text-erk-dim/70">{t('shell.callHeroEmpty')}</p>
+          <div className="erk-scroll flex h-full min-h-0 flex-col overflow-y-auto">
+            <div className="m-auto flex w-full flex-col items-center gap-3 px-8 py-8 text-center">
+              <Phone size={26} className="text-erk-dim/40" aria-hidden />
+              <p className="max-w-[260px] text-[13px] leading-snug text-erk-dim/70">{t('shell.callHeroEmpty')}</p>
+            </div>
           </div>
         )}
       </div>

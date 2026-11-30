@@ -189,9 +189,10 @@ async function main() {
   assert(fs.existsSync(`db/accounts/${userIdA}.json`), `db/accounts/${userIdA.slice(0, 8)}….json exists`)
   assert(fs.existsSync(`db/messages/${userIdA}.json`), `db/messages/${userIdA.slice(0, 8)}….json exists`)
   assert(fs.existsSync(`db/groups/${convGroup}.json`), `db/groups/${convGroup.slice(0, 8)}….json exists`)
-  const accFile = JSON.parse(fs.readFileSync(`db/accounts/${userIdA}.json`, 'utf8'))
+  const { readEntityFile } = await import('./lib/entity-file.mjs')
+  const accFile = readEntityFile(`db/accounts/${userIdA}.json`)
   assert(accFile.avatar === AVATAR && accFile.status === 'ACTIVE', 'account file mirrors avatar + status (live sync)')
-  const groupFile = JSON.parse(fs.readFileSync(`db/groups/${convGroup}.json`, 'utf8'))
+  const groupFile = readEntityFile(`db/groups/${convGroup}.json`)
   assert(groupFile.name === 'E2E STRIKE GROUP v2' && groupFile.messages.length >= 1, 'group file mirrors rename + encrypted messages')
 
   // ── 10) FULL SERVER RESTART → survival ──
