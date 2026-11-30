@@ -754,8 +754,6 @@ export const de: Dict = {
   'brand.creditsSoft': 'UCXP PROJECT × GHOST PROJECT — KAYAN ERKAMA',
   'gate.heroSubSoft': 'Ende-zu-Ende-verschlüsselte Nachrichten und Anrufe, gehüllt in ein wenig Ruhe.',
   'auth.noServerPlaintextSoft': 'Schlüssel verlassen dieses Gerät nie unverschlüsselt — der Server hält nur Chiffretext.',
-  'auth.dbExport': 'Datenbank-Export (.zip)',
-  'auth.dbExportHint': 'Vollständiger Schnappschuss — jede Datenbank auf diesem Rechner',
   'auth.handleInvalid': 'Handle muss 3–24 Zeichen haben: a–z, 0–9, Unterstrich.',
   'vault.lockedTitleSoft': 'Entsperre deinen Tresor',
   'vault.descriptionSoft': 'Dieses Gerät hat noch keine Schlüssel — gib dein Passwort ein, um den versiegelten Tresor zu öffnen.',
