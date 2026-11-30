@@ -36,6 +36,7 @@ export const de: Dict = {
   'auth.registerTab': 'Konto erstellen',
   'auth.displayName': 'Anzeigename',
   'auth.username': 'Benutzername',
+  'auth.usernamePlaceholder': '@deinname (a-z 0-9 _)',
   'auth.password': 'Passwort',
   'auth.rememberMe': 'Auf diesem Gerät angemeldet bleiben',
   'auth.rememberMeHint': 'Schlüssel versiegelt im Geräte-Tresor · 30-Tage-Sitzung',
@@ -43,7 +44,7 @@ export const de: Dict = {
     'Vergessene Passwörter lassen sich NICHT wiederherstellen — der E2EE-Tresor ist damit versiegelt. Keine Resets, niemals. Ohne dein Passwort NULL ZUGRIFF: nicht für uns, nicht für irgendjemanden.',
   'auth.errorNameLength': 'Der Anzeigename muss 1–32 Zeichen haben',
   'auth.errorPasswordShort': 'Das Passwort muss mindestens 8 Zeichen haben',
-  'auth.errorMissingFields': 'Benutzername/E-Mail und Passwort eingeben',
+  'auth.errorMissingFields': 'Benutzername und Passwort eingeben',
   'auth.generatingKeypair': 'Schlüsselpaar wird erzeugt…',
   'auth.authenticating': 'Authentifizierung…',
   'auth.registerSubmit': 'Konto erstellen',
@@ -72,6 +73,7 @@ export const de: Dict = {
   'vault.signOutInstead': 'Stattdessen abmelden',
 
   // ── beta gate (beta-gate.tsx) — Hero-Text aus dem Design des Besitzers ──
+  'gate.staleSessionNotice': 'Dieses Gerät besitzt noch einen versiegelten Tresor, aber deine Sitzung ist abgelaufen. Melde dich erneut an, um deine Schlüssel zu entsperren.',
   'gate.heroEyebrow': 'PRIVAT BY DESIGN · PERSÖNLICH BY NATURE',
   'gate.heroLine1': 'Näher an deinen Menschen.',
   'gate.heroLine2': 'Weiter weg vom Lärm.',

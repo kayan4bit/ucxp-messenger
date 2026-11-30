@@ -80,16 +80,44 @@ const DOT_GRID_STYLE: React.CSSProperties = {
 
 // ── media elements ──────────────────────────────────────────
 
-/** Remote audio — hidden <audio autoplay> per the call spec. */
-function PeerAudio({ stream }: { stream: MediaStream }) {
+/** Remote audio — hidden <audio autoplay> per the call spec.
+ *  AUTOPLAY-PROOF (round-1 bugfix): browsers and sandboxed preview
+ *  iframes can silently reject programmatic play() — which read to the
+ *  user as "the call has no audio". The rejection now arms a one-tap
+ *  [ENABLE AUDIO] pill: a real user gesture unlocks playback, so a
+ *  blocked stream is never silently mute again. */
+function PeerAudio({ stream, index = 0 }: { stream: MediaStream; index?: number }) {
   const ref = React.useRef<HTMLAudioElement | null>(null)
+  const [blocked, setBlocked] = React.useState(false)
   React.useEffect(() => {
     const el = ref.current
     if (!el) return
     if (el.srcObject !== stream) el.srcObject = stream
-    void el.play().catch(() => {})
+    void el.play().catch(() => setBlocked(true))
   }, [stream])
-  return <audio ref={ref} autoPlay playsInline className="hidden" />
+  const unlock = React.useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    void el
+      .play()
+      .then(() => setBlocked(false))
+      .catch(() => setBlocked(true))
+  }, [])
+  return (
+    <>
+      <audio ref={ref} autoPlay playsInline className="hidden" />
+      {blocked ? (
+        <button
+          type="button"
+          onClick={unlock}
+          style={{ top: `calc(env(safe-area-inset-top) + ${56 + index * 40}px)` }}
+          className="font-ndot absolute left-1/2 z-20 -translate-x-1/2 border border-white/40 bg-black/85 px-4 py-2 text-[10px] tracking-[0.18em] text-white shadow-[0_0_40px_rgba(0,0,0,0.8)] transition-colors hover:border-white"
+        >
+          [TAP TO ENABLE AUDIO]
+        </button>
+      ) : null}
+    </>
+  )
 }
 
 /**
@@ -567,10 +595,13 @@ function RingingInScreen() {
 
   return (
     <div
-      className="relative flex h-full flex-col items-center justify-center gap-6 px-6 text-center"
+      className="relative flex h-full flex-col overflow-y-auto px-6 py-6 text-center"
       style={DOT_GRID_STYLE}
     >
-      <div className="flex flex-col items-center gap-5">
+      {/* SQUISH-PROOF (round-1 bugfix): the whole phase content flows in a
+          scroll-safe column — short viewports (mobile landscape, split
+          view) scroll instead of clipping the ACCEPT/DECLINE dock. */}
+      <div className="mx-auto my-auto flex w-full flex-col items-center gap-5">
         <div className="animate-[erk-fade-up_0.22s_ease-out]">
           <ErkBadge tone="red">[INCOMING::E2EE CALL]</ErkBadge>
         </div>
@@ -597,7 +628,7 @@ function RingingInScreen() {
           </NDotText>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2">
+        <div className="flex items-center gap-2">
           <ErkBadge tone="outline" className="border-white/40 text-white/75">
             {kind === 'video' ? '[VIDEO CALL]' : '[AUDIO CALL]'}
           </ErkBadge>
@@ -610,7 +641,7 @@ function RingingInScreen() {
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="mt-6 flex items-center justify-center gap-3">
         <ErkButton
           variant="primary"
           size="lg"
@@ -633,7 +664,7 @@ function RingingInScreen() {
         </ErkButton>
       </div>
 
-      <NDotText className="text-[8px] tracking-[0.2em] text-white/35">
+      <NDotText className="mt-5 pb-2 text-[8px] tracking-[0.2em] text-white/35">
         [DTLS-SRTP MEDIA :: RELAY SEES SDP ONLY]
       </NDotText>
     </div>
@@ -665,10 +696,10 @@ function RingingOutScreen() {
 
   return (
     <div
-      className="relative flex h-full flex-col items-center justify-center gap-8 px-6 text-center"
+      className="relative flex h-full flex-col overflow-y-auto px-6 py-6 text-center"
       style={DOT_GRID_STYLE}
     >
-      <div className="flex flex-col items-center gap-4">
+      <div className="mx-auto my-auto flex w-full flex-col items-center gap-4">
         <ErkBadge tone="outline" className="border-white/40 text-white/75">
           [OUTGOING::E2EE CALL]
         </ErkBadge>
@@ -690,7 +721,7 @@ function RingingOutScreen() {
         </NDotText>
         <NDotText className="text-[10px] tracking-[0.22em] text-white/50">{target}</NDotText>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <ErkBadge tone="outline" className="border-white/40 text-white/75">
             {kind === 'video' ? '[VIDEO CALL]' : '[AUDIO CALL]'}
           </ErkBadge>
@@ -704,14 +735,14 @@ function RingingOutScreen() {
         variant="danger"
         size="lg"
         onClick={() => hangup('CANCELLED')}
-        className="h-14 px-8"
+        className="mt-6 h-14 px-8"
         title="Cancel the call"
       >
         <PhoneOff size={18} aria-hidden />
         {t('call.cancel')}
       </ErkButton>
 
-      <NDotText className="text-[8px] tracking-[0.2em] text-white/35">
+      <NDotText className="mt-5 pb-2 text-[8px] tracking-[0.2em] text-white/35">
         [AUTO-CANCEL AFTER 90S :: NO ANSWER]
       </NDotText>
     </div>
@@ -725,6 +756,7 @@ function LiveScreen() {
   const local = useCall((s) => s.local)
   const kind = useCall((s) => s.kind)
   const startedAt = useCall((s) => s.startedAt)
+  const error = useCall((s) => s.error)
   const toggleMic = useCall((s) => s.toggleMic)
   const toggleCam = useCall((s) => s.toggleCam)
   const toggleScreenShare = useCall((s) => s.toggleScreenShare)
@@ -760,6 +792,20 @@ function LiveScreen() {
       <LocalPip />
       <CallPrivacyBadge />
 
+      {/* IN-CALL ERROR BANNER (round-1 bugfix): the store's error field was
+          dead code — device/permission failures mid-call only surfaced as a
+          transient toast that vanished behind the fullscreen overlay. The
+          banner lives INSIDE the call so the reason is never invisible. */}
+      {error ? (
+        <div
+          role="alert"
+          className="font-ndot absolute left-1/2 top-16 z-20 w-max max-w-[92vw] -translate-x-1/2 border border-erk-red bg-black/90 px-4 py-2.5 text-[10px] leading-relaxed tracking-[0.14em] text-erk-red shadow-[0_0_40px_rgba(0,0,0,0.85)]"
+          style={{ top: 'calc(env(safe-area-inset-top) + 56px)' }}
+        >
+          {error}
+        </div>
+      ) : null}
+
       {/* video grid */}
       <div className="erk-scroll h-full overflow-y-auto px-3 pb-44 pt-24">
         <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -780,8 +826,8 @@ function LiveScreen() {
       </div>
 
       {/* hidden remote audio (spec: audio elements, not video element audio) */}
-      {Object.entries(peerStreams).map(([uid, stream]) => (
-        <PeerAudio key={`a-${uid}`} stream={stream} />
+      {Object.entries(peerStreams).map(([uid, stream], i) => (
+        <PeerAudio key={`a-${uid}`} stream={stream} index={i} />
       ))}
 
       {/* controls dock — bottom center, safe-area aware */}

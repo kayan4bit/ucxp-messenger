@@ -1365,6 +1365,10 @@ export const useCall = create<CallStoreState>()((set, get) => ({
           for (const t of s.getTracks()) localStream.addTrack(t)
         }
       } catch {
+        // ROUND-1 BUGFIX: surface the failure in-call (the overlay banner
+        // renders `error`) in addition to the toast that used to vanish
+        // behind the fullscreen call UI.
+        set({ error: '[MIC UNAVAILABLE — CHECK PERMISSIONS]' })
         useErkama.getState().pushToast('error', 'MIC UNAVAILABLE')
         return
       }
@@ -1373,7 +1377,7 @@ export const useCall = create<CallStoreState>()((set, get) => ({
 
     const next = !st.local.mic
     micTrack.enabled = next
-    set({ local: { ...st.local, mic: next }, muted: !next, localStream })
+    set({ local: { ...st.local, mic: next }, muted: !next, localStream, error: null })
     rtCallState(st.callId, next, st.local.cam, st.local.screen)
     playSound(next ? 'dot-pulse' : 'ghost', { volume: 0.35 })
   },
@@ -1408,6 +1412,8 @@ export const useCall = create<CallStoreState>()((set, get) => ({
         rtCallState(st.callId, st.local.mic, true, st.local.screen)
         playSound('dot-pulse', { volume: 0.4 })
       } catch {
+        // ROUND-1 BUGFIX: in-call banner surface (see toggleMic).
+        set({ error: '[CAMERA UNAVAILABLE — CHECK PERMISSIONS]' })
         useErkama.getState().pushToast('error', 'CAMERA UNAVAILABLE')
       }
       return
@@ -1415,7 +1421,7 @@ export const useCall = create<CallStoreState>()((set, get) => ({
 
     const next = !st.local.cam
     camTrack.enabled = next
-    set({ local: { ...st.local, cam: next }, localStream })
+    set({ local: { ...st.local, cam: next }, localStream, error: null })
     rtCallState(st.callId, st.local.mic, next, st.local.screen)
     playSound(next ? 'dot-pulse' : 'ghost', { volume: 0.35 })
   },

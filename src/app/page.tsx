@@ -347,6 +347,7 @@ function App() {
   const boot = useErkama((s) => s.boot)
   const me = useErkama((s) => s.me)
   const refreshLiveStats = useErkama((s) => s.refreshLiveStats)
+  const { t } = useI18n()
   const [betaAccepted, setBetaAccepted] = useState<boolean | null>(null)
   const [gateTermsOpen, setGateTermsOpen] = useState(false)
   const [gatePrivacyOpen, setGatePrivacyOpen] = useState(false)
@@ -499,7 +500,9 @@ function App() {
   }
 
   return phase === 'auth' ? (
-    <SignIn notice={hadSession ? undefined : undefined} />
+    // C3-F7: the stale-session banner finally carries its text — the old
+    // `hadSession ? undefined : undefined` could never show anything.
+    <SignIn notice={hadSession ? t('gate.staleSessionNotice') : undefined} />
   ) : phase === 'unlock' ? (
     <VaultUnlock />
   ) : phase === 'banned' ? (

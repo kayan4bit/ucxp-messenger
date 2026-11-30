@@ -36,6 +36,7 @@ export const nl: Dict = {
   'auth.registerTab': 'Account aanmaken',
   'auth.displayName': 'Weergavenaam',
   'auth.username': 'Gebruikersnaam',
+  'auth.usernamePlaceholder': '@jouw naam (a-z 0-9 _)',
   'auth.password': 'Wachtwoord',
   'auth.rememberMe': 'Onthoud me op dit apparaat',
   'auth.rememberMeHint': 'Sleutels verzegeld in de apparaatkluis · sessie van 30 dagen',
@@ -43,7 +44,7 @@ export const nl: Dict = {
     'Een vergeten wachtwoord kan NIET worden hersteld — de E2EE-kluis is ermee verzegeld. Nooit resets. Zonder je wachtwoord is er NUL TOEGANG: niet voor ons, niet voor wie dan ook.',
   'auth.errorNameLength': 'De weergavenaam moet 1–32 tekens zijn',
   'auth.errorPasswordShort': 'Het wachtwoord moet ten minste 8 tekens zijn',
-  'auth.errorMissingFields': 'Vul gebruikersnaam/e-mail en wachtwoord in',
+  'auth.errorMissingFields': 'Vul gebruikersnaam en wachtwoord in',
   'auth.generatingKeypair': 'Sleutelpaar genereren…',
   'auth.authenticating': 'Authenticeren…',
   'auth.registerSubmit': 'Account aanmaken',
@@ -72,6 +73,7 @@ export const nl: Dict = {
   'vault.signOutInstead': 'Toch uitloggen',
 
   // ── beta gate (beta-gate.tsx) — hero copy uit het ontwerp van de eigenaar ──
+  'gate.staleSessionNotice': 'Dit apparaat heeft nog een verzegelde kluis, maar je sessie is verlopen. Log opnieuw in om je sleutels te ontgrendelen.',
   'gate.heroEyebrow': 'PRIVACY ALS BASIS · PERSOONLIJK VAN NATURE',
   'gate.heroLine1': 'Dichter bij jouw mensen.',
   'gate.heroLine2': 'Verder van de herrie.',

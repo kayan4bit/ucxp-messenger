@@ -36,6 +36,7 @@ export const tr: Dict = {
   'auth.registerTab': 'Hesap oluştur',
   'auth.displayName': 'Görünen ad',
   'auth.username': 'Kullanıcı adı',
+  'auth.usernamePlaceholder': '@adın (a-z 0-9 _)',
   'auth.password': 'Parola',
   'auth.rememberMe': 'Bu cihazda beni hatırla',
   'auth.rememberMeHint': 'Anahtarlar cihaz kasasında mühürlü · 30 günlük oturum',
@@ -43,7 +44,7 @@ export const tr: Dict = {
     'Unutulan parolalar geri getirilemez — E2EE kasası onunla mühürlenmiştir. Asla sıfırlama yok. Parolan olmadan SIFIR ERİŞİM: ne bizim için ne de kimse için.',
   'auth.errorNameLength': 'Görünen ad 1–32 karakter olmalı',
   'auth.errorPasswordShort': 'Parola en az 8 karakter olmalı',
-  'auth.errorMissingFields': 'Kullanıcı adı/e-posta ve parola gir',
+  'auth.errorMissingFields': 'Kullanıcı adı ve parola gir',
   'auth.generatingKeypair': 'Anahtar çifti üretiliyor…',
   'auth.authenticating': 'Kimlik doğrulanıyor…',
   'auth.registerSubmit': 'Hesap oluştur',
@@ -71,6 +72,7 @@ export const tr: Dict = {
   'vault.signOutInstead': 'Bunun yerine çıkış yap',
 
   // ── beta gate (beta-gate.tsx) — sahibinin tasarımından hero metni ──
+  'gate.staleSessionNotice': 'Bu cihazda hâlâ mühürlü bir kasa var, ancak oturumunuz süresi doldu. Anahtarlarınızın kilidini açmak için tekrar giriş yapın.',
   'gate.heroEyebrow': 'TASARIMDAN ÖZEL · DoĞASIYLA KİŞİSEL',
   'gate.heroLine1': 'İnsanlarına daha yakın.',
   'gate.heroLine2': 'Gürültüden daha uzak.',
