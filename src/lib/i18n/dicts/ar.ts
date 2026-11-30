@@ -38,6 +38,7 @@ export const ar: Dict = {
   'auth.registerTab': 'إنشاء حساب',
   'auth.displayName': 'الاسم الظاهر',
   'auth.username': 'اسم المستخدم',
+  'auth.usernamePlaceholder': '@اسمك (a-z 0-9 _)',
   'auth.password': 'كلمة المرور',
   'auth.rememberMe': 'تذكَّرني على هذا الجهاز',
   'auth.rememberMeHint': 'المفاتيح مختومة في خزنة الجهاز · جلسة 30 يومًا',
@@ -45,7 +46,7 @@ export const ar: Dict = {
     'كلمات المرور المنسية لا يمكن استرجاعها — خزنة E2EE مختومة بها. لا إعادة تعيين أبدًا. بلا كلمة مرورك صفر وصول: لا لنا ولا لأي أحد.',
   'auth.errorNameLength': 'يجب أن يتراوح الاسم الظاهر بين 1 و32 حرفًا',
   'auth.errorPasswordShort': 'يجب ألا تقل كلمة المرور عن 8 أحرف',
-  'auth.errorMissingFields': 'أدخل اسم المستخدم/البريد وكلمة المرور',
+  'auth.errorMissingFields': 'أدخل اسم المستخدم وكلمة المرور',
   'auth.generatingKeypair': 'جارٍ توليد زوج المفاتيح…',
   'auth.authenticating': 'جارٍ التحقق من الهوية…',
   'auth.registerSubmit': 'إنشاء حساب',
@@ -73,6 +74,7 @@ export const ar: Dict = {
   'vault.signOutInstead': 'تسجيل الخروج بدلًا من ذلك',
 
   // ── beta gate (beta-gate.tsx) — نص الترحيب من تصميم المالك ──
+  'gate.staleSessionNotice': 'لا يزال هذا الجهاز يحتفظ بخزنة مقفلة، لكن انتهت صلاحية جلستك. سجّل الدخول مرة أخرى لفتح مفاتيحك.',
   'gate.heroEyebrow': 'خاص بالتصميم · شخصي بالطبع',
   'gate.heroLine1': 'أقرب إلى أشخاصك.',
   'gate.heroLine2': 'وأبعد عن الضجيج.',

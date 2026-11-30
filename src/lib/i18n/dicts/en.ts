@@ -38,6 +38,7 @@ export const en = {
   'auth.registerTab': 'Create account',
   'auth.displayName': 'Display name',
   'auth.username': 'Username',
+  'auth.usernamePlaceholder': '@yourname (a-z 0-9 _)',
   'auth.password': 'Password',
   'auth.rememberMe': 'Remember me on this device',
   'auth.rememberMeHint': 'Keys sealed in device vault · 30-day session',
@@ -45,7 +46,7 @@ export const en = {
     'Forgotten passwords CANNOT be recovered — the E2EE vault is sealed by it. No resets, ever. ZERO ACCESS without your password: not for us, not for anyone.',
   'auth.errorNameLength': 'DISPLAY NAME MUST BE 1–32 CHARACTERS',
   'auth.errorPasswordShort': 'PASSWORD MUST BE AT LEAST 8 CHARACTERS',
-  'auth.errorMissingFields': 'ENTER USERNAME / EMAIL AND PASSWORD',
+  'auth.errorMissingFields': 'ENTER USERNAME AND PASSWORD',
   'auth.generatingKeypair': 'GENERATING KEYPAIR…',
   'auth.authenticating': 'AUTHENTICATING…',
   'auth.registerSubmit': 'Create account',
@@ -73,6 +74,7 @@ export const en = {
   'vault.signOutInstead': 'SIGN OUT INSTEAD',
 
   // ── beta gate (beta-gate.tsx) — hero copy from the owner's design ──
+  'gate.staleSessionNotice': 'This device still holds a sealed vault, but your session expired. Sign in again to unlock your keys.',
   'gate.heroEyebrow': 'PRIVATE BY DESIGN · PERSONAL BY NATURE',
   'gate.heroLine1': 'Closer to your people.',
   'gate.heroLine2': 'Further from the noise.',

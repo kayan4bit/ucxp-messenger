@@ -7,7 +7,8 @@
 // Register generates the ECDH/ECDSA identity keypair locally
 // (inside the store) — plaintext keys never leave this device
 // unencrypted; only the sealed vault blob reaches the server.
-// Sign-in accepts the public @username OR the private email.
+// USERNAME-ONLY: accounts are created and signed in to with the
+// public @handle exclusively — no email exists anywhere in the system.
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
@@ -25,8 +26,6 @@ import { AmbientBackground, Sheen, useSpecular } from '@/components/glass/glass'
 import { SilkGlassTopBar } from '@/components/ucxp/auth-chrome'
 
 type Mode = 'signin' | 'register' | 'link'
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function useGreeting(): string {
   // Mounted-guard: compute after hydration so SSR/CSR markup matches.
@@ -74,7 +73,7 @@ export default function SignIn({ notice }: { notice?: string }) {
   const [noticeDismissed, setNoticeDismissed] = React.useState(false)
 
   const [mode, setMode] = React.useState<Mode>('signin')
-  const [email, setEmail] = React.useState('')
+  const [identifier, setIdentifier] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [displayName, setDisplayName] = React.useState('')
   const [handle, setHandle] = React.useState('')
@@ -95,7 +94,7 @@ export default function SignIn({ notice }: { notice?: string }) {
     if (busy) return
     setError(null)
 
-    const mail = email.trim().toLowerCase()
+    const uname = identifier.trim().toLowerCase().replace(/^@/, '')
     const name = displayName.trim()
     let explicitHandle = ''
 
@@ -112,17 +111,12 @@ export default function SignIn({ notice }: { notice?: string }) {
         setError(t('auth.errorHandleInvalid'))
         return
       }
-      // EMAIL IS OPTIONAL — username-only accounts are first-class.
-      if (mail && !EMAIL_RE.test(mail)) {
-        setError(t('auth.errorEmailInvalid'))
-        return
-      }
       if (password.length < 8) {
         setError(t('auth.errorPasswordShort'))
         return
       }
       explicitHandle = cleanHandle
-    } else if (!mail || !password) {
+    } else if (!uname || !password) {
       setError(t('auth.errorMissingFields'))
       return
     }
@@ -133,7 +127,6 @@ export default function SignIn({ notice }: { notice?: string }) {
         // Keypair generation + vault sealing happen inside the store.
         await register({
           displayName: name,
-          email: mail || undefined,
           username: explicitHandle || undefined,
           password,
           rememberMe,
@@ -146,7 +139,7 @@ export default function SignIn({ notice }: { notice?: string }) {
             : t('auth.identityForged'),
         )
       } else {
-        await login({ email: mail, password, rememberMe })
+        await login({ username: uname, password, rememberMe })
         pushToast(
           'ok',
           t('auth.welcomeBack', {
@@ -295,19 +288,19 @@ export default function SignIn({ notice }: { notice?: string }) {
                 />
               ) : null}
 
-              <ErkInput
-                label={mode === 'register' ? t('auth.emailOptional') : t('auth.usernameOrEmail')}
-                type="text"
-                inputMode={mode === 'register' ? 'email' : undefined}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={
-                  mode === 'register' ? t('auth.emailOptionalPlaceholder') : t('auth.identifierPlaceholder')
-                }
-                autoComplete={mode === 'register' ? 'email' : 'username'}
-                spellCheck={false}
-                disabled={busy}
-              />
+              {mode === 'signin' ? (
+                <ErkInput
+                  label={t('auth.username')}
+                  type="text"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value.toLowerCase())}
+                  placeholder={t('auth.usernamePlaceholder')}
+                  autoComplete="username"
+                  spellCheck={false}
+                  maxLength={24}
+                  disabled={busy}
+                />
+              ) : null}
 
               <ErkInput
                 label={t('auth.password')}

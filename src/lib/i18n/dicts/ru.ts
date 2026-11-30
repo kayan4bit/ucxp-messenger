@@ -36,6 +36,7 @@ export const ru: Dict = {
   'auth.registerTab': 'Создать аккаунт',
   'auth.displayName': 'Отображаемое имя',
   'auth.username': 'Имя пользователя',
+  'auth.usernamePlaceholder': '@имя (a-z 0-9 _)',
   'auth.password': 'Пароль',
   'auth.rememberMe': 'Запомнить меня на этом устройстве',
   'auth.rememberMeHint': 'Ключи запечатаны в хранилище устройства · сессия на 30 дней',
@@ -43,7 +44,7 @@ export const ru: Dict = {
     'Забытые пароли восстановить НЕВОЗМОЖНО — хранилище E2EE запечатано ими. Никаких сбросов, никогда. Без вашего пароля НУЛЕВОЙ доступ: ни для нас, ни для кого-либо ещё.',
   'auth.errorNameLength': 'Отображаемое имя должно быть от 1 до 32 символов',
   'auth.errorPasswordShort': 'Пароль должен быть не короче 8 символов',
-  'auth.errorMissingFields': 'Введите имя пользователя / эл. почту и пароль',
+  'auth.errorMissingFields': 'Введите имя пользователя и пароль',
   'auth.generatingKeypair': 'Генерация пары ключей…',
   'auth.authenticating': 'Аутентификация…',
   'auth.registerSubmit': 'Создать аккаунт',
@@ -72,6 +73,7 @@ export const ru: Dict = {
   'vault.signOutInstead': 'Выйти вместо этого',
 
   // ── beta gate (beta-gate.tsx) — hero-текст из дизайна владельца ──
+  'gate.staleSessionNotice': 'На этом устройстве всё ещё есть запечатанное хранилище, но сессия истекла. Войдите снова, чтобы разблокировать ключи.',
   'gate.heroEyebrow': 'ПРИВАТНОСТЬ В ОСНОВЕ · ЛИЧНОЕ ПО ПРИРОДЕ',
   'gate.heroLine1': 'Ближе к своим людям.',
   'gate.heroLine2': 'Дальше от шума.',
