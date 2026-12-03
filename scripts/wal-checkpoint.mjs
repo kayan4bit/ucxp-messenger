@@ -1,23 +1,42 @@
-// WAL CHECKPOINT — run via: bun scripts/wal-checkpoint.mjs
-// HANDOFF RULE: must be a script file (bun's inline -e mode uses a
-// different cwd and the checkpoint landed on the wrong connection).
-import Database from 'bun:sqlite'
+#!/usr/bin/env node
+/**
+ * UCXP — WAL checkpoint utility.
+ * Folds the SQLite write-ahead log back into the main database file so the
+ * on-disk custom.db is always a complete, copyable snapshot (safe to zip,
+ * rsync or commit to a backup disk). Run before backups or shutdowns.
+ *
+ *   node scripts/wal-checkpoint.mjs [optional-path-to-custom.db]
+ */
+import { DatabaseSync } from 'node:sqlite'
+import { readFileSync, existsSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 
-const db = new Database('db/custom.db')
-const row = db.query('PRAGMA wal_checkpoint(TRUNCATE)').get()
-const wr = db.query('PRAGMA wal_integrity_check').all?.() ?? null
-const ic = db.query('PRAGMA quick_check').get()
-console.log('checkpoint_result:', JSON.stringify(row))
-console.log('quick_check:', JSON.stringify(ic))
-db.close()
-
-const fs = await import('node:fs')
-const walSize = fs.existsSync('db/custom.db-wal') ? fs.statSync('db/custom.db-wal').size : 0
-console.log('wal_size_after:', walSize)
-if (walSize > 0) {
-  // second pass — a reader connection (dev server) can hold the WAL back
-  const db2 = new Database('db/custom.db')
-  console.log('checkpoint2:', JSON.stringify(db2.query('PRAGMA wal_checkpoint(TRUNCATE)').get()))
-  db2.close()
-  console.log('wal_size_final:', fs.statSync('db/custom.db-wal').size)
+const arg = process.argv[2]
+function resolveDb() {
+  if (arg) return arg
+  const env = process.env.DATABASE_URL
+  if (env?.startsWith('file:')) return env.slice(5)
+  try {
+    const envFile = readFileSync(join(process.cwd(), '.env'), 'utf8')
+    const m = envFile.match(/^DATABASE_URL=file:(.+)$/m)
+    if (m) return m[1].trim()
+  } catch { /* fall through */ }
+  return join(process.cwd(), 'db', 'custom.db')
 }
+
+const dbPath = resolveDb()
+if (!existsSync(dbPath)) {
+  console.error(`[WAL] database not found: ${dbPath}`)
+  process.exit(1)
+}
+const before = statSync(dbPath).size
+const db = new DatabaseSync(dbPath)
+const result = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+const integrity = db.prepare('PRAGMA quick_check').get()
+db.close()
+const after = statSync(dbPath).size
+console.log(`[WAL] checkpointed ${dbPath}`)
+console.log(`[WAL] busy/logged/checkpointed: ${JSON.stringify(result)}`)
+console.log(`[WAL] quick_check: ${integrity.quick_check}`)
+console.log(`[WAL] main file: ${(before / 1024).toFixed(0)} KB -> ${(after / 1024).toFixed(0)} KB`)
+if (integrity.quick_check !== 'ok') process.exit(1)

@@ -12,7 +12,7 @@ import 'server-only'
 import { readdirSync, rmSync, statSync } from 'fs'
 import { db } from '@/lib/db'
 
-const UPLOAD_DIR = '/home/z/my-project/db/uploads'
+const UPLOAD_DIR = `${process.cwd()}/db/uploads`
 const STALE_SESSION_MS = 6 * 60 * 60 * 1000
 
 const g = globalThis as unknown as { ucxUploadGcBooted?: boolean; ucxUploadGcTimer?: NodeJS.Timeout }

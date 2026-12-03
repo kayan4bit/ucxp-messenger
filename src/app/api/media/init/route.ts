@@ -13,7 +13,7 @@ import { randomBytes } from 'crypto'
 import { mkdirSync, writeFileSync, rmSync } from 'fs'
 import { db } from '@/lib/db'
 
-export const UPLOAD_DIR = '/home/z/my-project/db/uploads'
+export const UPLOAD_DIR = `${process.cwd()}/db/uploads`
 
 /** SECURITY (audit M-2): a user may hold at most this many ACTIVE upload
  *  sessions — init used to be unlimited, so one account could reserve
