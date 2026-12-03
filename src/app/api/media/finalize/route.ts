@@ -10,7 +10,7 @@ import { CHUNK_BYTES } from '@/lib/contracts'
 import { statSync } from 'fs'
 import { db } from '@/lib/db'
 
-const UPLOAD_DIR = '/home/z/my-project/db/uploads'
+const UPLOAD_DIR = `${process.cwd()}/db/uploads`
 
 export async function POST(req: NextRequest) {
   try {

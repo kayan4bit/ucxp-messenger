@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
         lastSignalAt:
           ledgerRows.length > 0 ? ledgerRows[ledgerRows.length - 1].createdAt.toISOString() : null,
         chainOk: chain.ok,
-        diskSnapshot: existsSync(`/home/z/my-project/db/accounts/${me.id}.json`),
+        diskSnapshot: existsSync(`${process.cwd()}/db/accounts/${me.id}.json`),
         permanent: !me.isTest,
       },
     }
