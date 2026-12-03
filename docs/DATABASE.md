@@ -63,9 +63,15 @@ db/
 └── uploads/<assetId>.bin                        ← 5 GB chunked encrypted blobs
 ```
 
-Current contents (2026-11-25): **7 real user accounts** (ucxp, kay, kaylovegame,
-memo, ultralinux, ucxnm, felix — the last two synced from the live deployment),
-13 account-mirror files, 11 mailbox tiers, 1 group tier.
+Current contents (2026-12-03, owner order "REMOVE ALL TEST ACCOUNTS"): **ZERO
+accounts — pristine empty state**. Every table holds 0 rows (verified
+row-by-row), the file was VACUUMed so no deleted-row residue survives, and the
+ledger/disk tiers (`accounts/`, `groups/`, `messages/`) are empty. The
+sandbox restore had wiped the untracked `db/` directory, which also removed
+every previously registered account — that is why old handles reported
+"INVALID CREDENTIALS". Registration is proven healthy end-to-end
+(register → login → wrong-password 401) and the probe artifact was purged
+immediately per the permanent owner policy: no test/QA/probe accounts, ever.
 
 ## 3. Invariants
 
