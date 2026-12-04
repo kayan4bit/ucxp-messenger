@@ -119,12 +119,17 @@ export async function POST(req: NextRequest) {
     }
     if (!USERNAME_RE.test(username)) throw new HttpError(400, 'INVALID USERNAME (3..24: A-Z 0-9 _)')
 
-    // AUDIT C6-M2: owner handles are STRUCTURAL privileges (owner console,
-    // unban powers, ban immunity) — they must never be registrable. Without
-    // this reservation, a fresh/rebuilt deployment (or a moment after the
-    // owner account is deleted) lets the first person to type `ucxp`
-    // permanently claim every owner power with no audit trail.
-    if (isOwnerUsername(username)) throw new HttpError(409, 'USERNAME RESERVED')
+    // AUDIT C6-M2 + FIRST-RUN OWNER BOOTSTRAP: owner handles are STRUCTURAL
+    // privileges (owner console, unban powers, ban immunity) — while ANY
+    // account exists they must never be registrable, otherwise the first
+    // person to type `ucxp` on a rebuilt deployment claims every owner
+    // power with no audit trail. EXCEPTION: a pristine zero-user database
+    // is the owner's provisioning window — the deployment is brand new,
+    // nobody can be impersonated, and the claim is audit-logged below.
+    // The window seals permanently the moment the first account exists.
+    if (isOwnerUsername(username) && (await db.user.count()) > 0) {
+      throw new HttpError(409, 'USERNAME RESERVED')
+    }
 
     // Auto-generated handles resolve collisions (appended digits) instead
     // of hard-failing the signup — an explicit user-chosen handle still 409s.
@@ -170,6 +175,9 @@ export async function POST(req: NextRequest) {
     })
 
     logSecurityEvent(user.id, 'LOGIN_OK', 'ACCOUNT CREATED — FRESH E2EE IDENTITY GENERATED')
+    if (isOwnerUsername(username)) {
+      logSecurityEvent(user.id, 'OWNER_CLAIM', 'OWNER HANDLE CLAIMED IN FIRST-RUN BOOTSTRAP WINDOW (PRISTINE DATABASE)')
+    }
     // SECURITY (durability audit): the GENESIS key-transparency entry is the
     // seq-1 anchor of the user's verification chain — it used to be fire-and-
     // forget, so a crash between the response and the async write lost it
