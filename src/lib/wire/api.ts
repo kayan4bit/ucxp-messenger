@@ -144,4 +144,30 @@ export const wireApi = {
   socketAuth: () => api<SocketAuthResponse>('/api/socket-auth'),
 
   deleteOwnAccount: () => api<{ ok: true }>('/api/account/delete', { json: {} }),
+
+  // ── Encrypted assets (Wire asset pipeline) ─────────────────
+  // Uploads an OPAQUE client-encrypted blob. The cleartext never
+  // leaves this browser; the key travels inside the E2EE message.
+  uploadAsset: async (bytes: Uint8Array) => {
+    const token = getToken()
+    const res = await fetch('/api/assets', {
+      method: 'POST',
+      headers: {
+        Authorization: token ? `Bearer ${token}` : '',
+        'Content-Type': 'application/octet-stream',
+      },
+      body: new Uint8Array(bytes), // plain ArrayBufferView body
+    })
+    if (!res.ok) throw new ApiError(res.status, await res.text().catch(() => 'UPLOAD FAILED'))
+    return (await res.json()) as { id: string; mime: string; size: number }
+  },
+
+  fetchAsset: async (id: string) => {
+    const token = getToken()
+    const res = await fetch(`/api/assets/${encodeURIComponent(id)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new ApiError(res.status, 'ASSET NOT FOUND')
+    return new Uint8Array(await res.arrayBuffer())
+  },
 }

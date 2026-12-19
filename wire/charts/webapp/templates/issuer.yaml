@@ -1,0 +1,43 @@
+{{- $routingEnabled := eq (include "webapp.routingEnabled" . | trim) "true" -}}
+{{- if and .Values.tls.enabled .Values.tls.useCertManager .Values.tls.createIssuer $routingEnabled (empty .Values.tls.existingSecretName) }}
+{{- include "webapp.validateDomainConfig" . }}
+{{- $solverController := include "webapp.routingPrimaryController" . -}}
+apiVersion: cert-manager.io/v1
+{{- if or (eq .Values.tls.issuer.kind "Issuer") (eq .Values.tls.issuer.kind "ClusterIssuer") }}
+kind: "{{ .Values.tls.issuer.kind }}"
+{{- else }}
+{{- fail (cat ".tls.issuer.kind can only be one of Issuer or ClusterIssuer, got: " .Values.tls.issuer.kind )}}
+{{- end }}
+metadata:
+  name: {{ include "webapp.issuerName" . | quote }}
+  {{- if eq .Values.tls.issuer.kind "Issuer" }}
+  namespace: {{ .Release.Namespace }}
+  {{- end }}
+  labels:
+    chart: "{{ .Chart.Name }}-{{ .Chart.Version }}"
+    release: "{{ .Release.Name }}"
+    heritage: "{{ .Release.Service }}"
+spec:
+  acme:
+    server: {{ include "webapp.certManager.apiServerURL" . | quote }}
+    email: {{ required "Missing value: certManager.certmasterEmail" .Values.certManager.certmasterEmail | quote }}
+    privateKeySecretRef:
+      name: {{ include "webapp.issuerName" . -}}-account-key
+    solvers:
+{{- if .Values.certManager.customSolvers }}
+{{ toYaml .Values.certManager.customSolvers | indent 6 }}
+{{- else }}
+{{- if eq $solverController "envoy" }}
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - name: {{ required "gateway.name must be set when routing.mode is envoy or migration" .Values.gateway.name | quote }}
+                namespace: {{ default .Release.Namespace .Values.gateway.namespace | quote }}
+                kind: Gateway
+{{- else }}
+      - http01:
+          ingress:
+            class: {{ default "nginx" .Values.ingress.className }}
+{{- end }}
+{{- end }}
+{{- end -}}

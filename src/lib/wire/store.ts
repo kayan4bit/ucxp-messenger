@@ -11,6 +11,15 @@ import { create } from 'zustand'
 import { getStoredUser, getToken, setToken, setStoredUser, wireApi, type StoredUser } from './api'
 import { Cryptobox } from './cryptobox'
 import { rtConnect, rtDisconnect, rtRead, rtSetHandlers, rtTyping, rtConnected } from './realtime'
+import {
+  applyContentOp,
+  encodeContent,
+  opToChat,
+  render,
+  sealAsset,
+  type Content,
+  type RenderedMessage,
+} from './content'
 import type { ChatMessage, ConversationDTO, EnvelopeDTO, PublicUserDTO, StatsDTO } from './types'
 
 export type Phase = 'boot' | 'auth' | 'app'
@@ -22,7 +31,8 @@ interface AppState {
   box: Cryptobox | null
   conversations: ConversationDTO[]
   activeConvId: string | null
-  messages: Record<string, ChatMessage[]>
+  messages: Record<string, RenderedMessage[]>
+  uploading: boolean
   users: Record<string, PublicUserDTO>
   presence: Record<string, boolean>
   typing: Record<string, string[]>
@@ -43,6 +53,11 @@ interface AppState {
   openConversation: (id: string) => Promise<void>
   createConversation: (memberIds: string[], name?: string | null) => Promise<string | null>
   sendMessage: (conversationId: string, text: string) => Promise<boolean>
+  sendContent: (conversationId: string, content: Content) => Promise<boolean>
+  sendMedia: (conversationId: string, file: File, kind: 'photo' | 'gif' | 'voice', dur?: number) => Promise<boolean>
+  react: (conversationId: string, refMessageId: string, emoji: string) => Promise<void>
+  editMessage: (conversationId: string, refMessageId: string, body: string) => Promise<boolean>
+  deleteMessage: (conversationId: string, refMessageId: string) => Promise<boolean>
   refreshMessages: (conversationId: string) => Promise<void>
   searchUsers: (q: string) => Promise<void>
   emitTyping: (conversationId: string) => void
@@ -130,6 +145,7 @@ export const useApp = create<AppState>((set, get) => ({
   conversations: [],
   activeConvId: null,
   messages: {},
+  uploading: false,
   users: {},
   presence: {},
   typing: {},
@@ -273,7 +289,7 @@ export const useApp = create<AppState>((set, get) => ({
     if (!box) return
     set({ activeConvId: id, actionError: null })
     if (!get().messages[id]) {
-      set({ messages: { ...get().messages, [id]: box.readCache(id) } })
+      set({ messages: { ...get().messages, [id]: box.readCache(id).map(render) } })
     }
     await get().refreshMessages(id)
     wireApi.markRead(id).catch(() => {})
@@ -293,7 +309,11 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
 
-  sendMessage: async (conversationId, text) => {
+  sendMessage: (conversationId, text) => get().sendContent(conversationId, { t: 'text', body: text }),
+
+  /** Sends any structured content through the Proteus pipeline. */
+  sendContent: async (conversationId, content) => {
+    const payload = content.t === 'text' ? content.body : encodeContent(content)
     const { box, me, conversations } = get()
     if (!box || !me || !text.trim()) return false
     const conv = conversations.find(c => c.id === conversationId)
@@ -321,22 +341,27 @@ export const useApp = create<AppState>((set, get) => ({
         set({ actionError: 'NO REGISTERED RECIPIENT CLIENTS', sending: false })
         return false
       }
-      const recipients = await box.encryptFor(conversationId, targets, text)
+      const wireText = payload
+      const recipients = await box.encryptFor(conversationId, targets, wireText)
       const res = await wireApi.sendMessage(conversationId, { sender: box.clientId, recipients })
       if (!targets.some(t => t.userId === me.id && t.clientId === box.clientId)) {
         // Optimistic local echo for the sender's current device.
-        const optimistic: ChatMessage = {
+        const optimistic: RenderedMessage = {
           id: res.id,
           conversationId,
           senderUserId: me.id,
           senderClientId: box.clientId,
           sender: { id: me.id, username: me.username, displayName: me.displayName, accent: me.accent, createdAt: '' },
-          text,
+          text: payload,
+          content,
+          reactions: {},
+          edited: false,
+          deleted: false,
           state: 0,
           createdAt: new Date().toISOString(),
           local: true,
         }
-        const list = box.appendCache(conversationId, optimistic)
+        const list = box.appendCache(conversationId, optimistic as unknown as ChatMessage).map(render)
         set({ messages: { ...get().messages, [conversationId]: list } })
       } else {
         await get().refreshMessages(conversationId)
@@ -348,6 +373,80 @@ export const useApp = create<AppState>((set, get) => ({
       return false
     }
   },
+
+  /** Photo / GIF / voice: seal with AES-GCM, upload blob, send key via E2EE. */
+  sendMedia: async (conversationId, file, kind, dur) => {
+    set({ uploading: true, actionError: null })
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const { blob, key, nonce } = await sealAsset(bytes)
+      const uploaded = await wireApi.uploadAsset(blob)
+      const dims = kind === 'voice' ? undefined : await imageDims(file).catch(() => undefined)
+      const ok = await get().sendContent(conversationId, {
+        t: 'asset',
+        kind,
+        id: uploaded.id,
+        key,
+        nonce,
+        mime: file.type || 'application/octet-stream',
+        name: file.name,
+        dur,
+        w: dims?.w,
+        h: dims?.h,
+      })
+      set({ uploading: false })
+      return ok
+    } catch (err) {
+      set({ uploading: false, actionError: err instanceof Error ? err.message : 'UPLOAD FAILED' })
+      return false
+    }
+  },
+
+  /** Reaction toggle — travels as an encrypted content op. */
+  react: async (conversationId, ref, emoji) => {
+    const list = get().messages[conversationId] ?? []
+    const mine = get().me?.id
+    const target = list.find(m => m.id === ref)
+    // Local toggle first for snappiness.
+    if (target && mine) {
+      const users = target.reactions[emoji] ?? []
+      const next = users.includes(mine) ? users.filter(u => u !== mine) : [...users, mine]
+      if (next.length) target.reactions[emoji] = next
+      else delete target.reactions[emoji]
+      set({ messages: { ...get().messages, [conversationId]: [...list] } })
+    }
+    await get().sendContent(conversationId, { t: 'react', ref, emoji })
+  },
+
+  editMessage: (conversationId, ref, body) =>
+    get().sendContent(conversationId, { t: 'edit', ref, body: body.trim() }).then(ok => {
+      if (ok) {
+        const list = get().messages[conversationId] ?? []
+        const target = list.find(m => m.id === ref)
+        if (target) {
+          target.text = body.trim()
+          target.content = { t: 'text', body: body.trim() }
+          target.edited = true
+          set({ messages: { ...get().messages, [conversationId]: [...list] } })
+      }
+      }
+      return ok
+    }),
+
+  deleteMessage: (conversationId, ref) =>
+    get().sendContent(conversationId, { t: 'del', ref }).then(ok => {
+      if (ok) {
+        const list = get().messages[conversationId] ?? []
+        const target = list.find(m => m.id === ref)
+        if (target) {
+          target.deleted = true
+          target.text = ''
+          target.content = null
+          set({ messages: { ...get().messages, [conversationId]: [...list] } })
+        }
+      }
+      return ok
+    }),
 
   refreshMessages: async conversationId => {
     const { box } = get()
