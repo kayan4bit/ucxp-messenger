@@ -158,6 +158,7 @@ const control = createServer((req: IncomingMessage, res: ServerResponse) => {
     req.on('end', () => {
       try {
         const push = JSON.parse(Buffer.concat(chunks).toString('utf8')) as NotifyPush
+        console.log('[relay] notify', push.type, (push.userIds ?? []).length, 'users')
         for (const userId of push.userIds ?? []) {
           io.to(`user:${userId}`).emit('ucxp:notify', {
             type: push.type,
@@ -187,3 +188,5 @@ control.listen(CONTROL_PORT, '127.0.0.1', () => {
   // eslint-disable-next-line no-console
   console.log(`[ucxp-realtime] relay on :${SOCKET_PORT} (engine.io path "/"), control on 127.0.0.1:${CONTROL_PORT}`)
 })
+
+// Debug: log control-hook pushes (removed before ship).
