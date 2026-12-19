@@ -1,0 +1,2 @@
+# ignore development certificates
+/apps/server/certificate

@@ -1,0 +1,74 @@
+ls:
+  apps/webapp/src/**:
+    .dir: camelCase
+    .ts: camelCase
+    .*.ts: camelCase
+    .*.*.ts: camelCase
+    .tsx: camelCase
+    .*.tsx: camelCase
+    .*.*.tsx: camelCase
+    .js: camelCase
+    .*.js: camelCase
+    .css: camelCase
+    .less: camelCase
+  apps/webapp/src/script/commons/base64/test:
+    .json: camelCase
+  apps/webapp/src/script/viewModel:
+    .*.test.ts: exists:0
+    .test.ts: camelCase
+  apps/webapp/src/style/fonts:
+    .md: regex:README
+  apps/webapp/test/{api,apiClient,commons,e2eTests,helper,integration,rspackSmoke,uiKit,unitTests}/**:
+    .dir: camelCase
+    .ts: camelCase
+    .*.ts: camelCase
+    .*.*.ts: camelCase
+    .tsx: camelCase
+    .*.tsx: camelCase
+    .js: camelCase
+    .*.js: camelCase
+  apps/webapp/bin/**:
+    .dir: camelCase
+    .js: camelCase
+    .*.js: camelCase
+    .mjs: camelCase
+    .*.mjs: camelCase
+    .mts: camelCase
+    .*.mts: camelCase
+    .ts: camelCase
+    .*.ts: camelCase
+  apps/webapp/assets:
+    .dir: camelCase
+  apps/webapp/assets/images/backgrounds:
+    .png: camelCase
+  apps/webapp/assets/mediapipeModels:
+    .tflite: camelCase
+  apps/server:
+    .ts: camelCase
+    .*.ts: camelCase
+    .*.*.ts: camelCase
+    .mts: camelCase
+    .*.mts: camelCase
+  apps/server/{bin,configuration,http,routes,util}/**:
+    .dir: camelCase
+    .ts: camelCase
+    .*.ts: camelCase
+    .*.*.ts: camelCase
+    .js: camelCase
+    .*.js: camelCase
+    .mts: camelCase
+    .*.mts: camelCase
+  tools/**:
+    .dir: camelCase
+    .ts: camelCase
+    .*.ts: camelCase
+    .*.*.ts: camelCase
+    .js: camelCase
+    .*.js: camelCase
+    .mjs: camelCase
+    .*.mjs: camelCase
+    .mts: camelCase
+    .*.mts: camelCase
+    .sh: camelCase
+  tools/endToEnd/continuous-integration.sh:
+    .sh: regex:continuous-integration

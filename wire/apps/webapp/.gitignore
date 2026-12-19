@@ -1,0 +1,19 @@
+.DS_Store
+.idea
+.vscode
+node_modules/
+npm-debug.log
+temp/
+
+# Playwright artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+test/e2eTests/.env
+
+yalc.lock
+.yalc
+
+# Generated files
+src/script/components/icon.tsx

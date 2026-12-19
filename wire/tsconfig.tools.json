@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "es2024",
+    "lib": ["ES2024"],
+    "types": ["node"],
+    "rootDir": ".",
+    "allowImportingTsExtensions": true
+  },
+  "include": ["tools/**/*.ts", "tools/**/*.mts"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tmp",
+    "tools/releaseAppearance",
+    "tools/releaseCli"
+  ]
+}
