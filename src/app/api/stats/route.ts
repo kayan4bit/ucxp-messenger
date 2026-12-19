@@ -1,42 +1,21 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { checkRate, errorResponse, HttpError, rateKeyFromRequest } from '@/lib/auth'
+// GET /api/stats — public instance counters (no auth).
+import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { errorResponse } from '@/lib/server/auth'
+import type { StatsDTO } from '@/lib/wire/types'
 
-// ─────────────────────────────────────────────────────────────
-// GET /api/stats — PUBLIC live user counter.
-//
-// Returns { registered, online } with ZERO identity leakage:
-//   • registered — count of ACTIVE accounts in the DB (a number,
-//     never a list — enumeration impossible).
-//   • online — the count the realtime relay pushes to
-//     /api/internal/presence (socket-authenticated users). Falls
-//     back to 0 when stale (>2min without a relay heartbeat).
-//
-// Powers the "N ACCOUNTS · M LIVE" line on the auth gate and the
-// sidebar badge.
-// ─────────────────────────────────────────────────────────────
+// Counters must always be fresh — never statically prerendered.
+export const dynamic = 'force-dynamic'
 
-const PRESENCE_TTL_MS = 2 * 60 * 1000
-
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
-    // Per-client bucket (audit W-6): a single global bucket let one client
-    // 429 the counter for everyone else.
-    if (!checkRate(`stats:${rateKeyFromRequest(req)}`, 120, 60 * 1000)) {
-      throw new HttpError(429, 'RATE LIMITED')
-    }
-    // BUG SWEEP R2-F8: the old `Math.max(0, registered - banned)` was dead
-    // arithmetic — `registered` already counts only ACTIVE accounts, so
-    // subtracting the (disjoint) BANNED count could never change anything.
-    // Return the documented contract directly and skip the extra query.
-    const registered = await db.user.count({ where: { status: 'ACTIVE' } })
-    const g = globalThis as unknown as { ucxOnlineCount?: number; ucxOnlineAt?: number }
-    const fresh = g.ucxOnlineAt && Date.now() - g.ucxOnlineAt < PRESENCE_TTL_MS
-    const online = fresh ? (g.ucxOnlineCount ?? 0) : 0
-    return NextResponse.json(
-      { registered, online },
-      { headers: { 'cache-control': 'no-store' } },
-    )
+    const [registered, conversations, messages] = await Promise.all([
+      db.user.count(),
+      db.conversation.count(),
+      db.message.count(),
+    ])
+    const stats: StatsDTO = { registered, online: 0, conversations, messages }
+    return NextResponse.json(stats)
   } catch (err) {
     return errorResponse(err)
   }

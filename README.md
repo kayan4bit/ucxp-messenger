@@ -1,67 +1,58 @@
-# UCXP Messenger
+# UCXP MESSENGER
 
-Private-by-design, end-to-end encrypted messenger. Real-time chat, encrypted calls and a hardened client-side privacy system — wrapped in a liquid-glass UI.
+A Wire-based, end-to-end encrypted web messenger with an OS X fluid
+Celestia shell. For personal chats between people AND company/team
+groups — one app, all conversations.
 
-## Features
+## What is under the hood
 
-- **End-to-end encryption** — X3DH prekey agreement, Megolm-style hash ratchet per conversation, AAD-bound ciphertexts, Ed25519 identity signing, password-sealed key vault.
-- **Encrypted calls** — WebRTC audio/video with call anonymizer and optional face blur.
-- **Privacy system** — client-side face engine (blur/pixelate), image/video anonymizers, metadata stripping, PII guard, ghost mode, IP shield, per-surface read receipts / typing / presence toggles, privacy curtain.
-- **Account security** — sessions with live Security Monitor, TOTP 2FA, device pairing via QR, key transparency, remote session revocation.
-- **Media** — chunked encrypted uploads, shared-media galleries, GIF search, push notifications (VAPID).
-- **Six languages** — English, Nederlands, Deutsch, Türkçe, العربية, Русский.
-- **Installable PWA** — offline shell, background alerts.
+- **Real Wire cryptography**: `@wireapp/proteus` (Wire Swiss GmbH,
+  GPL-3.0) — Wire's Proteus double-ratchet E2EE engine. The server
+  only ever stores opaque ciphertext envelopes; it can never read
+  message content.
+- **Wire protocol surface**: users, devices ("clients"), one-time
+  prekey bundles, per-recipient-client message envelopes and a
+  WebSocket notification stream — the same architecture Wire's
+  webapp speaks to its backend, re-implemented on this project's
+  Prisma/SQLite database connector.
+- **OS X fluid Celestia shell**: pearl-glass macOS-style window,
+  aurora background, traffic lights, fluid spring animations.
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack) · TypeScript 5 · Tailwind CSS 4 + shadcn/ui · Prisma + SQLite · socket.io realtime service · Bun.
+- Next.js 16 (App Router) + TypeScript + Tailwind v4
+- Prisma + SQLite (the database lives on the server machine; it is
+  never exported and never pushed to any public repository)
+- socket.io realtime relay (mini-service on :3005, behind the same
+  gateway) for the Wire-style notification stream
+- `@wireapp/proteus` for E2EE; framer-motion for the fluid UI
 
-## Quick start
+## Run (development)
 
-```bash
+```
 bun install
-bun run db:push
-bun scripts/setup-assets.mjs   # restores binary assets (see below)
-bun run dev                    # http://localhost:3000
+bun run db:push        # create/refresh the SQLite schema
+bun run dev            # Next.js on :3000
+cd mini-services/ucxp-realtime && bun run dev   # realtime relay on :3005
 ```
 
-Realtime service (WebRTC signaling + live events):
+Environment (`.env`): `DATABASE_URL` (SQLite file path) and
+`REALTIME_SECRET` (shared secret guarding the relay's internal
+notify hook).
 
-```bash
-cd mini-services/erkama-realtime && bun install && bun run dev   # :3005
-```
+## App / APK installation
 
-Copy `.env.example` to `.env` if you need a custom `DATABASE_URL`.
+The web app is a PWA: installable from the browser ("Install app" /
+"Add to Home Screen") on desktop and Android — this is the primary
+"app" distribution. A native Android APK wrapper is available via
+Capacitor (`capacitor.config.json`, webDir `www/`): build the web
+app into `www/`, then `npx cap add android && npx cap sync && npx
+cap open android` on a machine with the Android SDK and produce a
+signed APK. No native code is required — the shell loads the same
+web app.
 
-## About binary assets
+## License
 
-This repository intentionally ships no large binaries verbatim. Everything non-textual is restored **byte-identically** by `scripts/setup-assets.mjs`:
-
-- custom assets (wallpaper, PWA icons, screenshots) are committed as base64 text under `binary-assets/` and decoded here;
-- the MediaPipe wasm/js loaders are verified copies of `@mediapipe/tasks-vision@1.2.3` from `node_modules` (run `bun install` first);
-- the BlazeFace face-detection model is fetched from Google's storage with a hard sha256 pin.
-
-Every file is sha256-verified after restore. PWA icons can also be regenerated from source with `bun scripts/gen-icons.mjs`.
-
-## Data & privacy model
-
-- `db/` (accounts, message ciphertexts, session keys, VAPID keys) and `upload/` are **never** version-controlled — this repository ships clean.
-- A fresh install starts with an empty database; accounts are created from the app itself.
-- Passwords are unrecoverable by design: scrypt + PBKDF2-sealed vault. Forgotten password means the E2EE identity is re-provisioned — old ciphertexts then legitimately no longer decrypt.
-
-## Documentation
-
-| Doc | Contents |
-| --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | system structure |
-| [docs/ENCRYPTION.md](docs/ENCRYPTION.md) | E2EE design |
-| [docs/PRIVACY-SYSTEM.md](docs/PRIVACY-SYSTEM.md) | privacy engine |
-| [docs/DATABASE.md](docs/DATABASE.md) | storage model |
-| [docs/API.md](docs/API.md) | API surface |
-| [docs/OPERATIONS.md](docs/OPERATIONS.md) | ops & scripts |
-| [docs/APK-BUILD.md](docs/APK-BUILD.md) | Android packaging |
-
-## Author
-
-UCXP Messenger — designed for your peace of mind.
-© Kayan Erkama
+GPL-3.0 (see LICENSE and ATTRIBUTIONS.md). UCXP MESSENGER
+incorporates Wire's open-source components; it is not affiliated
+with or endorsed by Wire Swiss GmbH.
