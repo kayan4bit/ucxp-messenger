@@ -66,6 +66,13 @@ export interface UserSettings {
    *  'full' (sender + chat), 'sender' (name only, no chat),
    *  'stealth' (generic UCXP alert — not even the sender's name). */
   notifPrivacy?: 'full' | 'sender' | 'stealth'
+  /** WALK-BY GUARD — on-device bystander shield: when enabled the front
+   *  camera is opened (low-res, never uploaded) and the on-device face
+   *  DETECTOR veils the chat whenever a non-baseline face is seen
+   *  (someone walking by / leaning over). Detection-only, opt-in. */
+  walkByGuard?: boolean
+  /** UI ZOOM (accessibility) — scales the whole app surface: 90 / 100 / 110. */
+  uiZoom?: '90' | '100' | '110'
 }
 
 export function parseSettings(raw: string | null | undefined): UserSettings {

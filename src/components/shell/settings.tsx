@@ -1028,6 +1028,13 @@ function SettingsBody({
             on={settings.privacyCurtain ?? true}
             onChange={(v) => void updateSettings({ privacyCurtain: v })}
           />
+          {/* ── WALK-BY GUARD — camera bystander shield (opt-in) ── */}
+          <ToggleRow
+            title={t('shell.walkByGuard')}
+            sub={t('shell.walkByGuardHint')}
+            on={settings.walkByGuard === true}
+            onChange={(v) => void updateSettings({ walkByGuard: v })}
+          />
           <ToggleRow
             title={t('shell.privGhost')}
             sub={t('shell.privGhostHint')}
@@ -1067,6 +1074,25 @@ function SettingsBody({
               <Lock strokeWidth={2} style={{ width: 14, height: 14 }} />
               LOCK NOW
             </button>
+          </div>
+
+          {/* ── UI ZOOM (accessibility) ── */}
+          <div className="ucxp-set-row">
+            <div className="ucxp-set-row-main">
+              <div className="ucxp-set-row-title">{t('settings.uiZoom')}</div>
+              <div className="ucxp-set-row-sub">{t('settings.uiZoomHint')}</div>
+              <div style={{ marginTop: 10 }}>
+                <Chips<'90' | '100' | '110'>
+                  value={settings.uiZoom ?? '100'}
+                  options={[
+                    { id: '90' as const, label: '90%' },
+                    { id: '100' as const, label: '100%' },
+                    { id: '110' as const, label: '110%' },
+                  ]}
+                  onPick={(id) => void updateSettings({ uiZoom: id })}
+                />
+              </div>
+            </div>
           </div>
 
           {/* ── NOTIFICATION PRIVACY — how much alerts may reveal ── */}
