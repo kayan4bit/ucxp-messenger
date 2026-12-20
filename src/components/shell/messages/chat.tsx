@@ -15,7 +15,10 @@ import {
   ArrowUp,
   Check,
   CheckCheck,
+  ChevronDown,
   Clock,
+  Copy,
+  Forward,
   Reply,
   File as FileIcon,
   ImageIcon,
@@ -23,6 +26,7 @@ import {
   Mic,
   Smile,
   Phone,
+  Star,
   Video,
   MoreHorizontal,
   ShieldCheck,
@@ -33,6 +37,7 @@ import {
   X,
 } from 'lucide-react'
 import { useErkama } from '@/lib/store'
+import { toggleStar } from '@/lib/conv-prefs'
 import { useI18n } from '@/lib/i18n'
 import type { MessageDTO } from '@/lib/contracts'
 import { useCall } from '@/lib/calls'
@@ -826,9 +831,31 @@ export default function ChatPane({
   const closeConversation = useErkama((s) => s.closeConversation)
   const startCall = useCall((s) => s.startCall)
   const sendReaction = useErkama((s) => s.sendReaction)
+  const convPrefs = useErkama((s) => s.convPrefs)
+  const applyConvPrefs = useErkama((s) => s.applyConvPrefs)
+  const forwardTextTo = useErkama((s) => s.forwardTextTo)
+  const [forwarding, setForwarding] = React.useState<{ id: string; text: string } | null>(null)
 
   const [replyTo, setReplyTo] = React.useState<{ id: string; name: string; preview: string } | null>(null)
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
+  // ── SCROLL-TO-BOTTOM FAB state ── shows when the user is scrolled up;
+  // carries the number of messages that landed below the viewport.
+  const [awayFromBottom, setAwayFromBottom] = React.useState(false)
+  const [belowCount, setBelowCount] = React.useState(0)
+
+  const onBodyScroll = React.useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140
+    setAwayFromBottom(!near)
+    if (near) setBelowCount(0)
+  }, [])
+
+  const scrollToBottom = React.useCallback(() => {
+    const el = scrollRef.current
+    el?.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    setBelowCount(0)
+  }, [])
 
   const conv = activeId ? conversations.find((c) => c.id === activeId) : undefined
   const thread = activeId ? threads[activeId] : undefined
@@ -863,7 +890,14 @@ export default function ChatPane({
 
   // auto-scroll: stick to bottom when near it or when own message lands
   const msgCount = messages.length
+  const prevMsgCount = React.useRef(0)
   React.useEffect(() => {
+    // Count how many messages arrived BELOW the viewport while away —
+    // that is the FAB badge (the classic unread-above-the-fold pattern).
+    if (awayFromBottom && msgCount > prevMsgCount.current) {
+      setBelowCount((c) => c + (msgCount - prevMsgCount.current))
+    }
+    prevMsgCount.current = msgCount
     const el = scrollRef.current
     if (!el || !activeId) return
     const lastMsg = useErkama.getState().threads[activeId]?.messages.slice(-1)[0]
@@ -938,6 +972,67 @@ export default function ChatPane({
   return (
     <div className="ucxp-col ucxp-chat-col">
       {/* header */}
+      {forwarding ? (
+        <div
+          className="fixed inset-0 z-[280] flex items-center justify-center bg-black/45 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('chat.forwardTo')}
+          onClick={() => setForwarding(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border border-black/8 bg-white p-4 shadow-2xl"
+            style={{ background: 'rgba(255,255,255,0.98)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between px-1">
+              <div className="font-ndot text-[10px] tracking-[0.28em] text-black/60">
+                {t('chat.forwardTo')}
+              </div>
+              <button
+                type="button"
+                onClick={() => setForwarding(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-black/50 transition-colors hover:bg-black/5"
+                aria-label={t('common.close')}
+              >
+                <X size={15} aria-hidden />
+              </button>
+            </div>
+            <div className="ucxp-scroll max-h-72 overflow-y-auto">
+              {conversations
+                .filter((c) => c.id !== activeId)
+                .map((c) => {
+                  const cname =
+                    c.type === 'DIRECT'
+                      ? c.members.find((m) => m.id !== me?.id)?.displayName ?? c.name ?? ''
+                      : c.name ?? ''
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition-colors hover:bg-black/4"
+                      onClick={() => {
+                        const payload = forwarding
+                        setForwarding(null)
+                        if (payload) void forwardTextTo(c.id, payload.text)
+                      }}
+                    >
+                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/6 text-[13px] font-bold text-black/60">
+                        {cname.slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-black/80">
+                        {cname}
+                      </span>
+                      <Forward size={13} className="text-black/30" aria-hidden />
+                    </button>
+                  )
+                })}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+
       <div className="ucxp-chat-head">
         <button
           type="button"
@@ -1004,7 +1099,20 @@ export default function ChatPane({
       </div>
 
       {/* body */}
-      <div className="ucxp-chat-body ucxp-scroll" ref={scrollRef}>
+      <div className="ucxp-chat-body ucxp-scroll" ref={scrollRef} onScroll={onBodyScroll}>
+        {/* scroll-to-bottom FAB — visible whenever the viewport left the bottom */}
+        {awayFromBottom ? (
+          <button
+            type="button"
+            className="ucxp-scrollfab"
+            onClick={scrollToBottom}
+            aria-label={t('chat.jumpToLatest')}
+            title={t('chat.jumpToLatest')}
+          >
+            <ChevronDown strokeWidth={2.2} style={{ width: 15, height: 15 }} />
+            {belowCount > 0 ? <span className="ucxp-scrollfab-badge">{belowCount}</span> : null}
+          </button>
+        ) : null}
         {/* pinned banner — group topic / shared note (exact design) */}
         {conv.topic ? (
           <div className="ucxp-pinned">
@@ -1037,6 +1145,7 @@ export default function ChatPane({
           const sealed = parseSealed(pt)
           const sender = users[m.senderId] ?? m.sender
           const reactions = reactionMap[m.id] ?? []
+          const starred = convPrefs.stars.includes(m.id)
 
           return (
             <React.Fragment key={m.id}>
@@ -1049,6 +1158,44 @@ export default function ChatPane({
                   {/* hover actions — reply + quick reactions (the reply/reaction
                       rendering existed but nothing could ever trigger it) */}
                   <div className="ucxp-msg-actions">
+                      {/* COPY — one-tap plaintext copy (own or received) */}
+                      {typeof pt === 'string' && pt.length > 0 && m.kind !== 'IMAGE' ? (
+                        <button
+                          type="button"
+                          className="ucxp-msg-action"
+                          aria-label={t('common.copyText')}
+                          title={t('common.copyText')}
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(pt).catch(() => {})
+                            useErkama.getState().pushToast('ok', 'COPIED TO CLIPBOARD')
+                          }}
+                        >
+                          <Copy strokeWidth={2.1} style={{ width: 13, height: 13 }} />
+                        </button>
+                      ) : null}
+                      {/* STAR — local saved-messages marker (zero-knowledge) */}
+                      <button
+                        type="button"
+                        className="ucxp-msg-action"
+                        aria-label={starred ? t('common.unstar') : t('common.star')}
+                        title={starred ? t('common.unstar') : t('common.star')}
+                        onClick={() => applyConvPrefs((p) => toggleStar(p, m.id))}
+                        style={starred ? { color: 'var(--blue)' } : undefined}
+                      >
+                        <Star strokeWidth={2.1} style={{ width: 13, height: 13 }} fill={starred ? 'currentColor' : 'none'} />
+                      </button>
+                      {/* FORWARD — E2EE re-encrypt into another chat */}
+                      {typeof pt === 'string' && pt.length > 0 && m.kind !== 'IMAGE' ? (
+                        <button
+                          type="button"
+                          className="ucxp-msg-action"
+                          aria-label={t('chat.forward')}
+                          title={t('chat.forward')}
+                          onClick={() => setForwarding({ id: m.id, text: pt })}
+                        >
+                          <Forward strokeWidth={2.1} style={{ width: 13, height: 13 }} />
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="ucxp-msg-action"

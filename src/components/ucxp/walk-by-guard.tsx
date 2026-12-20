@@ -1,0 +1,131 @@
+'use client'
+
+// ─────────────────────────────────────────────────────────────
+// UCXP WALK-BY GUARD UI — the bystander shield surface.
+//
+// Renders:
+//   • the veil overlay when a bystander is detected (blur + honest
+//     reason banner — never a silent blank),
+//   • a small always-visible status chip while the guard watches
+//     (camera use must be discoverable, never hidden),
+//   • wiring to settings.walkByGuard (opt-in, default OFF — the
+//     camera is only ever opened by an explicit user action).
+// The component owns NO detection logic — all of it lives in
+// lib/privacy/walk-by-guard.ts (detection-only, on-device).
+// ─────────────────────────────────────────────────────────────
+
+import { useEffect, useState } from 'react'
+import { Camera, CameraOff, ShieldAlert, Video } from 'lucide-react'
+import { walkByGuard, type GuardStatus } from '@/lib/privacy/walk-by-guard'
+import { useErkama } from '@/lib/store'
+
+export function WalkByGuardLayer() {
+  const enabled = useErkama((s) => s.me?.settings.walkByGuard === true)
+  const logLocalSystemEvent = useErkama((s) => s.logLocalSystemEvent)
+  const [status, setStatus] = useState<GuardStatus>({ state: 'idle', detail: '', faces: 0 })
+  const [veiled, setVeiled] = useState(false)
+
+  useEffect(() => {
+    if (!enabled) {
+      // Toggle flipped OFF (or logged out) — stop the camera immediately.
+      if (walkByGuard.isRunning()) {
+        walkByGuard.stop('GUARD DISABLED')
+        logLocalSystemEvent('WALK-BY GUARD OFF')
+      }
+      setVeiled(false)
+      return
+    }
+
+    let lastVeil = false
+    const unsub = walkByGuard.onState((s) => {
+      setStatus(s)
+      const nowVeiled = s.state === 'veiled'
+      if (nowVeiled !== lastVeil) {
+        lastVeil = nowVeiled
+        setVeiled(nowVeiled)
+        logLocalSystemEvent(
+          nowVeiled ? `WALK-BY GUARD — ${s.detail}` : 'WALK-BY GUARD — FRAME CLEAR AGAIN',
+        )
+      }
+    })
+
+    if (!walkByGuard.isRunning()) {
+      logLocalSystemEvent('WALK-BY GUARD ARMED — WATCHING FOR BYSTANDERS')
+      void walkByGuard.start()
+    }
+    return () => {
+      unsub()
+    }
+  }, [enabled, logLocalSystemEvent])
+
+  // Unmount / logout: the camera must never survive the component.
+  useEffect(() => {
+    return () => {
+      walkByGuard.stop('SESSION CLOSED')
+    }
+  }, [])
+
+  if (!enabled) return null
+
+  return (
+    <>
+      {/* ── Status chip: camera in use — discoverable, never hidden ── */}
+      <div
+        className="fixed bottom-3 end-3 z-[150] flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-ndot text-[9px] tracking-[0.18em] backdrop-blur"
+        style={{
+          borderColor:
+            status.state === 'veiled'
+              ? 'var(--erk-red, #D71921)'
+              : 'rgba(255,255,255,0.25)',
+          background: 'rgba(10,10,12,0.72)',
+          color: status.state === 'veiled' ? '#FF5A5F' : 'rgba(255,255,255,0.75)',
+        }}
+        role="status"
+        aria-label={
+          status.state === 'veiled'
+            ? 'Walk-by guard: bystander detected, screen veiled'
+            : status.state === 'watching'
+              ? 'Walk-by guard watching'
+              : status.state === 'starting'
+                ? 'Walk-by guard starting'
+                : 'Walk-by guard error'
+        }
+      >
+        {status.state === 'veiled' ? (
+          <ShieldAlert size={12} aria-hidden />
+        ) : status.state === 'error' ? (
+          <CameraOff size={12} aria-hidden />
+        ) : (
+          <Camera size={12} aria-hidden />
+        )}
+        <span>
+          {status.state === 'veiled'
+            ? 'BYSTANDER — VEILED'
+            : status.state === 'watching'
+              ? `GUARD ON · ${status.faces} FACE${status.faces === 1 ? '' : 'S'}`
+              : status.state === 'starting'
+                ? 'GUARD STARTING…'
+                : status.state === 'error'
+                  ? 'GUARD OFF'
+                  : 'GUARD IDLE'}
+        </span>
+      </div>
+
+      {/* ── The veil ── */}
+      {veiled ? (
+        <div className="pointer-events-none fixed inset-0 z-[200] backdrop-blur-[16px] bg-black/60">
+          <div className="erk-fade-up absolute inset-x-0 top-[38%] flex flex-col items-center gap-3">
+            <Video size={22} className="text-erk-red" aria-hidden />
+            <div className="font-ndot text-[11px] tracking-[0.3em] text-erk-red">
+              WALK-BY GUARD
+            </div>
+            <div className="text-[12px] text-white/80">{status.detail}</div>
+            <div className="text-[10px] text-white/50">
+              CONTENT VEILED UNTIL THE FRAME IS CLEAR
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  )
+}

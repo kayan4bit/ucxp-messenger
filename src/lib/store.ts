@@ -29,6 +29,7 @@ import {
   wipeDeviceSeal,
   type Vault,
 } from '@/lib/e2ee/vault'
+import { loadConvPrefs, saveConvPrefs } from '@/lib/conv-prefs'
 import { api, ApiError, asConversationList, setAuthToken } from '@/lib/api'
 import { ensurePersistentStorage } from '@/lib/pwa'
 import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs, type ServerPrivacy } from '@/lib/privacy/contracts'
@@ -538,6 +539,10 @@ interface ErkamaState {
 
   conversations: ConversationDTO[]
   convLoading: boolean
+  /** CLIENT-ONLY conversation prefs — pin/mute/archive/stars (zero-knowledge:
+   *  never sent to the server; per-user localStorage). */
+  convPrefs: import('./conv-prefs').ConvPrefs
+  convPrefsLoaded: boolean
   activeId: string | null
   threads: Record<string, Thread>
   users: Record<string, PublicUser>
@@ -612,10 +617,18 @@ interface ErkamaState {
 
   // data
   loadConversations: () => Promise<void>
+  /** Apply a conversation-pref mutation (pin/mute/archive/star) — persists
+   *  locally (zero-knowledge) and updates the store atomically. */
+  applyConvPrefs: (
+    mutate: (prefs: import('./conv-prefs').ConvPrefs) => import('./conv-prefs').ConvPrefs,
+  ) => void
   openConversation: (id: string) => Promise<void>
   closeConversation: () => void
   /** Returns false when encryption failed (draft is kept for retry). */
   sendText: (text: string, ttlSeconds: number, replyToId?: string | null) => Promise<boolean>
+  /** FORWARD — re-encrypt + resend a decrypted plaintext into ANOTHER
+   *  conversation (true end-to-end forward, never plaintext on the wire). */
+  forwardTextTo: (convId: string, text: string) => Promise<boolean>
   sendImage: (
     file: File,
     caption: string,
@@ -820,6 +833,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
 
   conversations: [],
   convLoading: false,
+  convPrefs: { pinned: [], muted: [], archived: [], stars: [] },
+  convPrefsLoaded: false,
   activeId: null,
   threads: {},
   users: {},
@@ -1409,10 +1424,21 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
 
   // ── data ──────────────────────────────────────────────────
 
+  applyConvPrefs(mutate) {
+    const me = get().me
+    if (!me) return
+    const next = mutate(get().convPrefs)
+    saveConvPrefs(me.id, next)
+    set({ convPrefs: next, convPrefsLoaded: true })
+  },
+
   async loadConversations() {
     const { me, vault } = get()
     if (!me || !vault) return
-    set({ convLoading: true })
+    // Load the zero-knowledge conversation prefs (pin/mute/archive/stars)
+    // once per account, together with the first conversation fetch.
+    const prefsPatch = get().convPrefsLoaded ? {} : { convPrefs: loadConvPrefs(me.id), convPrefsLoaded: true }
+    set({ convLoading: true, ...prefsPatch })
     try {
       const data = asConversationList(await api.conversations())
       const users = { ...get().users }
@@ -1505,6 +1531,35 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     const conv = get().conversations.find((c) => c.id === convId)
     if (!conv) return null
     return getMediaKey(set, get, conv, pinnedVersion)
+  },
+
+  async forwardTextTo(convId, text) {
+    // TRUE E2EE FORWARD: the plaintext is re-encrypted for the target
+    // conversation's session — at no point does plaintext travel the wire.
+    const { vault, me } = get()
+    if (!vault || !me || !convId) return false
+    const conv = get().conversations.find((c) => c.id === convId)
+    if (!conv) return false
+    try {
+      const fwd = `↪ ${text}`
+      const { st, armorCtx } = await resolveSealState(set, get, conv)
+      const sealed = await e2ee.compositeSeal(st, fwd, convId, me.id, 'TEXT', armorCtx)
+      set({ ratchetOut: { ...get().ratchetOut, [convId]: sealed.state } })
+      persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+      const signature = await e2ee.signEnvelope(vault.signingPrivJwk, convId, sealed.iv, sealed.ciphertext)
+      const { message } = await api.sendMessage(convId, {
+        kind: 'TEXT',
+        ciphertext: sealed.ciphertext,
+        iv: sealed.iv,
+        signature,
+      })
+      appendMessage(set, get, convId, message, fwd)
+      rtMessage(convId, message)
+      return true
+    } catch (err) {
+      get().pushToast('error', 'FORWARD FAILED — ENCRYPTION ERROR')
+      return false
+    }
   },
 
   async sendText(text, ttlSeconds, replyToId) {
@@ -2625,9 +2680,28 @@ async function postAuthInit(set: SetState, get: GetState) {
         // pull the full list so it appears in the sidebar.
         void get().loadConversations()
       }
+      // ── SIDEBAR SYNC (bug found in live E2E testing) ──
+      // The thread append path below only updates the OPEN thread; the
+      // conversation list's lastMessage/updatedAt (preview + sort order)
+      // must be updated for the ACTIVE conversation too — otherwise the
+      // sidebar keeps a stale preview until the next full reload.
+      set((s) => ({
+        conversations: s.conversations
+          .map((c) =>
+            c.id === conversationId
+              ? { ...c, lastMessage: message, updatedAt: message.createdAt }
+              : c,
+          )
+          .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
+      }))
       let notifId: number | null = null
       const sender = state.users[message.senderId] ?? message.sender ?? null
-      if (message.senderId !== state.me?.id) {
+      // MUTED conversations suppress every notification surface — banner,
+      // sound, system notification, glyph pulse — but the message still
+      // lands in the thread/list (muted ≠ blocked).
+      const mutedList = get().convPrefs.muted
+      const isMuted = mutedList.includes(conversationId)
+      if (message.senderId !== state.me?.id && !isMuted) {
         // ── WhatsApp-style heads-up banner (avatar + name + live preview) ──
         // NOTIFICATION PRIVACY tier 'stealth' hides even the sender here.
         const stealthBanner = (state.me?.settings.notifPrivacy ?? 'full') === 'stealth'
@@ -2662,7 +2736,7 @@ async function postAuthInit(set: SetState, get: GetState) {
       }
       const st = get()
       refreshUnreadBadge(totalUnread(st))
-      if (message.senderId !== st.me?.id) {
+      if (message.senderId !== st.me?.id && !isMuted) {
         const g = st.me?.settings?.glyphPulses !== false
         if (g) st.triggerGlyph('pulse')
         // ── Background alerts: custom Web-Audio sound + system notification ──

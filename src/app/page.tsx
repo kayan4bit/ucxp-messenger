@@ -21,6 +21,10 @@ import {
   SignIn,
   VaultUnlock,
 } from '@/components/shell/gates'
+import { WalkByGuardLayer } from '@/components/ucxp/walk-by-guard'
+import { ImageLightbox } from '@/components/ucxp/lightbox'
+import { useLightbox } from '@/lib/lightbox-store'
+import { OfflineBanner, ShortcutsOverlay } from '@/components/ucxp/chrome-extras'
 import { Footer, TabBar, TopBar, Wallpaper, type ShellView } from '@/components/shell/chrome'
 import MessagesView from '@/components/shell/messages/view'
 import CallsView from '@/components/shell/calls'
@@ -195,7 +199,14 @@ function ChatApp() {
     )
 
   return (
-    <div className="ucxp-root">
+    <div
+      className="ucxp-root"
+      style={
+        me?.settings.uiZoom && me.settings.uiZoom !== '100'
+          ? { zoom: parseInt(me.settings.uiZoom, 10) / 100 }
+          : undefined
+      }
+    >
       <Wallpaper />
 
       <TopBar
@@ -237,6 +248,10 @@ function ChatApp() {
 
       <NotificationBanner />
       <ScreenShield />
+      <WalkByGuardLayer />
+      <ImageLightboxMount />
+      <OfflineBanner />
+      <ShortcutsOverlay />
 
       {cipherScopeEnabled ? (
         <CipherScope open={scopeOpen} onClose={() => setScopeOpen(false)} />
@@ -329,6 +344,12 @@ function ChatApp() {
       />
     </div>
   )
+}
+
+function ImageLightboxMount() {
+  const data = useLightbox((s) => s.data)
+  const close = useLightbox((s) => s.close)
+  return <ImageLightbox data={data} onClose={close} />
 }
 
 export default function Home() {

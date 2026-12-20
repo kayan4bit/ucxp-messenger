@@ -31,6 +31,7 @@ import {
 import type { ConversationType, MessageDTO } from '@/lib/contracts'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
+import { useLightbox } from '@/lib/lightbox-store'
 import {
   decryptFileStream,
   formatBytes,
@@ -489,6 +490,7 @@ function ChatBubbleInner({
 }) {
   const { t } = useI18n()
   const myUserId = useErkama((s) => s.me?.id)
+  const openLightbox = useLightbox((s) => s.open)
   // ── TTL live countdown ──
   const [now, setNow] = React.useState(() => Date.now())
   const hasTtl = !!message.ttlSeconds && !!message.expiresAt
@@ -896,13 +898,26 @@ function ChatBubbleInner({
               ) : null}
             </div>
           ) : (
-            <a href={url} target="_blank" rel="noreferrer" className="block">
+            <button
+              type="button"
+              className="block cursor-zoom-in rounded-xl"
+              onClick={() =>
+                openLightbox({
+                  url,
+                  name: meta?.name ?? null,
+                  caption: meta?.caption ?? null,
+                  senderName: senderName ?? null,
+                  sentAt: format(new Date(message.createdAt), 'HH:mm'),
+                })
+              }
+              aria-label={t('bubble.previewImage')}
+            >
               <img
                 src={url}
                 className="max-h-72 w-auto max-w-full object-contain rounded-xl"
                 alt={meta?.name ?? t('bubble.encryptedImage')}
               />
-            </a>
+            </button>
           )
         ) : mediaFailed ? (
           <div className="flex items-center gap-2 text-[12px] font-semibold text-erk-red">
