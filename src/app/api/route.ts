@@ -1,7 +1,5 @@
-// GET /api — liveness probe for the REST surface.
-import { NextResponse } from 'next/server'
-import { APP_NAME } from '@/lib/wire/types'
+import { NextResponse } from "next/server";
 
 export async function GET() {
-  return NextResponse.json({ ok: true, app: APP_NAME })
+  return NextResponse.json({ message: "Hello, world!" });
 }

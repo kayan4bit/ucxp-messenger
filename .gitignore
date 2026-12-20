@@ -92,7 +92,3 @@ db/custom.db-wal
 
 # ── MediaPipe runtime binaries (restored by scripts/setup-assets.mjs) ──
 /public/mediapipe/
-
-# ── verification artifacts (browser screenshots of the running app) ──
-/screenshots/
-/proteus-repro.js

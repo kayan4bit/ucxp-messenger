@@ -1,0 +1,1249 @@
+'use client'
+
+// ─────────────────────────────────────────────────────────────
+// UCXP MESSENGER — chat column, exact Figma design: glass
+// header (avatar · name · online · call buttons), pinned
+// banner, encryption system pill, day dividers, white/blue
+// bubbles, image bubbles with the privacy chip, waveform
+// voice notes, reaction pills, typing indicator and the pill
+// composer (+ · field · mic · send).
+// ─────────────────────────────────────────────────────────────
+
+import * as React from 'react'
+import {
+  ArrowLeft,
+  ArrowUp,
+  Check,
+  CheckCheck,
+  Clock,
+  Reply,
+  File as FileIcon,
+  ImageIcon,
+  Lock,
+  Mic,
+  Smile,
+  Phone,
+  Video,
+  MoreHorizontal,
+  ShieldCheck,
+  Plus,
+  Play,
+  Pause,
+  Pin,
+  X,
+} from 'lucide-react'
+import { useErkama } from '@/lib/store'
+import { useI18n } from '@/lib/i18n'
+import type { MessageDTO } from '@/lib/contracts'
+import { useCall } from '@/lib/calls'
+import { Avatar } from '../chrome'
+
+const VOICE_MAX_MS = 120_000
+const DRAFTS_KEY = 'ucxp.drafts'
+
+function loadDraftsMap(): Record<string, string> {
+  try {
+    return JSON.parse(window.localStorage.getItem(DRAFTS_KEY) ?? '{}') as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+function saveDraft(convId: string, text: string) {
+  try {
+    const map = loadDraftsMap()
+    if (text) map[convId] = text
+    else delete map[convId]
+    window.localStorage.setItem(DRAFTS_KEY, JSON.stringify(map))
+  } catch {
+    /* private mode */
+  }
+}
+
+function downsampleWave(raw: number[], buckets = 40): number[] {
+  if (raw.length === 0) return []
+  const out: number[] = []
+  const step = raw.length / buckets
+  for (let i = 0; i < buckets; i++) {
+    const lo = Math.floor(i * step)
+    const hi = Math.max(lo + 1, Math.floor((i + 1) * step))
+    let sum = 0
+    for (let j = lo; j < hi; j++) sum += raw[j] ?? 0
+    out.push(Math.max(2, Math.min(100, Math.round(sum / (hi - lo)))))
+  }
+  return out
+}
+
+function fmtTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+}
+function fmtDay(iso: string): string {
+  const d = new Date(iso)
+  const now = new Date()
+  if (d.toDateString() === now.toDateString())
+    return d.toLocaleDateString(undefined, {
+      weekday: 'long',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
+}
+function fmtDur(ms: number): string {
+  const s = Math.round(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+/* ── sealed payload parse (never throws) ── */
+function parseSealed(raw: string | null | undefined): Record<string, unknown> | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null
+  try {
+    const obj = JSON.parse(raw) as Record<string, unknown>
+    return obj && typeof obj === 'object' ? obj : null
+  } catch {
+    return null
+  }
+}
+
+/* ═══════════════════ image bubble ═══════════════════ */
+
+function ImageBubble({ m, caption }: { m: MessageDTO; caption: string }) {
+  const loadMediaUrl = useErkama((s) => s.loadMediaUrl)
+  const stripMeta = useErkama((s) => s.privacyClient.stripMetadata)
+  const [url, setUrl] = React.useState<string | null>(null)
+  const [err, setErr] = React.useState(false)
+  const { t } = useI18n()
+
+  React.useEffect(() => {
+    let dead = false
+    let objectUrl: string | null = null
+    void (async () => {
+      const got = await loadMediaUrl(m.id)
+      if (dead) return
+      if (got) {
+        objectUrl = got
+        setUrl(got)
+      } else {
+        setErr(true)
+      }
+    })()
+    return () => {
+      dead = true
+      void objectUrl
+    }
+  }, [m.id, loadMediaUrl])
+
+  return (
+    <div className="ucxp-msg-media" style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: m.senderId === useErkama.getState().me?.id ? 'flex-end' : 'flex-start', maxWidth: 590 }}>
+      <figure className="ucxp-media" style={{ margin: 0 }}>
+        {url ? (
+           
+          <img src={url} alt={caption || t('bubble.photo')} draggable={false} />
+        ) : (
+          <div
+            style={{
+              width: 320,
+              height: 200,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--faint)',
+              fontSize: 13,
+            }}
+          >
+            {err ? t('bubble.mediaUnavailable') : '···'}
+          </div>
+        )}
+        {stripMeta && url ? (
+          <span className="ucxp-media-chip">
+            <ShieldCheck strokeWidth={2} />
+            {t('bubble.metaRemoved')}
+          </span>
+        ) : null}
+      </figure>
+      {caption ? (
+        <div className="ucxp-bubble" style={{ maxWidth: 590, fontSize: 14.5 }}>
+          {caption}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/* ═══════════════════ voice bubble ═══════════════════ */
+
+function VoiceBubble({
+  m,
+  wave,
+  durationMs,
+  mine,
+}: {
+  m: MessageDTO
+  wave: number[]
+  durationMs: number
+  mine: boolean
+}) {
+  const { t } = useI18n()
+  const loadMediaUrl = useErkama((s) => s.loadMediaUrl)
+  const audioRef = React.useRef<HTMLAudioElement | null>(null)
+  const [url, setUrl] = React.useState<string | null>(null)
+  const [err, setErr] = React.useState(false)
+  const [playing, setPlaying] = React.useState(false)
+  const [pos, setPos] = React.useState(0) // 0..1 playback progress
+
+  // Decrypt + fetch the sealed audio bytes for THIS message (same pipeline
+  // as images). BUGFIX: the old bubble rendered a play button wired to an
+  // audioRef that never existed in the DOM — clicking play did nothing.
+  React.useEffect(() => {
+    let dead = false
+    void (async () => {
+      const got = await loadMediaUrl(m.id)
+      if (dead) return
+      if (got) setUrl(got)
+      else setErr(true)
+    })()
+    return () => {
+      dead = true
+    }
+  }, [m.id, loadMediaUrl])
+
+  const bars = wave.length > 0 ? wave : Array.from({ length: 28 }, (_, i) => 18 + 18 * Math.abs(Math.sin(i * 1.7)))
+
+  function toggle() {
+    const a = audioRef.current
+    if (!a) return
+    if (playing) {
+      a.pause()
+    } else {
+      void a.play().catch(() => setErr(true))
+    }
+  }
+
+  function onSeek(e: React.MouseEvent<HTMLSpanElement>) {
+    const a = audioRef.current
+    if (!a || !Number.isFinite(a.duration) || a.duration <= 0) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+    a.currentTime = frac * a.duration
+    setPos(frac)
+  }
+
+  return (
+    <div
+      className="ucxp-bubble"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        padding: '10px 14px',
+        minWidth: 220,
+        background: mine ? 'var(--bubble-out)' : 'var(--bubble-in)',
+      }}
+    >
+      {/* sealed audio element — blob URL created client-side after decrypt */}
+      <audio
+        ref={audioRef}
+        src={url ?? undefined}
+        preload="metadata"
+        hidden
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => {
+          setPlaying(false)
+          setPos(0)
+        }}
+        onTimeUpdate={() => {
+          const a = audioRef.current
+          if (a && Number.isFinite(a.duration) && a.duration > 0) setPos(a.currentTime / a.duration)
+        }}
+        onError={() => setErr(true)}
+      />
+      <button
+        type="button"
+        aria-label={playing ? t('common.pause') : t('common.play')}
+        disabled={!url}
+        onClick={toggle}
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 999,
+          border: 0,
+          background: 'var(--blue)',
+          color: '#fff',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: url ? 'pointer' : 'wait',
+          flexShrink: 0,
+          opacity: url ? 1 : 0.55,
+        }}
+      >
+        {playing ? <Pause strokeWidth={2.2} style={{ width: 16, height: 16 }} /> : <Play strokeWidth={2.2} style={{ width: 16, height: 16 }} />}
+      </button>
+      <span
+        onClick={onSeek}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 2.5,
+          height: 26,
+          flex: 1,
+          cursor: url ? 'pointer' : 'default',
+        }}
+        aria-hidden
+        title={url ? undefined : err ? t('bubble.mediaUnavailable') : t('common.loading')}
+      >
+        {bars.map((h, i) => {
+          const barFrac = (i + 1) / bars.length
+          const lit = barFrac <= pos
+          return (
+            <span
+              key={i}
+              style={{
+                width: 2.5,
+                borderRadius: 2,
+                height: Math.max(3, (h / 100) * 26),
+                background: lit ? 'var(--blue)' : 'rgba(24,35,47,0.34)',
+                transition: 'background 120ms linear',
+              }}
+            />
+          )
+        })}
+      </span>
+      <span style={{ fontSize: 12.5, color: 'var(--muted)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+        {err ? t('bubble.mediaUnavailable') : fmtDur(durationMs)}
+      </span>
+    </div>
+  )
+}
+
+/* ═══════════════════ composer ═══════════════════ */
+
+const TTL_STEPS: Array<{ v: number; l: string }> = [
+  { v: 0, l: 'off' },
+  { v: 3600, l: '1h' },
+  { v: 86400, l: '1d' },
+  { v: 604800, l: '1w' },
+]
+
+const QUICK_EMOJI = ['😀', '😂', '🥰', '😎', '🤝', '👍', '🙏', '🔥', '✨', '❤️', '🎉', '😮', '😢', '🤔', '😴', '🌊', '☀️', '☕']
+
+function Composer({
+  onBack,
+  convId,
+  replyTo,
+  onClearReply,
+}: {
+  onBack: () => void
+  convId: string
+  replyTo: { id: string; name: string; preview: string } | null
+  onClearReply: () => void
+}) {
+  const { t } = useI18n()
+  const sendText = useErkama((s) => s.sendText)
+  const sendImage = useErkama((s) => s.sendImage)
+  const sendVoice = useErkama((s) => s.sendVoice)
+  const setTyping = useErkama((s) => s.setTyping)
+  const me = useErkama((s) => s.me)
+  const defaultTtl = me?.settings.defaultTtl ?? 0
+
+  const [draft, setDraft] = React.useState('')
+  const [ttl, setTtl] = React.useState(defaultTtl)
+  const [plusOpen, setPlusOpen] = React.useState(false)
+  const [emojiOpen, setEmojiOpen] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+  const [recording, setRecording] = React.useState(false)
+  const [recMs, setRecMs] = React.useState(0)
+
+  const taRef = React.useRef<HTMLTextAreaElement | null>(null)
+  const fileRef = React.useRef<HTMLInputElement | null>(null)
+  const sendingRef = React.useRef(false)
+  const lastTypingRef = React.useRef(0)
+  const typingStopRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const recRef = React.useRef<MediaRecorder | null>(null)
+  const recChunksRef = React.useRef<Blob[]>([])
+  const recWaveRef = React.useRef<number[]>([])
+  const recStartRef = React.useRef(0)
+  const recCancelRef = React.useRef(false)
+  const recTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
+  const recStreamRef = React.useRef<MediaStream | null>(null)
+  const audioCtxRef = React.useRef<AudioContext | null>(null)
+
+  // restore persisted draft on conversation switch
+  React.useEffect(() => {
+    setDraft(loadDraftsMap()[convId] ?? '')
+    setTtl(useErkama.getState().me?.settings.defaultTtl ?? 0)
+    setPlusOpen(false)
+    setEmojiOpen(false)
+    if (typingStopRef.current) {
+      clearTimeout(typingStopRef.current)
+      typingStopRef.current = null
+    }
+    lastTypingRef.current = 0
+  }, [convId])
+
+  // unmount cleanup: release mic + timers
+  React.useEffect(() => {
+    return () => {
+      if (typingStopRef.current) clearTimeout(typingStopRef.current)
+      if (recTimerRef.current) clearInterval(recTimerRef.current)
+      try {
+        if (recRef.current && recRef.current.state === 'recording') {
+          recCancelRef.current = true
+          recRef.current.stop()
+        }
+      } catch {
+        /* gone */
+      }
+      recStreamRef.current?.getTracks().forEach((tr) => tr.stop())
+      void audioCtxRef.current?.close().catch(() => undefined)
+    }
+  }, [])
+
+  function autoGrow() {
+    const ta = taRef.current
+    if (!ta) return
+    ta.style.height = 'auto'
+    ta.style.height = `${Math.min(ta.scrollHeight, 120)}px`
+  }
+
+  function onDraft(v: string) {
+    setDraft(v)
+    saveDraft(convId, v)
+    autoGrow()
+    const now = Date.now()
+    if (now - lastTypingRef.current > 2200) {
+      lastTypingRef.current = now
+      setTyping(true)
+    }
+    if (typingStopRef.current) clearTimeout(typingStopRef.current)
+    typingStopRef.current = setTimeout(() => setTyping(false), 3200)
+  }
+
+  async function send() {
+    if (sendingRef.current) return
+    const text = draft.trim()
+    if (!text || busy) return
+    sendingRef.current = true
+    setBusy(true)
+    try {
+      const sent = await sendText(text, ttl, replyTo?.id ?? null)
+      if (sent) {
+        setDraft('')
+        saveDraft(convId, '')
+        if (taRef.current) taRef.current.style.height = 'auto'
+        onClearReply()
+        setTyping(false)
+      }
+    } finally {
+      setBusy(false)
+      sendingRef.current = false
+    }
+  }
+
+  async function onPickImage(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    setPlusOpen(false)
+    if (!file) return
+    setBusy(true)
+    try {
+      const sent = await sendImage(file, '', ttl, replyTo?.id ?? null)
+      if (sent) onClearReply()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function releaseMic() {
+    if (recTimerRef.current) clearInterval(recTimerRef.current)
+    recTimerRef.current = null
+    recStreamRef.current?.getTracks().forEach((tr) => tr.stop())
+    recStreamRef.current = null
+    void audioCtxRef.current?.close().catch(() => undefined)
+    audioCtxRef.current = null
+  }
+
+  async function startRecording() {
+    if (recording || busy) return
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      useErkama.getState().pushToast('error', t('chat.voiceUnsupported'))
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      recStreamRef.current = stream
+      recChunksRef.current = []
+      recWaveRef.current = []
+      recCancelRef.current = false
+      recStartRef.current = Date.now()
+      setRecMs(0)
+      setRecording(true)
+      try {
+        const ctx = new AudioContext()
+        audioCtxRef.current = ctx
+        const src = ctx.createMediaStreamSource(stream)
+        const analyser = ctx.createAnalyser()
+        analyser.fftSize = 256
+        src.connect(analyser)
+        const buf = new Uint8Array(analyser.frequencyBinCount)
+        recTimerRef.current = setInterval(() => {
+          analyser.getByteTimeDomainData(buf)
+          let sum = 0
+          for (let i = 0; i < buf.length; i++) {
+            const d = buf[i] - 128
+            sum += d * d
+          }
+          const rms = Math.sqrt(sum / buf.length)
+          recWaveRef.current.push(Math.max(2, Math.min(100, Math.round((rms / 128) * 280))))
+          const ms = Date.now() - recStartRef.current
+          setRecMs(ms)
+          if (ms >= VOICE_MAX_MS) stopRecording(true)
+        }, 100)
+      } catch {
+        recTimerRef.current = setInterval(() => {
+          recWaveRef.current.push(30)
+          const ms = Date.now() - recStartRef.current
+          setRecMs(ms)
+          if (ms >= VOICE_MAX_MS) stopRecording(true)
+        }, 100)
+      }
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : ''
+      const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream)
+      recRef.current = rec
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recChunksRef.current.push(ev.data)
+      }
+      rec.onstop = async () => {
+        const ms = Date.now() - recStartRef.current
+        const blob = new Blob(recChunksRef.current, { type: rec.mimeType || 'audio/webm' })
+        const cancelled = recCancelRef.current
+        const wave = downsampleWave(recWaveRef.current)
+        const replyId = replyTo?.id ?? null
+        const ttlSec = ttl
+        releaseMic()
+        recRef.current = null
+        setRecording(false)
+        setRecMs(0)
+        if (cancelled) return
+        if (ms < 500 || blob.size === 0) {
+          useErkama.getState().pushToast('info', t('chat.voiceTooShort'))
+          return
+        }
+        const sent = await useErkama.getState().sendVoice(blob, ms, wave, ttlSec, replyId)
+        if (sent) onClearReply()
+      }
+      rec.start(100)
+    } catch {
+      releaseMic()
+      recRef.current = null
+      setRecording(false)
+      setRecMs(0)
+      useErkama.getState().pushToast('error', t('chat.voiceDenied'))
+    }
+  }
+
+  function stopRecording(sendIt: boolean) {
+    recCancelRef.current = !sendIt
+    try {
+      recRef.current?.stop()
+    } catch {
+      /* gone */
+    }
+  }
+
+  return (
+    <div className="ucxp-composer-wrap">
+      {replyTo ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '8px 14px',
+            marginBottom: 8,
+            borderRadius: 14,
+            background: 'rgba(255,255,255,0.6)',
+            border: '1px solid rgba(255,255,255,0.7)',
+          }}
+        >
+          <span style={{ width: 3, alignSelf: 'stretch', borderRadius: 3, background: 'var(--blue)', flexShrink: 0 }} />
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: 'var(--blue)' }}>
+              {replyTo.name}
+            </span>
+            <span
+              style={{
+                display: 'block',
+                fontSize: 13,
+                color: 'var(--muted)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {replyTo.preview}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={onClearReply}
+            aria-label={t('common.close')}
+            style={{ background: 'none', border: 0, color: 'var(--faint)', cursor: 'pointer', display: 'flex', padding: 4 }}
+          >
+            <X strokeWidth={2.2} style={{ width: 15, height: 15 }} />
+          </button>
+        </div>
+      ) : null}
+
+      {recording ? (
+        <div className="ucxp-composer" style={{ justifyContent: 'space-between' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 10, paddingLeft: 8 }}>
+            <span
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: 999,
+                background: 'var(--red)',
+                animation: 'ucxp-boot-pulse 1s infinite',
+              }}
+            />
+            <span style={{ fontSize: 14.5, color: 'var(--body)', fontVariantNumeric: 'tabular-nums' }}>
+              {fmtDur(recMs)}
+            </span>
+          </span>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="ucxp-iconbtn-sm"
+              onClick={() => stopRecording(false)}
+              aria-label={t('chat.voiceCancel')}
+            >
+              <X strokeWidth={2.2} />
+            </button>
+            <button
+              type="button"
+              className="ucxp-send"
+              onClick={() => stopRecording(true)}
+              aria-label={t('chat.voiceSend')}
+            >
+              <ArrowUp strokeWidth={2.4} />
+            </button>
+          </span>
+        </div>
+      ) : (
+        <div className="ucxp-composer">
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="ucxp-compose-plus"
+              onClick={() => {
+                setPlusOpen((v) => !v)
+                setEmojiOpen(false)
+              }}
+              aria-label={t('chat.attach')}
+              aria-expanded={plusOpen}
+            >
+              <Plus strokeWidth={2.2} />
+            </button>
+            {plusOpen ? (
+              <div
+                className="ucxp-card"
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  bottom: 54,
+                  zIndex: 30,
+                  padding: 6,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  minWidth: 230,
+                }}
+              >
+                <button
+                  type="button"
+                  className="ucxp-menu-row"
+                  style={{ borderRadius: 11 }}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <ImageIcon strokeWidth={2} />
+                  <span className="ucxp-menu-row-main">
+                    <span className="ucxp-menu-row-title">{t('chat.sendPhoto')}</span>
+                  </span>
+                </button>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 14px',
+                  }}
+                >
+                  <span style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <Clock strokeWidth={2} style={{ width: 18, height: 18, color: 'var(--body)' }} />
+                    {t('chat.disappearing')}
+                  </span>
+                  <button
+                    type="button"
+                    className="ucxp-chip"
+                    style={{ background: 'var(--track)' }}
+                    onClick={() => {
+                      const idx = TTL_STEPS.findIndex((s) => s.v === ttl)
+                      setTtl(TTL_STEPS[(idx + 1) % TTL_STEPS.length].v)
+                    }}
+                  >
+                    {ttl === 0 ? t('chat.ttlOff') : TTL_STEPS.find((s) => s.v === ttl)?.l ?? t('chat.ttlOff')}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={onPickImage}
+            />
+          </div>
+
+          <textarea
+            ref={taRef}
+            className="ucxp-compose-input"
+            rows={1}
+            value={draft}
+            onChange={(e) => onDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                void send()
+              }
+            }}
+            placeholder={t('chat.messagePlaceholderSoft')}
+            disabled={busy}
+            aria-label={t('chat.messagePlaceholderSoft')}
+          />
+
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="ucxp-compose-emoji"
+              onClick={() => {
+                setEmojiOpen((v) => !v)
+                setPlusOpen(false)
+              }}
+              aria-label={t('chat.emoji')}
+              aria-expanded={emojiOpen}
+            >
+              <Smile strokeWidth={2} />
+            </button>
+            {emojiOpen ? (
+              <div
+                className="ucxp-card"
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  bottom: 52,
+                  zIndex: 30,
+                  padding: 10,
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(6, 34px)',
+                  gap: 2,
+                }}
+              >
+                {QUICK_EMOJI.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => {
+                      onDraft(draft + em)
+                      setEmojiOpen(false)
+                      taRef.current?.focus()
+                    }}
+                    style={{
+                      width: 34,
+                      height: 34,
+                      fontSize: 20,
+                      background: 'none',
+                      border: 0,
+                      borderRadius: 9,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            className="ucxp-compose-emoji"
+            onClick={() => void startRecording()}
+            aria-label={t('chat.voiceRecord')}
+          >
+            <Mic strokeWidth={2.1} />
+          </button>
+
+          <button
+            type="button"
+            className="ucxp-send"
+            onClick={() => void send()}
+            disabled={!draft.trim() || busy}
+            aria-label={t('chat.send')}
+          >
+            <ArrowUp strokeWidth={2.4} />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ═══════════════════ chat column ═══════════════════ */
+
+export default function ChatPane({
+  onBack,
+  onOpenVerify,
+  onToggleDetails,
+}: {
+  onBack: () => void
+  onOpenVerify: (memberIds: string[]) => void
+  onToggleDetails?: () => void
+}) {
+  const { t } = useI18n()
+  const activeId = useErkama((s) => s.activeId)
+  const conversations = useErkama((s) => s.conversations)
+  const threads = useErkama((s) => s.threads)
+  const users = useErkama((s) => s.users)
+  const presence = useErkama((s) => s.presence)
+  const typing = useErkama((s) => s.typing)
+  const peerRead = useErkama((s) => s.peerRead)
+  const verified = useErkama((s) => s.verified)
+  const me = useErkama((s) => s.me)
+  const closeConversation = useErkama((s) => s.closeConversation)
+  const startCall = useCall((s) => s.startCall)
+  const sendReaction = useErkama((s) => s.sendReaction)
+
+  const [replyTo, setReplyTo] = React.useState<{ id: string; name: string; preview: string } | null>(null)
+  const scrollRef = React.useRef<HTMLDivElement | null>(null)
+
+  const conv = activeId ? conversations.find((c) => c.id === activeId) : undefined
+  const thread = activeId ? threads[activeId] : undefined
+  const other = conv?.type === 'DIRECT' ? (conv.members.find((m) => m.id !== me?.id) ?? conv.members[0]) : undefined
+  const memberIds = conv ? conv.members.filter((m) => m.id !== me?.id).map((m) => m.id) : []
+  const convTyping = activeId ? typing[activeId] : undefined
+  const typingNames = convTyping
+    ? Object.keys(convTyping)
+        .map((uid) => users[uid]?.displayName ?? '')
+        .filter(Boolean)
+    : []
+
+  const messages = thread?.messages ?? []
+  const visibleMessages = messages.filter(
+    (m) => m.kind !== 'REACTION' && m.kind !== 'VOTE' && m.kind !== 'SIGNAL',
+  )
+
+  // reaction envelopes → targetId → emoji list
+  const reactionMap = React.useMemo(() => {
+    const map: Record<string, string[]> = {}
+    for (const m of messages) {
+      if (m.kind !== 'REACTION') continue
+      const p = parseSealed(thread?.plaintext[m.id])
+      const targetId = p?.targetId
+      const emoji = p?.emoji
+      if (typeof targetId === 'string' && typeof emoji === 'string') {
+        ;(map[targetId] ??= []).push(emoji)
+      }
+    }
+    return map
+  }, [messages, thread?.plaintext])
+
+  // auto-scroll: stick to bottom when near it or when own message lands
+  const msgCount = messages.length
+  React.useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !activeId) return
+    const lastMsg = useErkama.getState().threads[activeId]?.messages.slice(-1)[0]
+    const isOwnLast = !!lastMsg && lastMsg.senderId === me?.id
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140
+    if (nearBottom || isOwnLast) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+  }, [msgCount, activeId, me?.id, typingNames.length])
+
+  // ── empty / opening states ──
+  // Two distinct cases that must never render the same copy:
+  //  · activeId set but the roster entry hasn't landed yet (opened from
+  //    search, a deep link or a notification tap) → an OPENING skeleton.
+  //    The "pick a conversation" copy here made the empty state and the
+  //    opening chat appear simultaneously (the reported layout bug).
+  //  · nothing selected at all → the idle empty state.
+  if (!conv || !activeId) {
+    if (activeId) {
+      return (
+        <div className="ucxp-col ucxp-chat-col" aria-busy="true">
+          <div className="ucxp-chat-head">
+            <span
+              className="animate-pulse"
+              style={{ width: 190, height: 20, borderRadius: 9, background: 'rgba(120,130,150,0.16)' }}
+            />
+          </div>
+          <div
+            style={{
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 16,
+            }}
+          >
+            <span
+              className="ucxp-avatar animate-pulse"
+              style={{ width: 74, height: 74, background: 'rgba(255,255,255,0.6)' }}
+            />
+            <span
+              className="animate-pulse"
+              style={{ width: 220, height: 13, borderRadius: 7, background: 'rgba(120,130,150,0.13)' }}
+            />
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div
+        className="ucxp-col ucxp-chat-col"
+        style={{ alignItems: 'center', justifyContent: 'center', gap: 14, textAlign: 'center', padding: 30 }}
+      >
+        <span className="ucxp-avatar" style={{ width: 74, height: 74, background: 'rgba(255,255,255,0.6)' }}>
+          <Lock strokeWidth={1.8} style={{ width: 28, height: 28, color: 'var(--blue)' }} />
+        </span>
+        <h2 style={{ fontSize: 21, fontWeight: 700, color: 'var(--ink)' }}>
+          {t('shell.emptyChatTitle')}
+        </h2>
+        <p style={{ fontSize: 14.5, color: 'var(--muted)', maxWidth: 300, lineHeight: 1.5 }}>
+          {t('shell.emptyChatSub')}
+        </p>
+      </div>
+    )
+  }
+
+  const title =
+    conv.type === 'DIRECT' ? other?.displayName ?? conv.name ?? '' : conv.name ?? ''
+  const online = other ? presence[other.id] === true : false
+  const isGroup = conv.type === 'GROUP'
+  const lastReadId = activeId ? peerRead[activeId] : undefined
+
+  return (
+    <div className="ucxp-col ucxp-chat-col">
+      {/* header */}
+      <div className="ucxp-chat-head">
+        <button
+          type="button"
+          className="ucxp-iconbtn-sm ucxp-mobile-back"
+          onClick={() => {
+            onBack()
+            closeConversation()
+          }}
+          aria-label={t('common.back')}
+        >
+          <ArrowLeft strokeWidth={2.2} />
+        </button>
+        {isGroup ? (
+          <span className="ucxp-avatar ucxp-avatar-tile" style={{ width: 52, height: 52 }}>
+            <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--blue)' }}>
+              {(conv.name ?? '?').slice(0, 2).toUpperCase()}
+            </span>
+          </span>
+        ) : (
+          <Avatar user={other} size={52} online={online} />
+        )}
+        <div style={{ minWidth: 0 }}>
+          <div className="ucxp-chat-head-name truncate">{title || t('shell.unnamedGroup')}</div>
+          <div className={`ucxp-chat-head-sub ${online ? '' : 'is-muted'}`}>
+            {typingNames.length > 0 ? (
+              <span style={{ color: 'var(--blue)' }}>
+                {isGroup ? `${typingNames[0]} ${t('chat.isTyping')}` : t('chat.isTyping')}
+              </span>
+            ) : online ? (
+              t('shell.presenceOnline')
+            ) : (
+              t('chat.encryptedChannel')
+            )}
+          </div>
+        </div>
+        <div className="ucxp-chat-head-actions">
+          <button
+            type="button"
+            className="ucxp-iconbtn"
+            onClick={() => void startCall(activeId, 'audio')}
+            aria-label={t('shell.startAudio')}
+            title={t('shell.startAudio')}
+          >
+            <Phone strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="ucxp-iconbtn"
+            onClick={() => void startCall(activeId, 'video')}
+            aria-label={t('shell.startVideo')}
+            title={t('shell.startVideo')}
+          >
+            <Video strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="ucxp-iconbtn"
+            onClick={() => (onToggleDetails ? onToggleDetails() : onOpenVerify(memberIds))}
+            aria-label={t('common.more')}
+          >
+            <MoreHorizontal strokeWidth={2} />
+          </button>
+        </div>
+      </div>
+
+      {/* body */}
+      <div className="ucxp-chat-body ucxp-scroll" ref={scrollRef}>
+        {/* pinned banner — group topic / shared note (exact design) */}
+        {conv.topic ? (
+          <div className="ucxp-pinned">
+            <Pin strokeWidth={2.1} />
+            <span style={{ minWidth: 0 }}>
+              <span className="ucxp-pinned-label">{t('shell.pinnedLabel')}</span>
+              <span className="ucxp-pinned-text" style={{ display: 'block' }}>
+                {conv.topic}
+              </span>
+            </span>
+          </div>
+        ) : null}
+
+        {/* encryption system pill */}
+        <span className="ucxp-syspill">
+          <Lock strokeWidth={2.1} />
+          {isGroup ? t('chat.e2eeGroup') : t('chat.e2eeOnlyBetween')}
+        </span>
+
+        {thread?.loading ? (
+          <span className="ucxp-day">{t('common.loading')}</span>
+        ) : null}
+
+        {visibleMessages.map((m, i) => {
+          const prev = visibleMessages[i - 1]
+          const showDay =
+            !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString()
+          const mine = m.senderId === me?.id
+          const pt = thread?.plaintext[m.id]
+          const sealed = parseSealed(pt)
+          const sender = users[m.senderId] ?? m.sender
+          const reactions = reactionMap[m.id] ?? []
+
+          return (
+            <React.Fragment key={m.id}>
+              {showDay ? <span className="ucxp-day">{fmtDay(m.createdAt)}</span> : null}
+
+              {m.kind === 'SYSTEM' ? (
+                <span className="ucxp-syspill">{pt ?? t('bubble.system')}</span>
+              ) : (
+                <div className={`ucxp-msg ${mine ? 'out' : 'in'}`}>
+                  {/* hover actions — reply + quick reactions (the reply/reaction
+                      rendering existed but nothing could ever trigger it) */}
+                  <div className="ucxp-msg-actions">
+                      <button
+                        type="button"
+                        className="ucxp-msg-action"
+                        aria-label={t('common.reply')}
+                        title={t('common.reply')}
+                        onClick={() =>
+                          setReplyTo({
+                            id: m.id,
+                            name:
+                              users[m.senderId]?.displayName ??
+                              m.sender?.displayName ??
+                              '',
+                            preview:
+                              (typeof pt === 'string' && pt
+                                ? pt.replace(/\s+/g, ' ').slice(0, 80)
+                                : m.kind === 'IMAGE'
+                                  ? t('bubble.photo')
+                                  : t('bubble.encryptedMessage')),
+                          })
+                        }
+                      >
+                        <Reply strokeWidth={2.1} style={{ width: 13, height: 13 }} />
+                      </button>
+                      {(['❤️', '👍', '😂'] as const).map((e) => (
+                        <button
+                          key={e}
+                          type="button"
+                          className="ucxp-msg-action is-emoji"
+                          aria-label={`React ${e}`}
+                          title={`React ${e}`}
+                          onClick={() => void sendReaction(m.id, e)}
+                        >
+                          {e}
+                        </button>
+                      ))}
+                  </div>
+                  {m.kind === 'IMAGE' ? (
+                    <ImageBubble m={m} caption={typeof sealed?.caption === 'string' ? (sealed.caption as string) : ''} />
+                  ) : m.kind === 'FILE' && sealed?.t === 'voice' ? (
+                    <VoiceBubble
+                      m={m}
+                      wave={Array.isArray(sealed.wave) ? (sealed.wave as number[]) : []}
+                      durationMs={typeof sealed.duration === 'number' ? (sealed.duration as number) : 0}
+                      mine={mine}
+                    />
+                  ) : m.kind === 'FILE' ? (
+                    <div className="ucxp-bubble" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 16px' }}>
+                      <FileIcon strokeWidth={2} style={{ width: 22, height: 22, color: 'var(--blue)', flexShrink: 0 }} />
+                      <span>
+                        <span style={{ display: 'block', fontWeight: 600 }}>
+                          {typeof sealed?.name === 'string' ? (sealed.name as string) : t('bubble.file')}
+                        </span>
+                        <span style={{ display: 'block', fontSize: 12.5, color: 'var(--muted)', marginTop: 1 }}>
+                          {m.media ? `${Math.round(m.media.size / 1024)} KB · ${m.media.mimeType}` : ''}
+                        </span>
+                      </span>
+                    </div>
+                  ) : sealed?.t === 'ink' ? (
+                    <div className="ucxp-bubble is-ink">
+                      🕯 {t('bubble.secretInk')}
+                    </div>
+                  ) : sealed?.t === 'capsule' ? (
+                    <div className="ucxp-bubble is-special">
+                      ⏳ {t('bubble.capsule')}
+                      {typeof sealed.unlockAt === 'number' && sealed.unlockAt > Date.now()
+                        ? ` · ${new Date(sealed.unlockAt as number).toLocaleString()}`
+                        : ''}
+                    </div>
+                  ) : sealed?.t === 'burn' ? (
+                    <div className="ucxp-bubble is-special">🔥 {t('bubble.burn')}</div>
+                  ) : sealed?.t === 'poll' ? (
+                    <div className="ucxp-bubble" style={{ minWidth: 240 }}>
+                      <strong style={{ display: 'block', marginBottom: 4 }}>
+                        📊 {String(sealed.question ?? t('preview.poll'))}
+                      </strong>
+                      {(Array.isArray(sealed.options) ? (sealed.options as string[]) : []).map((o, oi) => (
+                        <span key={oi} style={{ display: 'block', fontSize: 14, color: 'var(--body)' }}>
+                          · {o}
+                        </span>
+                      ))}
+                    </div>
+                  ) : sealed?.t === 'roll' ? (
+                    <div className="ucxp-bubble">
+                      🎲 {String(sealed.game ?? 'roll')}
+                      {typeof sealed.value === 'number' ? ` → ${sealed.value}` : ''}
+                    </div>
+                  ) : sealed?.t === 'iou' ? (
+                    <div className="ucxp-bubble">
+                      💳 {t('preview.iou')}
+                      {typeof sealed.amountCents === 'number'
+                        ? ` · ${(sealed.amountCents as number) / 100} ${String(sealed.currency ?? '')}`
+                        : ''}
+                    </div>
+                  ) : null}
+
+                  {m.kind === 'TEXT' ? (
+                    (() => {
+                      // reply preview
+                      const quoted = m.replyToId
+                        ? messages.find((q) => q.id === m.replyToId)
+                        : undefined
+                      const quotedPt = quoted ? thread?.plaintext[quoted.id] : undefined
+                      let quotedPreview: string | null = null
+                      if (typeof quotedPt === 'string' && quotedPt.length > 0) {
+                        const qSealed = parseSealed(quotedPt)
+                        quotedPreview =
+                          (typeof qSealed?.caption === 'string' ? (qSealed.caption as string) : null) ??
+                          quotedPt
+                      } else if (quoted) {
+                        quotedPreview =
+                          quoted.kind === 'IMAGE'
+                            ? t('bubble.photo')
+                            : quoted.kind === 'FILE'
+                              ? t('bubble.file')
+                              : t('bubble.encryptedMessage')
+                      }
+                      return (
+                        <div className="ucxp-bubble">
+                          {quoted && quotedPreview ? (
+                            <span
+                              style={{
+                                display: 'block',
+                                borderLeft: '3px solid rgba(0,120,252,0.5)',
+                                paddingLeft: 9,
+                                marginBottom: 6,
+                                fontSize: 13,
+                                color: 'var(--muted)',
+                              }}
+                            >
+                              <strong style={{ display: 'block', color: 'var(--blue)', fontSize: 12.5 }}>
+                                {quoted.sender?.displayName ?? users[quoted.senderId]?.displayName ?? ''}
+                              </strong>
+                              {quotedPreview.slice(0, 90)}
+                            </span>
+                          ) : null}
+                          {pt === null || pt === undefined
+                            ? t('bubble.encryptedMessage')
+                            : pt.length === 0
+                              ? t('bubble.encryptedMessage')
+                              : parseSealed(pt)
+                                ? t('bubble.encryptedMessage')
+                                : pt}
+                        </div>
+                      )
+                    })()
+                  ) : null}
+
+                  {reactions.length > 0 ? (
+                    <span className="ucxp-react-pill" style={{ position: 'static', marginTop: 4, boxShadow: 'none', background: 'rgba(255,255,255,0.8)' }}>
+                      {reactions[0]} {reactions.length}
+                    </span>
+                  ) : null}
+
+                  <span className="ucxp-msg-meta">
+                    {m.ttlSeconds && m.ttlSeconds > 0 ? (
+                      <>
+                        <Clock strokeWidth={2} />
+                        {t('chat.disappearingShort')}
+                      </>
+                    ) : null}
+                    {thread?.senderVerified[m.id] ? (
+                      <ShieldCheck strokeWidth={2} style={{ color: 'var(--green)' }} />
+                    ) : null}
+                    {fmtTime(m.createdAt)}
+                    {mine ? lastReadId === m.id || messages.some((x) => x.id === lastReadId && x.createdAt > m.createdAt) ? (
+                      <CheckCheck strokeWidth={2.2} className="ucxp-read" />
+                    ) : (
+                      <Check strokeWidth={2.2} />
+                    ) : null}
+                  </span>
+                </div>
+              )}
+            </React.Fragment>
+          )
+        })}
+
+        {/* typing indicator */}
+        {typingNames.length > 0 ? (
+          <span className="ucxp-typing">
+            <span className="ucxp-typing-dots" aria-hidden>
+              <span />
+              <span />
+              <span />
+            </span>
+            {isGroup ? `${typingNames[0]} ${t('chat.isTyping')}` : t('chat.isTyping')}
+          </span>
+        ) : null}
+      </div>
+
+      <Composer
+        onBack={onBack}
+        convId={activeId}
+        replyTo={replyTo}
+        onClearReply={() => setReplyTo(null)}
+      />
+    </div>
+  )
+}

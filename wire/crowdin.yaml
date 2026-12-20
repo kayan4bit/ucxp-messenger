@@ -1,8 +1,0 @@
-project_id: 342359
-api_token_env: CROWDIN_PERSONAL_TOKEN
-base_path: .
-
-files:
-  - source: '/apps/webapp/src/i18n/en-US.json'
-    translation: '/apps/webapp/src/i18n/%locale%.json'
-    update_option: 'update_as_unapproved'

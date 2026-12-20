@@ -1,54 +1,67 @@
-# UCXP MESSENGER
+# UCXP Messenger
 
-**A Wire-based end-to-end encrypted messenger for personal chats and teams — web app only, powered by Wire's own engine.**
-
-UCXP MESSENGER is a fork-and-rebuild of [Wire](https://github.com/wireapp), the open-source secure messenger. The upstream Wire monorepo is vendored verbatim in [`wire/`](./wire) (GPL-3.0, © Wire Swiss GmbH), and the application engine is Wire's own cryptography stack:
-
-- **`@wireapp/proteus`** — Wire's Proteus protocol (Axolotl-style double-ratchet E2EE, libsodium)
-- Per-device **Cryptobox** (identity keys, one-time prekeys, per-peer sessions) following Wire's client design
-- Wire's **store-and-forward relay model**: the server only ever holds opaque ciphertext envelopes addressed per user + device
-- Wire's **notification stream** (socket.io relay) for live delivery, typing and presence
-- Wire's **calling model**: WebRTC media peer-to-peer (DTLS-SRTP), signaling metadata relayed only
+Private-by-design, end-to-end encrypted messenger. Real-time chat, encrypted calls and a hardened client-side privacy system — wrapped in a liquid-glass UI.
 
 ## Features
 
-- Real end-to-end encryption (Proteus double ratchet) — the server can never read messages
-- 1:1 chats, self notes, group conversations (personal + company use)
-- Photos, GIFs and voice notes — AES-GCM sealed client-side before upload; keys travel only inside the E2EE envelope
-- Reactions, message edits and deletes (encrypted content ops, intent-carrying for convergence)
-- Calling and video calling (WebRTC mesh, mute / camera controls, live call timer)
-- Live typing indicators, presence, read receipts, realtime push
-- Multi-device support (each browser is a Wire client with its own identity + prekeys)
-- Username-only accounts persisted by the **database connector** (Prisma + SQLite) — usernames survive redeploys
-- Installable PWA (`manifest.webmanifest` + service worker)
+- **End-to-end encryption** — X3DH prekey agreement, Megolm-style hash ratchet per conversation, AAD-bound ciphertexts, Ed25519 identity signing, password-sealed key vault.
+- **Encrypted calls** — WebRTC audio/video with call anonymizer and optional face blur.
+- **Privacy system** — client-side face engine (blur/pixelate), image/video anonymizers, metadata stripping, PII guard, ghost mode, IP shield, per-surface read receipts / typing / presence toggles, privacy curtain.
+- **Account security** — sessions with live Security Monitor, TOTP 2FA, device pairing via QR, key transparency, remote session revocation.
+- **Media** — chunked encrypted uploads, shared-media galleries, GIF search, push notifications (VAPID).
+- **Six languages** — English, Nederlands, Deutsch, Türkçe, العربية, Русский.
+- **Installable PWA** — offline shell, background alerts.
 
-## Architecture
+## Stack
 
-| Layer | Implementation |
-| --- | --- |
-| Web app | Next.js 16 + TypeScript + Tailwind 4, Celestia UI (macOS fluid glass shell) |
-| Engine | Wire's Proteus via `@wireapp/proteus` (client-side), per-device Cryptobox |
-| API | Wire-shaped REST surface (`/api/clients`, `/api/users/:id/prekeys`, `/api/conversations/:id/messages`, `/api/assets`) on Prisma + SQLite |
-| Realtime | `mini-services/ucxp-realtime` socket.io relay (:3005) — blind fan-out, never sees plaintext |
-| Assets | Client-sealed blobs on disk (`db/assets`), metadata in the connector DB |
+Next.js 16 (App Router, Turbopack) · TypeScript 5 · Tailwind CSS 4 + shadcn/ui · Prisma + SQLite · socket.io realtime service · Bun.
 
-## Security model
-
-- Private keys, sessions and the decrypted message cache **never leave the browser** (localStorage, per device)
-- The server stores only: usernames, auth hashes, public prekey bundles, opaque ciphertext envelopes, sealed asset blobs
-- One-time prekeys are consumed atomically and replenished automatically when the pool runs low
-- Assets are AES-GCM encrypted in the browser before upload — the upload endpoint holds unreadable bytes only
-- The relay authenticates pushes with a shared secret and never handles message content
-
-## Running
+## Quick start
 
 ```bash
 bun install
 bun run db:push
-bun run dev          # Next.js on :3000
-cd mini-services/ucxp-realtime && bun run dev   # realtime relay on :3005
+bun scripts/setup-assets.mjs   # restores binary assets (see below)
+bun run dev                    # http://localhost:3000
 ```
 
-## License
+Realtime service (WebRTC signaling + live events):
 
-This project is GPL-3.0, same as upstream Wire. The vendored `wire/` tree retains its upstream license headers and notices (© Wire Swiss GmbH). The Wire trademark belongs to Wire Swiss GmbH — this fork is unaffiliated and renames the user-facing product to UCXP MESSENGER.
+```bash
+cd mini-services/erkama-realtime && bun install && bun run dev   # :3005
+```
+
+Copy `.env.example` to `.env` if you need a custom `DATABASE_URL`.
+
+## About binary assets
+
+This repository intentionally ships no large binaries verbatim. Everything non-textual is restored **byte-identically** by `scripts/setup-assets.mjs`:
+
+- custom assets (wallpaper, PWA icons, screenshots) are committed as base64 text under `binary-assets/` and decoded here;
+- the MediaPipe wasm/js loaders are verified copies of `@mediapipe/tasks-vision@1.2.3` from `node_modules` (run `bun install` first);
+- the BlazeFace face-detection model is fetched from Google's storage with a hard sha256 pin.
+
+Every file is sha256-verified after restore. PWA icons can also be regenerated from source with `bun scripts/gen-icons.mjs`.
+
+## Data & privacy model
+
+- `db/` (accounts, message ciphertexts, session keys, VAPID keys) and `upload/` are **never** version-controlled — this repository ships clean.
+- A fresh install starts with an empty database; accounts are created from the app itself.
+- Passwords are unrecoverable by design: scrypt + PBKDF2-sealed vault. Forgotten password means the E2EE identity is re-provisioned — old ciphertexts then legitimately no longer decrypt.
+
+## Documentation
+
+| Doc | Contents |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | system structure |
+| [docs/ENCRYPTION.md](docs/ENCRYPTION.md) | E2EE design |
+| [docs/PRIVACY-SYSTEM.md](docs/PRIVACY-SYSTEM.md) | privacy engine |
+| [docs/DATABASE.md](docs/DATABASE.md) | storage model |
+| [docs/API.md](docs/API.md) | API surface |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | ops & scripts |
+| [docs/APK-BUILD.md](docs/APK-BUILD.md) | Android packaging |
+
+## Author
+
+UCXP Messenger — designed for your peace of mind.
+© Kayan Erkama

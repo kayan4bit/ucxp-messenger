@@ -1,0 +1,112 @@
+'use client'
+
+// ─────────────────────────────────────────────────────────────
+// UCXP MESSENGER — Messages view: the Figma three-column
+// composition inside the glass panel
+// [conversations 318px | chat flex | details 304px].
+// On <1024px the chat column slides over the list (mobile
+// navigation via the back button in the chat header).
+// ─────────────────────────────────────────────────────────────
+
+import * as React from 'react'
+import { useErkama } from '@/lib/store'
+import { useI18n } from '@/lib/i18n'
+import ConversationList, { type ListFilter } from './list'
+import ChatPane from './chat'
+import ConversationDetails from './details'
+
+export default function MessagesView({
+  onNewChat,
+  onOpenVerify,
+  onOpenSearch,
+  onOpenPrivacy,
+}: {
+  onNewChat: () => void
+  onOpenVerify: (memberIds: string[]) => void
+  onOpenSearch: () => void
+  onOpenPrivacy: () => void
+}) {
+  const { t } = useI18n()
+  const activeId = useErkama((s) => s.activeId)
+  const realtimeOk = useErkama((s) => s.realtimeOk)
+  const [filter, setFilter] = React.useState<ListFilter>('all')
+
+  return (
+    <>
+      <div className="ucxp-sep" />
+      <ConversationList filter={filter} onFilter={setFilter} onNewChat={onNewChat} />
+      <div className="ucxp-sep" />
+      <div
+        className={`ucxp-col ucxp-chat-layer ${activeId ? 'is-open' : ''}`}
+        style={{ flex: 1, display: activeId ? 'flex' : 'none' }}
+      >
+        <ChatPane
+          onBack={() => undefined}
+          onOpenVerify={onOpenVerify}
+          onToggleDetails={undefined}
+        />
+      </div>
+      {!activeId ? (
+        <div className="ucxp-col ucxp-chat-col ucxp-empty-col" style={{ flex: 1 }}>
+          <EmptyChat />
+        </div>
+      ) : null}
+      <div className="ucxp-sep" />
+      <ConversationDetails
+        onOpenVerify={onOpenVerify}
+        onOpenPrivacy={onOpenPrivacy}
+        onSearchInConversation={onOpenSearch}
+      />
+      {/* realtime status is surfaced in the footer instead */}
+      <span className="sr-only" aria-live="polite">
+        {realtimeOk ? t('status.online') : t('status.offline')}
+      </span>
+    </>
+  )
+}
+
+function EmptyChat() {
+  const { t } = useI18n()
+  const realtimeOk = useErkama((s) => s.realtimeOk)
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 14,
+        textAlign: 'center',
+        padding: 30,
+      }}
+    >
+      <span
+        className="ucxp-avatar"
+        style={{ width: 76, height: 76, background: 'rgba(255,255,255,0.62)' }}
+      >
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="var(--blue)" strokeWidth="1.7">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </svg>
+      </span>
+      <h2 style={{ fontSize: 22, fontWeight: 700, color: 'var(--ink)' }}>
+        {t('shell.emptyChatTitle')}
+      </h2>
+      <p style={{ fontSize: 14.5, color: 'var(--muted)', maxWidth: 320, lineHeight: 1.55 }}>
+        {t('shell.emptyChatSub')}
+      </p>
+      <p
+        style={{
+          marginTop: 6,
+          fontSize: 12.5,
+          fontWeight: 600,
+          letterSpacing: '0.12em',
+          textTransform: 'uppercase',
+          color: realtimeOk ? 'var(--green)' : 'var(--faint)',
+        }}
+      >
+        {realtimeOk ? t('status.realtimeLive') : t('status.realtimeReconnecting')}
+      </p>
+    </div>
+  )
+}
