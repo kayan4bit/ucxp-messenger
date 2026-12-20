@@ -28,6 +28,9 @@ export function SiteHeader() {
         <Link href="/#teams" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Teams
         </Link>
+        <Link href="/#themes" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          Themes
+        </Link>
         <Link href="/#privacy" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Privacy
         </Link>
@@ -71,6 +74,7 @@ export function SiteFooter() {
             <li><Link className="hover:text-[#0078fc]" href="/chat">Sign in</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/chat">Create an account</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/#features">Features</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/#themes">Themes</Link></li>
           </ul>
         </div>
         <div>

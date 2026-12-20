@@ -12,8 +12,35 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import ThemesShowcase from '@/components/marketing/themes-showcase'
 import { SiteFooter, SiteHeader } from '@/components/marketing/site-chrome'
 import s from '@/components/marketing/landing.module.css'
+
+/** Stroke icons — always render, unlike emoji glyphs in headless/older fonts. */
+function Mark({ name }: { name: 'clock' | 'shield' | 'chat' | 'eye' | 'waves' | 'box' }) {
+  const paths: Record<string, string> = {
+    clock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+    shield: 'M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6l7-3Z',
+    chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12Z',
+    eye: 'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Zm10 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
+    waves: 'M3 12h3l2-5 3 10 3-8 2 3h5',
+    box: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 0v18M4 7.5l8 4.5 8-4.5',
+  }
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-6 w-6"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={paths[name]} />
+    </svg>
+  )
+}
 
 interface SessionInfo {
   username: string | null
@@ -202,7 +229,7 @@ export default function Landing() {
                 — governed by a single team manager.
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center gap-3">
+              <div className="mt-7 grid max-w-md grid-cols-2 gap-2.5 [&>a]:w-full [&>a]:justify-center">
                 <CtaButton href="/chat">Sign up</CtaButton>
                 <CtaButton href="/chat" tone="ghost">
                   Sign in
@@ -254,6 +281,7 @@ export default function Landing() {
                     </div>
                     <span className="text-[9px] font-black text-[#0078fc]">E2EE</span>
                   </div>
+                  <div className="flex-1" aria-hidden="true" />
                   <div className={s.mockBubbleIn}>Keys never leave this device.</div>
                   <div className={s.mockBubbleOut}>Then the relay only sees ciphertext.</div>
                   <div className={s.mockRow}>
@@ -264,19 +292,36 @@ export default function Landing() {
                     </div>
                     <span className="text-[9px] font-black text-[#248068]">READ</span>
                   </div>
+                  <div className={s.mockBubbleIn}>Deleting it now. Same keys tomorrow?</div>
+                  <div className={s.mockBubbleOut}>Always — keys never rotate on theme change.</div>
                   <div className={s.mockComposer}>
                     <span>Message · burns in 1 hour</span>
+                    <span className="grid h-5 w-5 place-items-center rounded-full bg-[#0078fc] text-[9px] font-black text-white">
+                      ↑
+                    </span>
                   </div>
                 </div>
 
-                <div data-depth="0.06" className={`${s.floatCard} ${s.parallaxLayer}`} style={{ top: 42, left: -54 }}>
-                  🔒 E2EE
+                <div
+                  data-depth="0.06"
+                  className={`${s.floatCard} ${s.parallaxLayer}`}
+                  style={{ top: 14, left: -118 }}
+                >
+                  <span className="mr-1.5 text-[#248068]">●</span> E2EE on device
                 </div>
-                <div data-depth="0.11" className={`${s.floatCard} ${s.parallaxLayer}`} style={{ bottom: 96, right: -46 }}>
-                  ⏱ 1h TTL
+                <div
+                  data-depth="0.11"
+                  className={`${s.floatCard} ${s.parallaxLayer}`}
+                  style={{ top: '44%', right: -104 }}
+                >
+                  <span className="mr-1.5 text-[#0078fc]">◔</span> 1h self-destruct
                 </div>
-                <div data-depth="0.16" className={`${s.floatCard} ${s.parallaxLayer}`} style={{ bottom: 18, left: -38 }}>
-                  🏢 alex@acme
+                <div
+                  data-depth="0.16"
+                  className={`${s.floatCard} ${s.parallaxLayer}`}
+                  style={{ bottom: 52, left: -92 }}
+                >
+                  <span className="mr-1.5 text-[#d71921]">◆</span> alex@acme
                 </div>
               </div>
             </div>
@@ -297,44 +342,72 @@ export default function Landing() {
               {
                 title: 'Disappearing messages',
                 body: 'Per-message TTL from 5 seconds to 24 hours. The server stores the expiry and purges it — the timer cannot be extended by the client.',
-                icon: '⏱',
+                icon: 'clock' as const,
               },
               {
                 title: 'Session & device control',
                 body: 'Every sign-in is a revocable session. See the device class, last use and expiry, then kill one device or all of them in a click.',
-                icon: '🛡',
+                icon: 'shield' as const,
               },
               {
                 title: 'Replies & reactions',
                 body: 'Quoted replies stay inside the conversation, and reactions travel as sealed envelopes — the relay never learns which emoji you sent.',
-                icon: '💬',
+                icon: 'chat' as const,
               },
               {
                 title: 'Read receipts you control',
                 body: 'Turn receipts off and the server stops acknowledging reads to peers while still tracking your own unread state correctly.',
-                icon: '👁',
+                icon: 'eye' as const,
               },
               {
                 title: 'Typing only where allowed',
                 body: 'Typing indicators are per-conversation signals, gated by your privacy settings and never broadcast on public channels.',
-                icon: '⌨️',
+                icon: 'waves' as const,
               },
               {
                 title: 'Encrypted export',
                 body: 'Download your own chat backup as a client-encrypted archive. Only your password opens it — the server never holds the key.',
-                icon: '📦',
+                icon: 'box' as const,
               },
             ].map((feature, index) => (
               <div key={feature.title} data-reveal className={`${s.card3d} ${s.reveal}`}>
-                <div className="text-2xl" aria-hidden="true">
-                  {feature.icon}
-                </div>
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#0078fc]/10 text-[#0078fc]">
+                  <Mark name={feature.icon} />
+                </span>
                 <h3 className="mt-3 text-[15px] font-extrabold tracking-tight text-[#18232f]">
                   {feature.title}
                 </h3>
                 <p className="mt-2 text-[13px] leading-relaxed text-[#667284]">{feature.body}</p>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* ── THEMES ───────────────────────────────────────── */}
+        <section id="themes" className="mx-auto w-full max-w-6xl px-5 py-16">
+          <div data-reveal className={`${s.reveal} flex flex-wrap items-end justify-between gap-6`}>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#0078fc]">Appearance</p>
+              <h2 className="mt-2 max-w-2xl text-3xl font-extrabold tracking-tight text-[#18232f] sm:text-4xl">
+                A skin for every mood. Same ciphertext underneath.
+              </h2>
+              <p className="mt-3 max-w-xl text-[14.5px] leading-relaxed text-[#3c445e]">
+                Every skin is a real token set from the in-app picker — OLED blacks, AMOLED colour,
+                paper-light and a few specials. Pick one below and the preview repaints with its actual
+                background, surface and accent values. Themes are appearance only: they never touch
+                keys, sessions or message encryption.
+              </p>
+            </div>
+            <div className="hidden shrink-0 items-center gap-2 rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-black/5 sm:flex">
+              <span className="h-2 w-2 rounded-full bg-[#248068]" aria-hidden="true" />
+              <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[#3c445e]">
+                Live registry preview
+              </span>
+            </div>
+          </div>
+
+          <div data-reveal className={`${s.reveal} mt-9`}>
+            <ThemesShowcase />
           </div>
         </section>
 

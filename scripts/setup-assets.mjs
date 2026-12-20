@@ -128,4 +128,14 @@ for (const a of B64_ASSETS) await restoreB64(a)
 for (const [name, want] of Object.entries(WASM_FILES)) await restoreWasm(name, want)
 await restoreTflite()
 console.log(`── done · restored ${restored} · already ok ${skipped} · failed ${failed} ──`)
-if (failed > 0) process.exit(1)
+if (failed > 0) {
+  // Build images (Cloudflare Pages, CI) may lack network access to the pinned
+  // upstream model or an optional package. The sha256 check above still
+  // guarantees that nothing unverified is ever written; in soft mode a
+  // missing optional asset is a warning rather than a failed build.
+  if (process.env.UCXP_ASSETS_SOFT === '1') {
+    console.warn('── soft mode: continuing despite failed optional assets ──')
+    process.exit(0)
+  }
+  process.exit(1)
+}

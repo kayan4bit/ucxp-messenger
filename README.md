@@ -58,8 +58,39 @@ strings from Supabase → Project Settings → Database:
 `GET /api/health` (200 = app + database + schema ready, 503 = degraded).
 
 Deployment definitions: `render.yaml`, `railway.toml`, `vercel.json`,
-`fly.toml`, `Dockerfile`, `docker-compose.yml`. No platform runs migrations
+`fly.toml`, `Dockerfile`, `docker-compose.yml`, `open-next.config.ts`,
+`wrangler.jsonc`. No platform runs migrations
 automatically — see [docs/OPERATIONS.md](docs/OPERATIONS.md) §9.
+
+## Cloudflare Workers / Pages
+
+The app ships an OpenNext Cloudflare target (Workers with static assets):
+
+```bash
+npm run build:cf      # opennextjs-cloudflare build  → .open-next/worker.js
+npm run preview:cf    # build + local workerd preview
+npm run deploy:cf     # build + wrangler deploy
+```
+
+`open-next.config.ts` and `wrangler.jsonc` carry the Worker settings:
+`compatibility_date = "2026-01-01"`, `compatibility_flags = ["nodejs_compat"]`,
+`main = ".open-next/worker.js"`, and the `ASSETS` binding for
+`.open-next/assets`. Prisma runs through `@prisma/adapter-pg` on that runtime
+(`UCXP_PG_ADAPTER=1` in `wrangler.jsonc` `vars`), because Workers has no native
+query engine.
+
+Secrets (never in `vars`):
+
+```bash
+npx wrangler secret put DATABASE_URL
+npx wrangler secret put DIRECT_URL
+npx wrangler secret put UCXP_AT_REST_KEY
+```
+
+**Do not commit a `bun.lock`.** OpenNext picks the package manager from the
+lockfile, and Cloudflare's build image has no Bun — a stray `bun.lock` makes the
+build fail with `/bin/sh: 1: bun: not found`. `package-lock.json` is the only
+lockfile in the repository.
 
 ## Teams workspaces (`username@team`)
 
