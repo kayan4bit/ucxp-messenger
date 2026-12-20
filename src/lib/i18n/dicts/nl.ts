@@ -673,6 +673,8 @@ export const nl: Dict = {
   'shortcuts.imageZoom': 'Afbeelding inzoomen',
     'settings.uiZoom': 'Interfacegrootte',
   'settings.uiZoomHint': 'Schaal de hele interface — toegankelijkheid voor kleine of grote schermen.',
+  'settings.themes': 'Thema-engine — 40 skins',
+  'settings.themesHint': 'Thema’s met live voorbeeld over OLED, AMOLED, papier en speciaal.',
     'chat.forward': 'Doorsturen',
   'chat.forwardTo': 'Doorsturen naar…',
   'chat.sendInk': 'Geheime inkt',

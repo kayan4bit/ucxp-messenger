@@ -672,6 +672,8 @@ export const tr: Dict = {
   'shortcuts.imageZoom': 'Görüntü önizlemesini yakınlaştır',
     'settings.uiZoom': 'Arayüz boyutu',
   'settings.uiZoomHint': 'Tüm arayüzü ölçekle — küçük veya büyük ekranlar için erişilebilirlik.',
+  'settings.themes': 'Tema motoru — 40 tema',
+  'settings.themesHint': 'OLED, AMOLED, kâğıt ve özel temalar arasında canlı önizleme.',
     'chat.forward': 'İlet',
   'chat.forwardTo': 'Şuraya ilet…',
   'chat.sendInk': 'Gizli mürekkep',

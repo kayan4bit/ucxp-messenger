@@ -674,6 +674,8 @@ export const ar: Dict = {
   'shortcuts.imageZoom': 'تكبير معاينة الصورة',
     'settings.uiZoom': 'حجم الواجهة',
   'settings.uiZoomHint': 'تكبير الواجهة بالكامل — إمكانية الوصول للشاشات الصغيرة أو الكبيرة.',
+  'settings.themes': 'محرك الثيمات — 40 ثيمًا',
+  'settings.themesHint': 'معاينة حية للثيمات: OLED وAMOLED وورقية وخاصة.',
     'chat.forward': 'إعادة توجيه',
   'chat.forwardTo': 'إعادة توجيه إلى…',
   'chat.sendInk': 'حبر سري',

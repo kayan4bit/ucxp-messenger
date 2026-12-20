@@ -673,6 +673,8 @@ export const ru: Dict = {
   'shortcuts.imageZoom': 'Приблизить изображение',
     'settings.uiZoom': 'Размер интерфейса',
   'settings.uiZoomHint': 'Масштабирует весь интерфейс — доступность для маленьких и больших экранов.',
+  'settings.themes': 'Движок тем — 40 скинов',
+  'settings.themesHint': 'Живой предпросмотр тем: OLED, AMOLED, бумажные и специальные.',
     'chat.forward': 'Переслать',
   'chat.forwardTo': 'Переслать в…',
   'chat.sendInk': 'Секретные чернила',

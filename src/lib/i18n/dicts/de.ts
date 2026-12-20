@@ -673,6 +673,8 @@ export const de: Dict = {
   'shortcuts.imageZoom': 'Bildvorschau zoomen',
     'settings.uiZoom': 'Interfacegröße',
   'settings.uiZoomHint': 'Skaliert die gesamte Oberfläche — Barrierefreiheit für kleine oder große Bildschirme.',
+  'settings.themes': 'Themen-Engine — 40 Skins',
+  'settings.themesHint': 'Themen mit Live-Vorschau über OLED, AMOLED, Papier und Special.',
     'chat.forward': 'Weiterleiten',
   'chat.forwardTo': 'Weiterleiten an…',
   'chat.sendInk': 'Geheimtinte',

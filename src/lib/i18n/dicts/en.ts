@@ -663,6 +663,8 @@ export const en = {
   'shortcuts.imageZoom': 'Zoom image preview',
     'settings.uiZoom': 'Interface size',
   'settings.uiZoomHint': 'Scale the whole interface — accessibility for small or large screens.',
+  'settings.themes': 'Theme engine — 40 skins',
+  'settings.themesHint': 'Live-preview themes across OLED, AMOLED, paper and special skins.',
     'chat.forward': 'Forward',
   'chat.forwardTo': 'Forward to…',
   'chat.sendInk': 'Secret ink',
