@@ -303,7 +303,9 @@ export class HttpError extends Error {
 //   · the Owner Console exposes an explicit unban control for anyone else
 // Lockdown from failed login attempts (lockedUntil) is a lock, not a ban —
 // it stays available and clears on the next successful login as usual.
-export const OWNER_USERNAMES = new Set(['ucxp'])
+// OWNER ROSTER: 'ucxpofficial' is the active deployment owner (Kayan Erkama);
+// 'ucxp' is kept as a legacy alias for pre-reprovision compatibility.
+export const OWNER_USERNAMES = new Set(['ucxpofficial', 'ucxp'])
 
 export function isOwnerUsername(username: string | null | undefined): boolean {
   return !!username && OWNER_USERNAMES.has(username)
@@ -611,6 +613,9 @@ export function toPublicUser(user: User): PublicUser {
     lastSeenAt: lastSeen,
     status: (user.status === 'BANNED' ? 'BANNED' : 'ACTIVE') as UserStatus,
     bannedReason: user.bannedReason,
+    // Owner flag — single source of truth (OWNER_USERNAMES), so client
+    // surfaces never hardcode handles.
+    isOwner: isOwnerUser(user),
   }
 }
 

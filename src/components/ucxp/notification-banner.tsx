@@ -22,6 +22,7 @@
 //   granted + capable    → renders nothing (subscription auto-managed)
 // ─────────────────────────────────────────────────────────────
 
+import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useErkama } from '@/lib/store'
 import { NDotText } from '@/components/ucxp/primitives'
@@ -95,98 +96,117 @@ export default function NotificationBanner() {
   if (backgroundAlerts === false) return null
   if (!info) return null
 
+  // ── UI audit #15: the old full-width hairline bar was glued over the
+  // footer content. The notice is now a FLOATING CARD — bottom-center,
+  // above the footer, with real elevation and a bell glyph so it reads
+  // as an actionable system prompt instead of an error bar. ──
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[76px] z-[155] flex justify-center px-4">
+      <NoticeCard
+        info={info}
+        busy={busy}
+        onEnable={() => void enable()}
+        onDismiss={() => {
+          dismiss()
+          setDismissed(true)
+        }}
+      />
+    </div>
+  )
+}
+
+function NoticeCard({
+  info,
+  busy,
+  onEnable,
+  onDismiss,
+}: {
+  info: PushSupportInfo
+  busy: boolean
+  onEnable: () => void
+  onDismiss: () => void
+}) {
+  const laterBtn = (
+    <button
+      type="button"
+      aria-label="Dismiss notification banner"
+      onClick={onDismiss}
+      className="font-ndot shrink-0 rounded-full px-3 py-1.5 text-[10px] tracking-[0.16em] text-[#5a6472] transition-colors hover:bg-black/5 hover:text-[#2c3642]"
+    >
+      LATER
+    </button>
+  )
+
+  let body: React.ReactNode = null
+
   // iOS/iPadOS Safari without the installed PWA — push is impossible in a
   // plain tab, so the honest guidance is Add to Home Screen.
   if (info.iosNeedsInstall) {
-    return (
-      <div className="hairline-t shrink-0 border-t border-erk-line bg-erk-raised px-3 py-2 md:px-4">
-        <div className="flex items-center justify-between gap-3">
-          <NDotText
-            className="text-[9px] leading-[1.5] tracking-[0.14em] text-erk-dim"
-            weight={600}
-          >
-            LOCK-SCREEN ALERTS — ADD UCXP TO YOUR HOME SCREEN (SHARE MENU → ADD TO HOME
-            SCREEN), THEN OPEN IT FROM THE ICON
-          </NDotText>
-          <button
-            type="button"
-            aria-label="Dismiss notification guidance"
-            onClick={() => {
-              dismiss()
-              setDismissed(true)
-            }}
-            className="font-ndot shrink-0 border border-erk-line px-2 py-1 text-[9px] tracking-[0.18em] text-erk-dim transition-colors hover:border-erk-dim/60 hover:text-erk-fg"
-          >
-            LATER
-          </button>
-        </div>
-      </div>
+    body = (
+      <>
+        <BellGlyph />
+        <NDotText className="text-[10px] leading-[1.5] tracking-[0.12em] text-[#333e4c]" weight={600}>
+          LOCK-SCREEN ALERTS — ADD UCXP TO YOUR HOME SCREEN (SHARE MENU → ADD TO HOME SCREEN), THEN
+          OPEN IT FROM THE ICON
+        </NDotText>
+        {laterBtn}
+      </>
+    )
+  } else if (info.permission === 'denied') {
+    body = (
+      <>
+        <BellGlyph />
+        <NDotText className="text-[10px] leading-[1.5] tracking-[0.12em] text-[#333e4c]" weight={600}>
+          NOTIFICATIONS BLOCKED — UNBLOCK THIS SITE IN THE BROWSER ADDRESS-BAR / SITE SETTINGS TO
+          GET ALERTS
+        </NDotText>
+        {laterBtn}
+      </>
+    )
+  } else {
+    body = (
+      <>
+        <BellGlyph />
+        <NDotText className="text-[10px] leading-[1.5] tracking-[0.12em] text-[#333e4c]" weight={600}>
+          SYSTEM NOTIFICATIONS ARE OFF — MESSAGES + CALLS WON&apos;T PING WHEN UCXP IS CLOSED
+        </NDotText>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onEnable}
+          className="font-ndot shrink-0 rounded-full bg-[#0078fc] px-3.5 py-1.5 text-[10px] tracking-[0.16em] text-white transition-colors hover:bg-[#0068dc] disabled:opacity-50"
+        >
+          {busy ? 'ENABLING…' : 'ENABLE'}
+        </button>
+        {laterBtn}
+      </>
     )
   }
 
-  if (info.permission === 'default' && info.pushCapable) {
-    return (
-      <div className="hairline-t shrink-0 border-t border-erk-line bg-erk-raised px-3 py-2 md:px-4">
-        <div className="flex items-center justify-between gap-3">
-          <NDotText
-            className="text-[9px] leading-[1.5] tracking-[0.14em] text-erk-dim"
-            weight={600}
-          >
-            SYSTEM NOTIFICATIONS ARE OFF — MESSAGES + CALLS WON&apos;T PING WHEN UCXP IS
-            CLOSED
-          </NDotText>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void enable()}
-              className="font-ndot border border-erk-red/70 bg-erk-red/10 px-3 py-1 text-[9px] tracking-[0.18em] text-erk-red transition-colors hover:bg-erk-red/20 disabled:opacity-50"
-            >
-              {busy ? 'ENABLING…' : 'ENABLE'}
-            </button>
-            <button
-              type="button"
-              aria-label="Dismiss notification banner"
-              onClick={() => {
-                dismiss()
-                setDismissed(true)
-              }}
-              className="font-ndot border border-erk-line px-2 py-1 text-[9px] tracking-[0.18em] text-erk-dim transition-colors hover:border-erk-dim/60 hover:text-erk-fg"
-            >
-              LATER
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  return (
+    <div
+      role="status"
+      className="pointer-events-auto flex max-w-[560px] items-center gap-3 rounded-2xl border border-black/10 bg-white/95 px-4 py-3 shadow-[0_10px_34px_rgba(16,24,40,0.16)] backdrop-blur"
+    >
+      {body}
+    </div>
+  )
+}
 
-  if (info.permission === 'denied') {
-    return (
-      <div className="hairline-t shrink-0 border-t border-erk-line bg-erk-raised px-3 py-2 md:px-4">
-        <div className="flex items-center justify-between gap-3">
-          <NDotText
-            className="text-[9px] leading-[1.5] tracking-[0.14em] text-erk-dim"
-            weight={600}
-          >
-            NOTIFICATIONS BLOCKED — UNBLOCK THIS SITE IN THE BROWSER ADDRESS-BAR / SITE
-            SETTINGS TO GET ALERTS
-          </NDotText>
-          <button
-            type="button"
-            aria-label="Dismiss notification hint"
-            onClick={() => {
-              dismiss()
-              setDismissed(true)
-            }}
-            className="font-ndot shrink-0 border border-erk-line px-2 py-1 text-[9px] tracking-[0.18em] text-erk-dim transition-colors hover:border-erk-dim/60 hover:text-erk-fg"
-          >
-            LATER
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  return null // granted + capable — the engine manages everything
+function BellGlyph() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="var(--blue)"
+      strokeWidth="1.9"
+      aria-hidden
+      className="shrink-0"
+    >
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
 }

@@ -18,6 +18,7 @@ import {
   Camera,
   ChevronRight,
   FileText,
+  Activity,
   KeyRound,
   Lock,
   LogOut,
@@ -48,6 +49,7 @@ import {
 } from '@/lib/sound'
 import { Avatar, Segmented, Toggle } from '@/components/shell/chrome'
 import { ThemePicker } from '@/components/ucxp/theme-picker'
+import { SystemHealthPanel } from '@/components/ucxp/self-healer'
 import {
   DEFAULT_SETTINGS,
   type GlyphPattern,
@@ -572,6 +574,7 @@ function SettingsBody({
 
   // ── sessions ──
   const [sessions, setSessions] = React.useState<SessionDTO[] | null>(null)
+  const [healthPanelOpen, setHealthPanelOpen] = React.useState(false)
   const [sessionsLoading, setSessionsLoading] = React.useState(true)
 
   // ── my data (live DB pull) ──
@@ -620,7 +623,7 @@ function SettingsBody({
   }
 
   // Owner console — visible ONLY to @ucxp (same check as the old shell).
-  const isOwner = me?.username === 'ucxp'
+  const isOwner = me?.isOwner === true
 
   React.useEffect(() => {
     return () => {
@@ -981,14 +984,28 @@ function SettingsBody({
             onClick={onOpenLinkScan}
           />
           {isOwner ? (
-            <MenuRow
-              icon={<Terminal strokeWidth={2} />}
-              title={t('settings.ownerConsole')}
-              sub={t('settings.ownerConsoleSub')}
-              onClick={onOpenOwnerConsole}
-            />
+            <>
+              <MenuRow
+                icon={<Terminal strokeWidth={2} />}
+                title={t('settings.ownerConsole')}
+                sub={t('settings.ownerConsoleSub')}
+                onClick={onOpenOwnerConsole}
+              />
+              <MenuRow
+                icon={<Activity strokeWidth={2} />}
+                title="System self-heal"
+                sub="Run the 8-point auto-repair battery"
+                onClick={() => setHealthPanelOpen(true)}
+              />
+            </>
           ) : null}
         </div>
+
+        {healthPanelOpen ? (
+          <div style={{ marginTop: 14 }}>
+            <SystemHealthPanel onDone={() => undefined} />
+          </div>
+        ) : null}
 
         {/* contacts — the personal address book */}
         <div className="ucxp-field-label" style={{ marginTop: 16 }}>

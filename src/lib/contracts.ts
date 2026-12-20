@@ -106,6 +106,9 @@ export interface PublicUser {
   lastSeenAt: string | null
   /** Moderation state (additive) — always present on auth payloads / profiles. */
   status?: UserStatus
+  /** TRUE only for structural owner handles (ucxpofficial / legacy ucxp) —
+  *  lets the client render owner surfaces without hardcoding names. */
+  isOwner?: boolean
   /** Populated when the account is BANNED — the enforcement reason. */
   bannedReason?: string | null
   /** GROUP conversations the requester and this user are BOTH members of

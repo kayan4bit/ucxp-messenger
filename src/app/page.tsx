@@ -8,7 +8,7 @@
 // Global overlays: calls, search, settings, security, QR.
 // ─────────────────────────────────────────────────────────────
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useErkama } from '@/lib/store'
 import { primeNotifications, restoreCustomRingtone } from '@/lib/sound'
 import { I18nProvider, useI18n } from '@/lib/i18n'
@@ -25,6 +25,8 @@ import { WalkByGuardLayer } from '@/components/ucxp/walk-by-guard'
 import { ImageLightbox } from '@/components/ucxp/lightbox'
 import { useLightbox } from '@/lib/lightbox-store'
 import { OfflineBanner, ShortcutsOverlay } from '@/components/ucxp/chrome-extras'
+import { SelfHealBoundary, healLocalCorruption } from '@/components/ucxp/self-healer'
+import { CommandPalette, type Command } from '@/components/ucxp/command-palette'
 import { Footer, TabBar, TopBar, Wallpaper, type ShellView } from '@/components/shell/chrome'
 import MessagesView from '@/components/shell/messages/view'
 import CallsView from '@/components/shell/calls'
@@ -82,6 +84,7 @@ function ChatApp() {
   const [myQrOpen, setMyQrOpen] = useState(false)
   const [contactScanOpen, setContactScanOpen] = useState(false)
   const [linkScanOpen, setLinkScanOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
 
   const me = useErkama((s) => s.me)
   const realtimeOk = useErkama((s) => s.realtimeOk)
@@ -162,6 +165,48 @@ function ChatApp() {
     return () => clearInterval(timer)
   }, [])
 
+  // ── COMMAND PALETTE hotkey (Ctrl/Cmd + K) — the all-in-one launcher. ──
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault()
+        setPaletteOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // ── THE COMMAND ROSTER — every major action reachable from one place ──
+  const commands: Command[] = useMemo(() => {
+    const cmds: Command[] = [
+      { id: 'new-chat', label: 'New conversation', hint: 'chat', keywords: 'new chat message compose dm start', run: () => setNewChatOpen(true) },
+      { id: 'view-messages', label: 'Go to Messages', hint: 'view', keywords: 'messages inbox chat', run: () => setView('messages') },
+      { id: 'view-calls', label: 'Go to Calls', hint: 'view', keywords: 'calls phone dial voice', run: () => setView('calls') },
+      { id: 'view-privacy', label: 'Go to Privacy', hint: 'view', keywords: 'privacy dashboard security', run: () => setView('privacy') },
+      { id: 'settings', label: 'Open Settings', hint: 'sheet', keywords: 'settings prefs preferences theme sound', run: () => setSettingsOpen(true) },
+      { id: 'search', label: 'Search messages', hint: 'find', keywords: 'search find messages history', run: () => { setSearchSeed(''); setSearchOpen(true) } },
+      { id: 'panic-lock', label: 'Panic lock now', hint: 'Ctrl+Shift+L', keywords: 'lock panic vault seal now secure', run: () => void useErkama.getState().lockNow() },
+      { id: 'heal-local', label: 'Heal local cache', hint: 'repair', keywords: 'heal repair cache corrupt local storage self', run: () => {
+        const removed = healLocalCorruption()
+        window.alert(removed.length > 0 ? `Repaired ${removed.length} corrupt cache entries: ${removed.join(', ')}` : 'Local cache already healthy — nothing to repair.')
+      } },
+      { id: 'my-qr', label: 'Show my QR code', hint: 'contact', keywords: 'qr code invite contact share', run: () => setMyQrOpen(true) },
+      { id: 'scan-qr', label: 'Scan a QR code', hint: 'camera', keywords: 'scan qr camera contact add', run: () => setContactScanOpen(true) },
+      { id: 'link-device', label: 'Link a device', hint: 'pair', keywords: 'link device pair sync new', run: () => setLinkScanOpen(true) },
+      { id: 'terms', label: 'Read the Terms of Service', hint: 'legal', keywords: 'terms tos legal rules', run: () => setTermsOpen(true) },
+      { id: 'privacy-doc', label: 'Read the Privacy Policy', hint: 'legal', keywords: 'privacy policy legal data', run: () => setPrivacyOpen(true) },
+      { id: 'shortcuts', label: 'Keyboard shortcuts', hint: '?', keywords: 'shortcuts keys help hotkeys', run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })) },
+    ]
+    if (me?.isOwner) {
+      cmds.push(
+        { id: 'owner-console', label: 'Owner console', hint: 'admin', keywords: 'owner console admin ban audit moderation', run: () => setOwnerConsoleOpen(true) },
+      )
+    }
+    cmds.push({ id: 'logout', label: 'Log out', hint: 'session', keywords: 'logout exit signout quit', danger: true, run: () => void useErkama.getState().logout() })
+    return cmds
+  }, [me?.isOwner])
+
   const openMonitor = useCallback(() => {
     setSettingsOpen(false)
     setMonitorOpen(true)
@@ -185,12 +230,14 @@ function ChatApp() {
     }
   }, [])
 
+  // ── FOOTER STATUS — the quiet, single source of truth (UI audit #1/#2:
+  // three contradictory banners screamed at once; the footer now shows a
+  // calm dot + trust line, the top OfflineBanner owns the alert state). ──
   const footerLeft =
     view === 'messages' ? (
       <>
+        <span className={`ucxp-live-dot${realtimeOk ? '' : ' is-down'}`} aria-hidden />
         {t('shell.footerE2ee')}
-        <span className="ucxp-foot-dot"> · </span>
-        {realtimeOk ? t('status.realtimeLive') : t('status.realtimeReconnecting')}
       </>
     ) : (
       <>
@@ -221,6 +268,10 @@ function ChatApp() {
       />
 
       <main className="ucxp-panel">
+        {/* SELF-HEAL BOUNDARY — a crashed view repairs itself instead of
+            white-screening the whole app (escalating ladder: retry render →
+            purge corrupt caches → rebuild state from server → reload). */}
+        <SelfHealBoundary label="This view">
         {view === 'messages' ? (
           <MessagesView
             onNewChat={() => setNewChatOpen(true)}
@@ -236,6 +287,7 @@ function ChatApp() {
         ) : (
           <PrivacyView onBackToMessages={() => setView('messages')} />
         )}
+        </SelfHealBoundary>
       </main>
 
       <Footer left={footerLeft} onBrand={() => setTermsOpen(true)} />
@@ -247,6 +299,7 @@ function ChatApp() {
       {callActive && callMinimized ? <ActiveCallBar onExpand={() => setCallMinimized(false)} /> : null}
 
       <NotificationBanner />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
       <ScreenShield />
       <WalkByGuardLayer />
       <ImageLightboxMount />

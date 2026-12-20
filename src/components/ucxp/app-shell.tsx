@@ -79,7 +79,7 @@ export function AppShell({
 
         {/* right chrome — owner console + account avatar */}
         <div className="flex shrink-0 items-center gap-2">
-          {me?.username === 'ucxp' ? (
+          {me?.isOwner ? (
             <button
               type="button"
               onClick={onOpenOwnerConsole}
