@@ -28,7 +28,7 @@ export function previewFor(m: {
   let body = m.plaintext ?? null
   if (typeof body === 'string' && body.length > 0) {
     try {
-      const obj = JSON.parse(body) as { t?: string; caption?: string; name?: string; question?: string }
+      const obj = JSON.parse(body) as { t?: string; caption?: string; name?: string; question?: string; emoji?: string }
       if (obj && typeof obj === 'object') {
         if (obj.t === 'voice') return t('preview.voice')
         if (obj.t === 'ink') return t('preview.ink')
@@ -37,6 +37,11 @@ export function previewFor(m: {
         if (obj.t === 'poll') return obj.question ?? t('preview.poll')
         if (obj.t === 'roll') return t('preview.roll')
         if (obj.t === 'iou') return t('preview.iou')
+        // REACTION envelope — show the emoji only, never raw JSON (the
+        // metadata-grade payload leaked into the sidebar preview).
+        if (obj.t === 'reaction') return typeof obj.emoji === 'string' && obj.emoji ? `${obj.emoji} ${t('preview.reaction')}` : t('preview.reaction')
+        // Signal/ack envelopes are never previewed either.
+        if (obj.t === 'burnack' || obj.t === 'signal') return ''
         if (typeof obj.caption === 'string') return obj.caption
         if (typeof obj.name === 'string') return obj.name
       }

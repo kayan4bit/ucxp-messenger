@@ -452,6 +452,7 @@ export const nl: Dict = {
   'preview.poll': 'Peiling',
   'preview.roll': 'Dobbelworp',
   'preview.iou': 'Wallet-item',
+  'preview.reaction': 'reageerde',
   // ── super-app golf 3: QR CONTACT STRAAL (contact toevoegen via QR + sleutelcheck) ──
   'settings.contactQr': 'CONTACT-QR — SCAN OM TOE TE VOEGEN',
   'contactQr.myAction': 'MIJN QR TONEN',

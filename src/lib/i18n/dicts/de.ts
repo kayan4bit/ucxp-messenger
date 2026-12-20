@@ -452,6 +452,7 @@ export const de: Dict = {
   'preview.poll': 'Umfrage',
   'preview.roll': 'Würfelwurf',
   'preview.iou': 'Wallet-Eintrag',
+  'preview.reaction': 'hat reagiert',
   // ── super-app wave 3: QR CONTACT BEAM (Kontakt per QR + Schlüsselprüfung) ──
   'settings.contactQr': 'KONTAKT-QR — ZUM HINZUFÜGEN SCANNEN',
   'contactQr.myAction': 'MEIN QR ZEIGEN',

@@ -871,6 +871,7 @@ export const en = {
   'preview.poll': 'Poll',
   'preview.roll': 'Dice roll',
   'preview.iou': 'Wallet entry',
+  'preview.reaction': 'reacted',
   'preview.photo': 'Photo',
   'preview.file': 'File',
   'bubble.metaRemoved': 'Location metadata removed',

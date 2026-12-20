@@ -453,6 +453,7 @@ export const ar: Dict = {
   'preview.poll': 'استطلاع',
   'preview.roll': 'رمي النرد',
   'preview.iou': 'قيد في المحفظة',
+  'preview.reaction': 'تفاعل',
   // ── موجة التطبيق الشامل 3: QR الاتصال (إضافة بالمسح + تحقق المفتاح) ──
   'settings.contactQr': 'QR الاتصال — امسح للإضافة',
   'contactQr.myAction': 'أظهر QR الخاص بي',
