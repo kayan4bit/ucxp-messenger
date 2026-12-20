@@ -60,27 +60,77 @@ function toMessageDTO(m: MessageWithRels): MessageDTO {
   }
 }
 
+/** Per-conversation unread counts + key rosters, batched for a whole list. */
+type ConversationAggregates = {
+  unread: Map<string, number>
+  keys: Map<string, Array<{ forUserId: string; keyVersion: number }>>
+}
+
+/**
+ * Two queries for N conversations instead of two per conversation. The
+ * per-conversation form cost ~2 round trips each against the Supabase pooler
+ * (~100ms apiece), which turned a plain conversation list into a 30s request.
+ */
+async function loadConversationAggregates(
+  ids: string[],
+  meId: string,
+): Promise<ConversationAggregates> {
+  const unread = new Map<string, number>()
+  const keys = new Map<string, Array<{ forUserId: string; keyVersion: number }>>()
+  if (ids.length === 0) return { unread, keys }
+
+  const [unreadRows, keyRows] = await Promise.all([
+    db.$queryRaw<Array<{ conversationId: string; unread: number }>>`
+      SELECT m."conversationId" AS "conversationId", count(*)::int AS unread
+      FROM "Message" m
+      JOIN "ConversationMember" cm
+        ON cm."conversationId" = m."conversationId" AND cm."userId" = ${meId}
+      WHERE m."conversationId" IN (${Prisma.join(ids)})
+        AND m."senderId" <> ${meId}
+        AND m."createdAt" > cm."lastReadAt"
+        AND (m."expiresAt" IS NULL OR m."expiresAt" > now())
+      GROUP BY m."conversationId"
+    `,
+    db.conversationKey.findMany({
+      where: { conversationId: { in: ids } },
+      select: { conversationId: true, forUserId: true, keyVersion: true },
+    }),
+  ])
+  for (const row of unreadRows) unread.set(row.conversationId, Number(row.unread))
+  for (const k of keyRows) {
+    const list = keys.get(k.conversationId) ?? []
+    list.push({ forUserId: k.forUserId, keyVersion: k.keyVersion })
+    keys.set(k.conversationId, list)
+  }
+  return { unread, keys }
+}
+
 async function buildConversationDTO(
   conv: ConversationWithRels,
   meId: string,
+  aggregates?: ConversationAggregates,
 ): Promise<ConversationDTO> {
   const now = new Date()
   const myMember = conv.members.find((m) => m.userId === meId)
   const lastReadAt = myMember ? myMember.lastReadAt : new Date(0)
-  const unread = await db.message.count({
-    where: {
-      conversationId: conv.id,
-      createdAt: { gt: lastReadAt },
-      senderId: { not: meId },
-      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-    },
-  })
+  const unread = aggregates
+    ? (aggregates.unread.get(conv.id) ?? 0)
+    : await db.message.count({
+        where: {
+          conversationId: conv.id,
+          createdAt: { gt: lastReadAt },
+          senderId: { not: meId },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+      })
   const last = conv.messages.length > 0 ? conv.messages[0] : null
   // Key healing roster: users holding a wrapped room key at the current version.
-  const keys = await db.conversationKey.findMany({
-    where: { conversationId: conv.id },
-    select: { forUserId: true, keyVersion: true },
-  })
+  const keys = aggregates
+    ? (aggregates.keys.get(conv.id) ?? [])
+    : await db.conversationKey.findMany({
+        where: { conversationId: conv.id },
+        select: { forUserId: true, keyVersion: true },
+      })
   const keyVersion = keys.reduce((max, k) => Math.max(max, k.keyVersion), 0)
   const keyHolders = keys.filter((k) => k.keyVersion === keyVersion).map((k) => k.forUserId)
   return {
@@ -178,7 +228,13 @@ export async function GET(req: NextRequest) {
       },
     })
 
-    const dtos = await Promise.all(conversations.map((c) => buildConversationDTO(c, me.id)))
+    const aggregates = await loadConversationAggregates(
+      conversations.map((c) => c.id),
+      me.id,
+    )
+    const dtos = await Promise.all(
+      conversations.map((c) => buildConversationDTO(c, me.id, aggregates)),
+    )
     return NextResponse.json(dtos)
   } catch (err) {
     return errorResponse(err)

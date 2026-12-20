@@ -97,3 +97,6 @@ db/custom.db-wal
 .open-next/
 .wrangler/
 .dev.vars
+
+# Local e2e verification artifacts (regenerate with the Playwright harness)
+screenshots/

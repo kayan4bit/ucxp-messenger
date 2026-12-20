@@ -100,8 +100,14 @@ interface SocketUserData {
 // ── Server setup ────────────────────────────────────────────
 
 const PORT = 3005 // hardcoded by gateway contract — do NOT use env
-const AUTH_API_URL = 'http://127.0.0.1:3000/api/socket-auth'
-const AUTH_TIMEOUT_MS = 10_000 // complete 'erk:auth' within 10s or get dropped
+// Overridable so the relay can be pointed at the web app on another host/port
+// (multi-host deploys, and the auth-timeout regression test).
+const AUTH_API_URL =
+  process.env.UCXP_SOCKET_AUTH_URL ?? 'http://127.0.0.1:3000/api/socket-auth'
+// Generous on purpose: a managed Postgres (Supabase pooler) can take several
+// seconds to answer the FIRST /api/socket-auth after the app boots, and a
+// tighter window dropped otherwise-valid sockets.
+const AUTH_TIMEOUT_MS = 25_000 // complete 'erk:auth' within 25s or get dropped
 
 // ── LIVE USER COUNTER push (relay → app) ─────────────────
 // engine.io owns this port with path '/' (plain HTTP cannot be served
@@ -328,8 +334,10 @@ function authenticate(token: string): Promise<SocketAuthResponse> {
     p = (async () => {
       const res = await fetch(AUTH_API_URL, {
         headers: { Authorization: `Bearer ${token}` },
-        // Don't let a hung Next.js API hold sockets hostage forever.
-        signal: AbortSignal.timeout(5000),
+        // Don't let a hung Next.js API hold sockets hostage forever. Kept
+        // under AUTH_TIMEOUT_MS so a slow cold start surfaces as a clean
+        // per-socket rejection instead of the relay being torn down.
+        signal: AbortSignal.timeout(20_000),
       })
       if (!res.ok) throw new Error(`auth rejected (${res.status})`)
       const data = (await res.json()) as SocketAuthResponse
@@ -343,11 +351,17 @@ function authenticate(token: string): Promise<SocketAuthResponse> {
       return data
     })()
     pendingAuthByToken.set(token, p)
-    p.finally(() => {
-      // Small grace period so near-simultaneous handshakes still share
-      // the SAME token's fetch; different tokens never share promises.
-      setTimeout(() => pendingAuthByToken.delete(token), 250)
-    })
+    // `.finally` returns a NEW promise. Discarding it left the rejection
+    // unhandled, and Node exits on unhandled rejections — one slow
+    // /api/socket-auth call (or a timeout) killed the relay for every
+    // connected client. The catch keeps the dedupe bookkeeping alive.
+    void p
+      .finally(() => {
+        // Small grace period so near-simultaneous handshakes still share
+        // the SAME token's fetch; different tokens never share promises.
+        setTimeout(() => pendingAuthByToken.delete(token), 250)
+      })
+      .catch(() => {})
   }
   return p
 }
@@ -481,10 +495,18 @@ io.on('connection', (socket: Socket) => {
       try {
         // Dedupe concurrent auth attempts on the same socket.
         if (!pendingAuthForSocket) {
-          pendingAuthForSocket = authenticate(token)
-          pendingAuthForSocket.finally(() => {
-            pendingAuthForSocket = null
-          })
+          // `.finally` returns a NEW promise; discarding it left the rejection
+          // unhandled and Node kills the whole relay on the first slow or
+          // failed /api/socket-auth call (seen as "REALTIME OFFLINE" for every
+          // user until the supervisor restarted us). The rejection is still
+          // surfaced by the `await` below, so swallowing it here is safe.
+          const pending = authenticate(token)
+          pendingAuthForSocket = pending
+          void pending
+            .catch(() => {})
+            .finally(() => {
+              if (pendingAuthForSocket === pending) pendingAuthForSocket = null
+            })
         }
         const data = await pendingAuthForSocket
 

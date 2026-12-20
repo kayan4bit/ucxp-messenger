@@ -9,6 +9,8 @@ import { getVapid } from '@/lib/push'
 
 export async function GET() {
   const vapid = getVapid()
-  if (!vapid) return NextResponse.json({ publicKey: null }, { status: 204 })
+  // 204 responses must have no body — `NextResponse.json(..., {status:204})`
+  // throws "Invalid response status code 204" and 500s the route.
+  if (!vapid) return new NextResponse(null, { status: 204 })
   return NextResponse.json({ publicKey: vapid.publicKey })
 }

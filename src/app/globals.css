@@ -41,7 +41,7 @@
   /* ── semantic base (SILK fallback; first-run theme = Nothing Red) ── */
   --backdrop: #a9c6e8;
   --solid: #ffffff;
-  --scrim: rgba(21, 34, 54, 0.16);
+  --scrim: rgba(21, 34, 54, 0.38);
   --edge-soft: rgba(24, 35, 47, 0.05);
   --edge: rgba(24, 35, 47, 0.08);
   --edge-bright: rgba(255, 255, 255, 0.7);
@@ -3059,7 +3059,9 @@ body {
   max-width: 560px;
   max-height: min(84dvh, 780px);
   border-radius: var(--radius-panel);
-  background: var(--card-strong);
+  /* Opaque on purpose: --card-strong is 8% translucent in the light themes,
+     which let the page underneath bleed through the dialog text. */
+  background: var(--solid);
   border: 1px solid var(--panel-border);
   box-shadow: var(--shadow-modal);
   display: flex;
@@ -3161,11 +3163,21 @@ body {
 .ucxp-search-result-main {
   flex: 1;
   min-width: 0;
+  /* Column + hidden overflow: the name/meta spans are inline by default, so
+     they used to flow onto one long line and paint underneath the row's
+     action buttons instead of ellipsising. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 .ucxp-search-result-name {
+  display: block;
   font-size: 16px;
   font-weight: 700;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ucxp-search-result-text {
   font-size: 14.5px;
@@ -3180,9 +3192,13 @@ body {
   font-weight: 600;
 }
 .ucxp-search-result-meta {
+  display: block;
   font-size: 12.5px;
   color: var(--muted);
   margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* menu rows inside modals (settings) */
@@ -3492,7 +3508,9 @@ textarea.ucxp-input {
 /* heads-up notification */
 .ucxp-hud {
   position: fixed;
-  top: 14px;
+  /* Clears the top nav bar: at top:14px every notification (and the
+     "enable notifications" prompt) covered the Messages/Calls/Privacy pills. */
+  top: 78px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 110;
@@ -3520,11 +3538,15 @@ textarea.ucxp-input {
   min-width: 0;
 }
 .ucxp-hud-title {
+  /* Spans are inline by default: title and body used to run together on one
+     line and overlap the card edge. */
+  display: block;
   font-size: 14.5px;
   font-weight: 700;
   color: var(--ink);
 }
 .ucxp-hud-body {
+  display: block;
   font-size: 13.5px;
   color: var(--muted);
   margin-top: 1px;
