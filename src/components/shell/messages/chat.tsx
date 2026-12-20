@@ -13,11 +13,14 @@ import * as React from 'react'
 import {
   ArrowLeft,
   ArrowUp,
+  BarChart3,
   Check,
   CheckCheck,
   ChevronDown,
   Clock,
   Copy,
+  Dices,
+  Flame,
   Forward,
   Reply,
   File as FileIcon,
@@ -462,6 +465,44 @@ function Composer({
     }
   }
 
+  // ── SUPER-APP SEALED KINDS from the + menu ──
+  async function sendSpecialKind(kind: 'INK' | 'BURN' | 'CAPSULE' | 'POLL') {
+    if (sendingRef.current) return
+    const text = draft.trim()
+    if (!text || busy) return
+    sendingRef.current = true
+    setBusy(true)
+    try {
+      const erk = useErkama.getState()
+      let sent = false
+      if (kind === 'INK') {
+        sent = await erk.sendInk(text, 0, replyTo?.id ?? null)
+      } else if (kind === 'BURN') {
+        sent = await erk.sendBurn(text, replyTo?.id ?? null)
+      } else if (kind === 'CAPSULE') {
+        // Default: unlock one hour from now (E2EE capsule — the receiver
+        // cannot open it before unlockAt no matter what they do).
+        sent = await erk.sendCapsule(text, Date.now() + 3_600_000, 0, replyTo?.id ?? null)
+      } else {
+        // POLL — parse "question? opt1, opt2" or fall back to yes/no.
+        const qm = text.indexOf('?')
+        const question = (qm >= 0 ? text.slice(0, qm + 1) : text).trim().slice(0, 200)
+        const rest = qm >= 0 ? text.slice(qm + 1) : ''
+        const opts = rest.split(',').map((o) => o.trim()).filter(Boolean).slice(0, 6)
+        sent = await erk.sendPoll(question, opts.length >= 2 ? opts : ['YES', 'NO'], replyTo?.id ?? null)
+      }
+      if (sent) {
+        setDraft('')
+        saveDraft(convId, '')
+        if (taRef.current) taRef.current.style.height = 'auto'
+        setTyping(false)
+      }
+    } finally {
+      sendingRef.current = false
+      setBusy(false)
+    }
+  }
+
   async function onPickImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -694,6 +735,87 @@ function Composer({
                   <ImageIcon strokeWidth={2} />
                   <span className="ucxp-menu-row-main">
                     <span className="ucxp-menu-row-title">{t('chat.sendPhoto')}</span>
+                  </span>
+                </button>
+                {/* ── SUPER-APP SEALED KINDS — were UI-orphaned in the legacy
+                    (unmounted) chat surface; now reachable from the LIVE shell
+                    composer. Each sends a sealed E2EE envelope. */}
+                <button
+                  type="button"
+                  className="ucxp-menu-row"
+                  style={{ borderRadius: 11 }}
+                  disabled={!draft.trim()}
+                  onClick={() => {
+                    void sendSpecialKind('INK')
+                    setPlusOpen(false)
+                  }}
+                >
+                  <Lock strokeWidth={2} />
+                  <span className="ucxp-menu-row-main">
+                    <span className="ucxp-menu-row-title">{t('chat.sendInk')}</span>
+                    <span className="ucxp-menu-row-sub">{t('chat.sendInkHint')}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ucxp-menu-row"
+                  style={{ borderRadius: 11 }}
+                  disabled={!draft.trim()}
+                  onClick={() => {
+                    void sendSpecialKind('BURN')
+                    setPlusOpen(false)
+                  }}
+                >
+                  <Flame strokeWidth={2} />
+                  <span className="ucxp-menu-row-main">
+                    <span className="ucxp-menu-row-title">{t('chat.sendBurn')}</span>
+                    <span className="ucxp-menu-row-sub">{t('chat.sendBurnHint')}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ucxp-menu-row"
+                  style={{ borderRadius: 11 }}
+                  disabled={!draft.trim()}
+                  onClick={() => {
+                    void sendSpecialKind('CAPSULE')
+                    setPlusOpen(false)
+                  }}
+                >
+                  <Clock strokeWidth={2} />
+                  <span className="ucxp-menu-row-main">
+                    <span className="ucxp-menu-row-title">{t('chat.sendCapsule')}</span>
+                    <span className="ucxp-menu-row-sub">{t('chat.sendCapsuleHint')}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ucxp-menu-row"
+                  style={{ borderRadius: 11 }}
+                  onClick={() => {
+                    void useErkama.getState().sendRoll('dice', 6)
+                    setPlusOpen(false)
+                  }}
+                >
+                  <Dices strokeWidth={2} />
+                  <span className="ucxp-menu-row-main">
+                    <span className="ucxp-menu-row-title">{t('chat.sendDice')}</span>
+                    <span className="ucxp-menu-row-sub">{t('chat.sendDiceHint')}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ucxp-menu-row"
+                  style={{ borderRadius: 11 }}
+                  onClick={() => {
+                    void sendSpecialKind('POLL')
+                    setPlusOpen(false)
+                  }}
+                >
+                  <BarChart3 strokeWidth={2} />
+                  <span className="ucxp-menu-row-main">
+                    <span className="ucxp-menu-row-title">{t('chat.sendPoll')}</span>
+                    <span className="ucxp-menu-row-sub">{t('chat.sendPollHint')}</span>
                   </span>
                 </button>
                 <div
