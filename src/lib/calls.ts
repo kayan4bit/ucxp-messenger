@@ -415,6 +415,10 @@ interface PeerConn {
   restarts: number
   /** Connectivity watchdog — relaxes the IP shield when ICE stalls. */
   shieldWatchdog: ReturnType<typeof setTimeout> | null
+  /** DISCONNECTED grace timer — fires forceIceRestart if the link does
+   *  not return to 'connected' within the window (Wi-Fi blips heal
+   *  silently; anything longer needs a REAL restart, not hope). */
+  disconnectTimer: ReturnType<typeof setTimeout> | null
   /** LIVE NETWORK QUALITY — getStats() poller handle + rolling state. */
   statsTimer: ReturnType<typeof setInterval> | null
   poorSamples: number
@@ -532,6 +536,7 @@ function teardownMedia(): void {
   for (const conn of conns.values()) {
     try {
       if (conn.shieldWatchdog) clearTimeout(conn.shieldWatchdog)
+      if (conn.disconnectTimer) clearTimeout(conn.disconnectTimer)
       if (conn.statsTimer) clearInterval(conn.statsTimer)
       conn.pc.onnegotiationneeded = null
       conn.pc.onicecandidate = null
@@ -718,6 +723,7 @@ function ensurePeer(remoteId: string, displayName: string): PeerConn {
     stream: new MediaStream(),
     restarts: 0,
     shieldWatchdog: null,
+    disconnectTimer: null,
     statsTimer: null,
     poorSamples: 0,
     goodSamples: 0,
@@ -772,11 +778,65 @@ function ensurePeer(remoteId: string, displayName: string): PeerConn {
     setPeerStream(remoteId, stream)
   }
 
+  // ── REAL ICE RESTART (stability fix) ── a bare pc.restartIce() only
+  // MARKS the restart; without a follow-up offer the browser may never
+  // regather candidates and the call stays dead forever. The failed
+  // handler and the connectivity watchdog both need the FULL sequence:
+  // restartIce() + createOffer({iceRestart:true}) + setLocalDescription
+  // + signal. Perfect negotiation roles decide who drives: the impolite
+  // side sends the fresh offer, the polite side just marks the restart
+  // (the incoming offer renegotiates it).
+  const forceIceRestart = (c: PeerConn, reason: string) => {
+    const callId = useCall.getState().callId
+    if (!callId) return
+    if (c.polite) {
+      try {
+        c.pc.restartIce()
+      } catch (err) {
+        dbg(reason, 'polite restartIce failed', err)
+      }
+      return
+    }
+    void (async () => {
+      try {
+        if (c.pc.signalingState !== 'stable') {
+          dbg(reason, 'skipped — signaling busy', c.userId)
+          return
+        }
+        c.pc.restartIce()
+        const offer = await c.pc.createOffer({ iceRestart: true })
+        if (c.pc.signalingState !== 'stable') return // raced — next tick retries
+        await c.pc.setLocalDescription(offer)
+        applySenderEncodings(c, useCall.getState().quality)
+        rtCallSignal(callId, c.userId, { description: c.pc.localDescription })
+        dbg(reason, 'renegotiation offer sent', c.userId)
+      } catch (err) {
+        dbg(reason, 'renegotiation failed', err)
+      }
+    })()
+  }
+
+  /** DISCONNECTED grace — 7s to return to 'connected' or we restart. */
+  const armDisconnectGrace = (c: PeerConn) => {
+    if (c.disconnectTimer) clearTimeout(c.disconnectTimer)
+    c.disconnectTimer = setTimeout(() => {
+      if (conns.get(c.userId) !== c) return
+      const st2 = c.pc.connectionState
+      if (st2 === 'connected' || st2 === 'closed') return
+      dbg('disconnect grace expired — forcing ICE restart', c.userId, st2)
+      forceIceRestart(c, 'disconnect-grace')
+    }, 7000)
+  }
+
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') {
       if (conn.shieldWatchdog) {
         clearTimeout(conn.shieldWatchdog)
         conn.shieldWatchdog = null
+      }
+      if (conn.disconnectTimer) {
+        clearTimeout(conn.disconnectTimer)
+        conn.disconnectTimer = null
       }
       setPeerState(remoteId, 'live')
     } else if (pc.connectionState === 'failed') {
@@ -784,87 +844,67 @@ function ensurePeer(remoteId: string, displayName: string): PeerConn {
         clearTimeout(conn.shieldWatchdog)
         conn.shieldWatchdog = null
       }
-      if (conn.restarts < 2) {
+      if (conn.disconnectTimer) {
+        clearTimeout(conn.disconnectTimer)
+        conn.disconnectTimer = null
+      }
+      if (conn.restarts < 4) {
         conn.restarts += 1
-        dbg('peer failed — ICE restart', remoteId, conn.restarts)
-        try {
-          pc.restartIce()
-        } catch (err) {
-          dbg('ice restart failed', err)
-        }
+        dbg('peer failed — REAL ICE restart', remoteId, conn.restarts)
+        // STABILITY FIX: the old bare restartIce() only MARKED the restart
+        // and the call stayed dead when no renegotiation followed. Drive
+        // the full offer sequence now (impolite side), retry on the next
+        // watchdog tick if this one races.
+        forceIceRestart(conn, 'failed-restart')
         setPeerState(remoteId, 'connecting')
+        // Keep the watchdog alive across failures so later ticks retry.
+        scheduleConnectivityWatchdog()
       } else {
         setPeerState(remoteId, 'ended')
       }
+    } else if (pc.connectionState === 'disconnected') {
+      // STABILITY FIX: 'disconnected' usually self-heals, but when it does
+      // not (NAT rebinding, silent AP swap) the old code waited forever.
+      // A 7s grace arms a REAL restart; 'connected' disarms it.
+      armDisconnectGrace(conn)
     }
-    // 'disconnected' is transient (Wi-Fi blip) — WebRTC self-heals or fails above.
   }
 
   // ── CONNECTIVITY WATCHDOG (retry chain) ──
-  // With the IP shield active and no TURN server deployed, some networks
-  // yield zero usable candidates (host candidates filtered, STUN blocked)
-  // — the call would spin "connecting…" forever. Every 4.5s (up to 5
-  // ticks) we re-check; on the first stall the shield is relaxed for the
-  // rest of the call, and each tick drives a REAL ICE restart from the
-  // impolite side: a fresh offer ({iceRestart:true} — a bare restartIce()
-  // alone does NOT regather candidates) trickling the new unfiltered
-  // host/srflx routes. Ticks that land mid-glare are skipped; the next
+  // STABILITY FIX: this retry chain used to run ONLY when the IP shield
+  // was on — without it, a stalled ICE handshake (aggressive NAT, blocked
+  // STUN) spun "connecting…" forever with zero retries. It now runs for
+  // EVERY call. With the shield on, the first stall additionally relaxes
+  // the shield (toast) so unfiltered host/srflx routes can be gathered.
+  // Every tick drives a REAL ICE restart from the impolite side (fresh
+  // offer with iceRestart:true — a bare restartIce() alone does NOT
+  // regather candidates). Ticks landing mid-glare are skipped; the next
   // tick retries once signaling settles — eventual consistency even
   // after late answers from the initial negotiation collision.
-  if (settings().ipShield) {
-    let ticks = 0
-    const scheduleRelaxCheck = () => {
-      conn.shieldWatchdog = setTimeout(() => {
-        if (conns.get(remoteId) !== conn) return
-        const state = conn.pc.connectionState
-        if (state === 'connected' || state === 'failed' || state === 'closed') return
-        ticks++
-        if (ticks > 5) return
-        if (!shieldRelaxed) {
-          shieldRelaxed = true
-          dbg('shield relaxed — connectivity fallback', remoteId)
-          useErkama.getState().pushToast(
-            'info',
-            'IP SHIELD AUTO-RELAXED — DIRECT MEDIA ROUTE ENABLED FOR THIS CALL',
-          )
-        }
-        for (const c of conns.values()) {
-          if (c.polite) {
-            // polite side: just mark the restart; the impolite offer
-            // drives renegotiation and the candidate flow.
-            try {
-              c.pc.restartIce()
-            } catch (err) {
-              dbg('shield-relax ice restart failed', err)
-            }
-            continue
-          }
-          const callId = useCall.getState().callId
-          if (!callId) continue
-          void (async () => {
-            try {
-              if (c.pc.signalingState !== 'stable') {
-                dbg('shield-relax tick skipped — signaling busy', c.userId)
-                return
-              }
-              c.pc.restartIce()
-              const offer = await c.pc.createOffer({ iceRestart: true })
-              if (c.pc.signalingState !== 'stable') return // raced — next tick retries
-              await c.pc.setLocalDescription(offer)
-              // Re-pin the quality profile on the fresh senders.
-              applySenderEncodings(c, useCall.getState().quality)
-              rtCallSignal(callId, c.userId, { description: c.pc.localDescription })
-              dbg('shield-relax renegotiation offer sent', c.userId)
-            } catch (err) {
-              dbg('shield-relax renegotiation failed', err)
-            }
-          })()
-        }
-        scheduleRelaxCheck()
-      }, ticks === 0 ? 2000 : 3000) // FIRST tick fast — never make a caller stare at "connecting" for 4.5s+
-    }
-    scheduleRelaxCheck()
+  let ticks = 0
+  const scheduleConnectivityWatchdog = () => {
+    if (conn.shieldWatchdog) clearTimeout(conn.shieldWatchdog)
+    conn.shieldWatchdog = setTimeout(() => {
+      if (conns.get(remoteId) !== conn) return
+      const state = conn.pc.connectionState
+      if (state === 'connected' || state === 'closed') return
+      ticks++
+      if (ticks > 6) return
+      if (settings().ipShield && !shieldRelaxed) {
+        shieldRelaxed = true
+        dbg('shield relaxed — connectivity fallback', remoteId)
+        useErkama.getState().pushToast(
+          'info',
+          'IP SHIELD AUTO-RELAXED — DIRECT MEDIA ROUTE ENABLED FOR THIS CALL',
+        )
+      }
+      for (const c of conns.values()) {
+        forceIceRestart(c, 'watchdog-restart')
+      }
+      scheduleConnectivityWatchdog()
+    }, ticks === 0 ? 2500 : 3000) // FIRST tick fast — never make a caller stare at "connecting" for 4.5s+
   }
+  scheduleConnectivityWatchdog()
 
   const st = useCall.getState()
   const meta: CallPeerMeta = {
@@ -1798,6 +1838,10 @@ rtOnCallEvent({
     if (conn.shieldWatchdog) {
       clearTimeout(conn.shieldWatchdog)
       conn.shieldWatchdog = null
+    }
+    if (conn.disconnectTimer) {
+      clearTimeout(conn.disconnectTimer)
+      conn.disconnectTimer = null
     }
     conns.delete(p.userId)
     delete roster[p.userId]

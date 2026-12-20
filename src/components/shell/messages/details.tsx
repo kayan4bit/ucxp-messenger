@@ -7,9 +7,10 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
-import { Bell, ChevronRight, Download, Lock, Search, ShieldCheck } from 'lucide-react'
+import { Bell, ChevronRight, Download, Lock, Search, ShieldCheck, UserMinus, UserPlus } from 'lucide-react'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
+import { api } from '@/lib/api'
 import { Avatar, GroupAvatar } from '../chrome'
 
 export default function ConversationDetails({
@@ -31,6 +32,58 @@ export default function ConversationDetails({
   const me = useErkama((s) => s.me)
 
   const conv = activeId ? conversations.find((c) => c.id === activeId) : undefined
+  // ── GROUP ROSTER hooks (RULES OF HOOKS: every hook runs BEFORE the
+  // early `!conv` return below — hook order must never differ between
+  // renders, otherwise React tears the component down at runtime).
+  const contacts = useErkama((s) => s.contacts)
+  const loadConversations = useErkama((s) => s.loadConversations)
+  const pushToast = useErkama((s) => s.pushToast)
+  const [memberBusy, setMemberBusy] = React.useState<string | null>(null)
+  const [addPickerOpen, setAddPickerOpen] = React.useState(false)
+  const memberIdsSet = React.useMemo(
+    () => new Set((conv?.members ?? []).map((m) => m.id)),
+    [conv?.members],
+  )
+  const addableContacts = React.useMemo(
+    () => contacts.filter((c) => !memberIdsSet.has(c.user.id)),
+    [contacts, memberIdsSet],
+  )
+
+  const addGroupMemberLive = React.useCallback(
+    async (userId: string) => {
+      if (!conv || memberBusy) return
+      setMemberBusy(userId)
+      try {
+        await api.addGroupMember(conv.id, userId)
+        await loadConversations()
+        pushToast('ok', t('group.addMember') + ' — OK')
+        setAddPickerOpen(false)
+      } catch (err) {
+        pushToast('error', err instanceof Error ? err.message : 'ADD MEMBER FAILED')
+      } finally {
+        setMemberBusy(null)
+      }
+    },
+    [conv, loadConversations, memberBusy, pushToast, t],
+  )
+
+  const kickGroupMemberLive = React.useCallback(
+    async (userId: string) => {
+      if (!conv || memberBusy) return
+      setMemberBusy(userId)
+      try {
+        await api.removeGroupMember(conv.id, userId)
+        await loadConversations()
+        pushToast('ok', t('group.kick') + ' — OK')
+      } catch (err) {
+        pushToast('error', err instanceof Error ? err.message : 'REMOVE FAILED')
+      } finally {
+        setMemberBusy(null)
+      }
+    },
+    [conv, loadConversations, memberBusy, pushToast, t],
+  )
+
   if (!conv) {
     // A conversation is being opened (search / deep link / roster lag) —
     // show an opening skeleton, never the "pick a conversation" copy.
@@ -79,6 +132,16 @@ export default function ConversationDetails({
   const online = other ? presence[other.id] === true : false
   const isVerified = other ? !!verified[other.id] : false
   const memberIds = conv.members.filter((m) => m.id !== me?.id).map((m) => m.id)
+  // GROUP ROSTER — live member management (BUGFIX: this used to exist ONLY
+  // in the unmounted legacy drawer, so the live shell had no way at all to
+  // add or remove group members — the "group chats don't really work" bug).
+  // GOVERNANCE: real server-exposed memberRoles (OWNER/ADMIN/MEMBER) with a
+  // members[0]-is-creator fallback for older DTOs. Members array order broke
+  // this once the roster refreshed in a different order.
+  const ownerId = isGroup ? conv.members[0]?.id ?? null : null
+  const myRole = isGroup && me ? conv.memberRoles?.[me.id] : undefined
+  const amGroupOwner =
+    isGroup && !!me && (myRole === 'OWNER' || myRole === 'ADMIN' || (!conv.memberRoles && me.id === ownerId))
 
   // real shared media from the decrypted thread
   const thread = threads[conv.id]
@@ -150,6 +213,110 @@ export default function ConversationDetails({
             {t('shell.mediaCount', { photos: mediaIds.length, voices: voiceCount })}
           </div>
         </>
+      ) : null}
+
+      {/* ── GROUP MEMBERS (live roster management) ─────────── */}
+      {isGroup ? (
+        <div className="ucxp-details-menu" style={{ marginBottom: 14 }}>
+          <div className="ucxp-eyebrow is-muted" style={{ padding: '2px 14px 8px' }}>
+            {t('shell.membersCount', { count: conv.members.length })}
+          </div>
+          {conv.members.map((m) => (
+            <div
+              key={m.id}
+              className="ucxp-details-menu-item"
+              style={{ cursor: 'default', justifyContent: 'flex-start', gap: 12 }}
+            >
+              <Avatar user={m} size={34} />
+              <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 14 }}>
+                {m.displayName}
+                {m.id === me?.id ? ' · ' + t('common.you') : ''}
+              </span>
+              <span
+                style={{
+                  fontSize: 10,
+                  letterSpacing: '0.08em',
+                  color:
+                    (conv.memberRoles?.[m.id] ?? (m.id === ownerId ? 'OWNER' : 'MEMBER')) !== 'MEMBER'
+                      ? 'var(--ink)'
+                      : 'var(--faint)',
+                  fontWeight:
+                    (conv.memberRoles?.[m.id] ?? (m.id === ownerId ? 'OWNER' : 'MEMBER')) !== 'MEMBER'
+                      ? 700
+                      : 500,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {conv.memberRoles?.[m.id] === 'ADMIN'
+                  ? 'ADMIN'
+                  : (conv.memberRoles?.[m.id] ?? (m.id === ownerId ? 'OWNER' : 'MEMBER')) === 'OWNER'
+                    ? t('group.owner')
+                    : t('group.member')}
+              </span>
+              {amGroupOwner && m.id !== me?.id ? (
+                <button
+                  type="button"
+                  aria-label={`${t('group.kick')} ${m.displayName}`}
+                  title={t('group.kick')}
+                  disabled={memberBusy === m.id}
+                  onClick={() => void kickGroupMemberLive(m.id)}
+                  className="ucxp-iconbtn"
+                  style={{ width: 30, height: 30 }}
+                >
+                  <UserMinus strokeWidth={2} style={{ width: 14, height: 14 }} />
+                </button>
+              ) : null}
+            </div>
+          ))}
+          {amGroupOwner ? (
+            addPickerOpen ? (
+              <div style={{ padding: '6px 0 2px' }}>
+                {addableContacts.length === 0 ? (
+                  <p style={{ fontSize: 12, color: 'var(--muted)', padding: '4px 14px' }}>
+                    {t('group.allContactsIn')}
+                  </p>
+                ) : (
+                  addableContacts.slice(0, 10).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      disabled={memberBusy === c.user.id}
+                      aria-label={`${t('group.addMember')} ${c.user.displayName}`}
+                      title={t('group.addMember')}
+                      onClick={() => void addGroupMemberLive(c.user.id)}
+                      className="ucxp-details-menu-item"
+                    >
+                      <Avatar user={c.user} size={30} />
+                      <span style={{ flex: 1, textAlign: 'left', fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {c.user.displayName}
+                      </span>
+                      <UserPlus strokeWidth={2} className="ucxp-chev" />
+                    </button>
+                  ))
+                )}
+                <button
+                  type="button"
+                  className="ucxp-details-menu-item"
+                  onClick={() => setAddPickerOpen(false)}
+                >
+                  <span style={{ flex: 1, textAlign: 'left', fontSize: 13, color: 'var(--muted)' }}>
+                    {t('common.cancel')}
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="ucxp-details-menu-item"
+                onClick={() => setAddPickerOpen(true)}
+              >
+                <UserPlus strokeWidth={2} />
+                {t('group.addMember')}
+                <ChevronRight strokeWidth={2.2} className="ucxp-chev" />
+              </button>
+            )
+          ) : null}
+        </div>
       ) : null}
 
       <div className="ucxp-details-menu">

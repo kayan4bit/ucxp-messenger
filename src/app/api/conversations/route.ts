@@ -93,6 +93,10 @@ async function buildConversationDTO(
     createdAt: conv.createdAt.toISOString(),
     updatedAt: conv.updatedAt.toISOString(),
     members: conv.members.map((m) => toPublicUser(m.user)),
+    // GROUP GOVERNANCE — expose each member's role (OWNER/ADMIN/MEMBER) so
+    // the client renders real permissions instead of guessing the creator
+    // from array order (which reordering broke).
+    memberRoles: Object.fromEntries(conv.members.map((m) => [m.userId, m.role])),
     keyHolders,
     keyVersion,
     keyEpoch: conv.keyEpoch,

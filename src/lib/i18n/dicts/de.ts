@@ -9,6 +9,7 @@ import type { Dict } from './en'
 export const de: Dict = {
   // ── common buttons / states ──
   'common.save': 'Speichern',
+  'common.you': 'Du',
   'common.cancel': 'Abbrechen',
   'common.close': 'Schließen',
   'common.panelCrash': 'Dieses Panel hat einen unerwarteten Fehler',

@@ -100,7 +100,11 @@ export async function POST(req: NextRequest) {
         isPublic: true,
         topic: topic || null,
         joinCode,
-        members: { create: [{ userId: me.id }] },
+        // GOVERNANCE FIX: the creator MUST be OWNER. This route forgot the
+        // role, so community creators were MEMBERs forever — nobody could
+        // ever add/kick members or govern the community (the group roster
+        // UI hides member management from non-governors).
+        members: { create: [{ userId: me.id, role: 'OWNER' }] },
       },
     })
 

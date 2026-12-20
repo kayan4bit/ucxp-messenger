@@ -11,6 +11,7 @@ import type { Dict } from './en'
 export const ar: Dict = {
   // ── common buttons / states ──
   'common.save': 'حفظ',
+  'common.you': 'أنت',
   'common.cancel': 'إلغاء',
   'common.close': 'إغلاق',
   'common.panelCrash': 'تعرض هذا القسم لخطأ غير متوقع',
