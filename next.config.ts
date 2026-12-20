@@ -75,7 +75,10 @@ const nextConfig: NextConfig = {
               `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${process.env.NODE_ENV === 'production' ? '' : " 'unsafe-eval'"}`,
               "style-src 'self' 'unsafe-inline'",
               "font-src 'self'",
-              "img-src 'self' data: blob: https://media*.giphy.com https://upload.wikimedia.org https://thumb.wikimedia.org",
+              // `https://media*.giphy.com` is not a valid CSP host-source and
+              // browsers dropped the whole entry; GIPHY serves media from
+              // media0..media4.giphy.com, so wildcard the subdomain properly.
+              "img-src 'self' data: blob: https://*.giphy.com https://upload.wikimedia.org https://thumb.wikimedia.org",
               "media-src 'self' blob: data:",
               "connect-src 'self'",
               "worker-src 'self'",

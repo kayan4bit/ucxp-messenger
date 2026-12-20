@@ -1,0 +1,50 @@
+// Regression test: a /api/socket-auth call that never answers must NOT kill
+// the relay. Before the fix the discarded `.finally()` promise rejected
+// unhandled and Node exited, taking live updates down for every user until the
+// supervisor restarted the process.
+//
+//   node tests/relay-auth-timeout.mjs
+//
+// Requires port 3005 (the relay's gateway-contract port) to be free, so stop
+// the gateway/serve.mjs first. Takes ~25s.
+import net from 'node:net'
+import { spawn } from 'node:child_process'
+import { io } from 'socket.io-client'
+
+const BLACKHOLE = 3999
+const sockets = []
+const hole = net.createServer((s) => sockets.push(s)) // accept, never reply
+await new Promise((r) => hole.listen(BLACKHOLE, '127.0.0.1', r))
+
+const relay = spawn('node', ['--import', 'tsx', 'mini-services/erkama-realtime/index.ts'], {
+  cwd: '/workspace/project/ucxp-messenger',
+  env: { ...process.env, UCXP_SOCKET_AUTH_URL: `http://127.0.0.1:${BLACKHOLE}/api/socket-auth` },
+  stdio: ['ignore', 'pipe', 'pipe'],
+})
+let out = ''
+relay.stdout.on('data', (d) => { out += d })
+relay.stderr.on('data', (d) => { out += d })
+let exited = null
+relay.on('exit', (code) => { exited = code })
+
+await new Promise((r) => setTimeout(r, 6000))
+if (exited !== null) { console.log('FAIL: relay exited before test', exited, out); process.exit(1) }
+
+const sock = io('http://127.0.0.1:3005', { transports: ['websocket'], reconnection: false })
+await new Promise((r) => sock.on('connect', r))
+sock.emit('erk:auth', { token: 'deadbeef' })
+
+const started = Date.now()
+await new Promise((r) => {
+  sock.on('erk:auth:error', () => r())
+  sock.on('disconnect', () => r())
+  setTimeout(r, 30000)
+})
+const elapsed = Math.round((Date.now() - started) / 1000)
+console.log('auth settled after', elapsed + 's')
+await new Promise((r) => setTimeout(r, 3000))
+console.log('relay still alive:', exited === null)
+console.log('crashed with unhandled rejection:', /triggerUncaughtException|DOMException/.test(out))
+console.log('log tail:', out.trim().split('\n').slice(-3).join(' | '))
+sock.close(); relay.kill('SIGKILL'); hole.close(); sockets.forEach((s) => s.destroy())
+process.exit(exited === null ? 0 : 1)

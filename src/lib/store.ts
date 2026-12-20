@@ -10,6 +10,7 @@
 
 import { create } from 'zustand'
 import * as e2ee from '@/lib/e2ee/core'
+import { loadLastConversation, saveLastConversation } from '@/lib/last-conversation'
 import {
   eciesOpenWithLink,
   eciesSealToLink,
@@ -1150,6 +1151,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     const myId = get().me?.id
     lsRemoveUser(LS_ROOMKEYS_BASE, myId)
     lsRemoveUser(LS_VERIFIED_BASE, myId)
+    saveLastConversation(myId, null)
     if (myId) {
       try {
         window.localStorage.removeItem(`${LS_ROOMKEYS_BASE}.enc.${myId}`)
@@ -1330,6 +1332,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       clearVault()
       lsRemoveUser(LS_ROOMKEYS_BASE, get().me?.id)
       lsRemoveUser(LS_VERIFIED_BASE, get().me?.id)
+      saveLastConversation(get().me?.id, null)
       // SECURITY (audit C1-F3): ratchet chains + X3DH prekey privates also
       // die with the account on this device.
       lsRemoveUser(LS_RATCHET_BASE, get().me?.id)
@@ -1475,6 +1478,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
 
   async openConversation(id) {
     set({ activeId: id })
+    saveLastConversation(get().me?.id, id)
     rtJoin(id)
 
     if (!get().threads[id]?.messages?.length) {
@@ -2905,8 +2909,13 @@ async function postAuthInit(set: SetState, get: GetState) {
   // sees the complete up-to-date state (messages sent while away included).
   await get().loadConversations()
   await get().loadContacts()
-  const { activeId } = get()
-  if (activeId) void get().openConversation(activeId)
+  const current = get()
+  // Reload with nothing selected: restore the thread the user had open, but
+  // only if it still exists for THIS account (conversation may be gone).
+  const restoreId = current.activeId ?? loadLastConversation(current.me?.id)
+  if (restoreId && current.conversations.some((c) => c.id === restoreId)) {
+    void get().openConversation(restoreId)
+  }
 }
 
 /**

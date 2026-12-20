@@ -40,7 +40,7 @@ export function OfflineBanner() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 top-0 z-[160] flex justify-center pt-[calc(env(safe-area-inset-top)+6px)]"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-[160] flex justify-center pb-[calc(env(safe-area-inset-bottom)+6px)]"
       role="status"
       aria-live="polite"
     >

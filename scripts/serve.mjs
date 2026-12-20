@@ -53,15 +53,37 @@ function launch(name, command, args, env, { fatal = false } = {}) {
   child.on('exit', (code, signal) => {
     log(`${name} exited (code=${code ?? 'null'} signal=${signal ?? 'none'})`)
     // A dead web app is fatal. A dead relay is not: messaging keeps working,
-    // only live delivery / calls degrade, so keep serving.
+    // only live delivery / calls degrade, so keep serving — and bring the
+    // relay back, otherwise a single crash silences every client until the
+    // whole container is recycled.
     if (fatal && signal === null) shutdown(code ?? 1)
+    if (!fatal && !stopping) restart(name, command, args, env, { fatal })
   })
   child.on('error', (err) => log(`${name} failed to start: ${err.message}`))
   children.push({ name, child })
   return child
 }
 
+const restarts = new Map()
+
+function restart(name, command, args, env, opts) {
+  const attempt = (restarts.get(name) ?? 0) + 1
+  restarts.set(name, attempt)
+  if (attempt > 8) {
+    log(`${name} keeps exiting — giving up after 8 restarts`)
+    return
+  }
+  const delay = Math.min(1000 * 2 ** (attempt - 1), 30_000)
+  log(`${name} restarting in ${Math.round(delay / 1000)}s (attempt ${attempt})`)
+  setTimeout(() => {
+    if (!stopping) launch(name, command, args, env, opts)
+  }, delay).unref()
+}
+
+let stopping = false
+
 function shutdown(code = 0) {
+  stopping = true
   for (const { child } of children) {
     if (!child.killed) child.kill('SIGTERM')
   }

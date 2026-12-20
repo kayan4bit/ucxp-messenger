@@ -24,6 +24,7 @@ import { db } from '@/lib/db'
 import { scryptSync } from 'crypto'
 import { issueTotpLoginToken } from '@/lib/totp'
 import { pushSecurityAlert } from '@/lib/push'
+import { ensureProfile } from '@/lib/profile'
 import type { User } from '@prisma/client'
 
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/
@@ -125,6 +126,8 @@ export async function POST(req: NextRequest) {
       await db.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } })
     }
     logSecurityEvent(user.id, 'LOGIN_OK', 'VAULT UNLOCKED WITH CORRECT PASSWORD')
+    // Self-heal: accounts that predate the profile mirror get their row here.
+    await ensureProfile(user.id)
     // Durability heartbeat — refreshes the ledger/disk snapshot if stale
     // (throttled internally to one SYNC per 6h; costless on warm accounts).
     void signalAccount(user, 'SYNC')

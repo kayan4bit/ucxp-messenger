@@ -18,6 +18,7 @@ import { parseSettings, RegisterBody, AuthPayload } from '@/lib/contracts'
 import { appendKeyTransparency } from '@/lib/auth'
 import { signalAccount } from '@/lib/account-durability'
 import { writeUserFile, writeMailboxFile } from '@/lib/entity-store'
+import { ensureProfile } from '@/lib/profile'
 import { db } from '@/lib/db'
 
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/
@@ -174,6 +175,9 @@ export async function POST(req: NextRequest) {
       },
     })
 
+    // 1:1 profile mirror — without it the account has no profile row to
+    // read/patch or to cascade-delete.
+    await ensureProfile(user.id)
     logSecurityEvent(user.id, 'LOGIN_OK', 'ACCOUNT CREATED — FRESH E2EE IDENTITY GENERATED')
     if (isOwnerUsername(username)) {
       logSecurityEvent(user.id, 'OWNER_CLAIM', 'OWNER HANDLE CLAIMED IN FIRST-RUN BOOTSTRAP WINDOW (PRISTINE DATABASE)')

@@ -87,7 +87,17 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
     // Auth handshake required by the realtime service (10s window)
     s.emit('erk:auth', { token })
   })
-  s.on('disconnect', () => handlers.onConnectChange?.(false))
+  s.on('disconnect', (reason) => {
+    handlers.onConnectChange?.(false)
+    // socket.io never auto-reconnects after a SERVER-initiated disconnect, and
+    // the relay drops sockets whose auth timed out. Without this the UI stayed
+    // "REALTIME OFFLINE" until a full page reload.
+    if (reason === 'io server disconnect') {
+      setTimeout(() => {
+        if (socket === s) s.connect()
+      }, 2500)
+    }
+  })
   s.io.on('reconnect', () => {
     handlers.onConnectChange?.(true)
     s.emit('erk:auth', { token })

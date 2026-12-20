@@ -6,27 +6,54 @@ const globalForPrisma = globalThis as unknown as {
   prismaReady: Promise<void> | undefined
 }
 
+/**
+ * The pooler URL ships with `connection_limit=1`, which serialises every query
+ * in the process: a page that needs 20 round trips then takes 20 x ~100ms of
+ * pooler latency, and concurrent users queue behind each other. Serverless
+ * hosts must stay at 1 (many instances, one shared pooler); long-running
+ * containers get a real pool. Override with DATABASE_CONNECTION_LIMIT.
+ */
+function runtimeDatabaseUrl(raw: string): string {
+  try {
+    const url = new URL(raw)
+    const fallback = process.env.VERCEL ? '1' : '10'
+    url.searchParams.set(
+      'connection_limit',
+      process.env.DATABASE_CONNECTION_LIMIT ?? fallback,
+    )
+    if (!url.searchParams.has('pool_timeout')) url.searchParams.set('pool_timeout', '20')
+    return url.toString()
+  } catch {
+    return raw
+  }
+}
+
 function createClient(): PrismaClient {
   // Never log ciphertext payloads or authentication parameters by default.
   const base: Prisma.PrismaClientOptions =
     process.env.DEBUG_DB_QUERIES === '1' ? { log: ['query'] } : {}
 
-  // Cloudflare Workers (and any runtime without the native query engine) route
-  // Prisma through the pg driver adapter. Node, Docker and the Node serverless
-  // hosts keep the default engine — same client, same queries, no behavioural
-  // difference in the application layer.
-  if (process.env.UCXP_PG_ADAPTER === '1') {
-    const connectionString = process.env.DATABASE_URL
-    if (!connectionString) {
-      throw new Error('[DATABASE] DATABASE_URL must be set when UCXP_PG_ADAPTER=1')
+  const rawUrl = process.env.DATABASE_URL
+
+  // Measured against this project's Supabase pooler: the native query engine
+  // costs ~527ms per statement, the pg driver adapter ~107ms for the identical
+  // query. That 5x gap is what made a conversation list take half a minute.
+  // The adapter is therefore the DEFAULT on every runtime (it is also the only
+  // option on Workers/edge). UCXP_PG_ADAPTER=0 restores the native engine.
+  if (process.env.UCXP_PG_ADAPTER !== '0') {
+    if (!rawUrl) {
+      throw new Error('[DATABASE] DATABASE_URL must be set when the pg adapter is enabled')
     }
+    const max = Number(process.env.DATABASE_CONNECTION_LIMIT ?? (process.env.VERCEL ? 1 : 10))
     return new PrismaClient({
       ...base,
-      adapter: new PrismaPg({ connectionString, max: 5 }),
+      adapter: new PrismaPg({ connectionString: runtimeDatabaseUrl(rawUrl), max }),
     })
   }
 
-  return new PrismaClient(base)
+  return new PrismaClient(
+    rawUrl ? { ...base, datasources: { db: { url: runtimeDatabaseUrl(rawUrl) } } } : base,
+  )
 }
 
 export const db = globalForPrisma.prisma ?? createClient()
