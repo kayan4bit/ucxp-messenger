@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#a9c6e8',
+  themeColor: '#ffffff',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -41,19 +41,12 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* Inter — the design's typeface (400..800) */}
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-          rel="stylesheet"
-        />
         {/* THEME ENGINE — pre-paint restore (no flash). The theme id
             lives in localStorage['ucxp.theme']; the [data-theme] token
             blocks in globals.css do the rest. Runs before first paint. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('ucxp.theme');if(t){document.documentElement.dataset.theme=t;var m=localStorage.getItem('ucxp.theme-mode')||'light';document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(m)}}catch(e){}`,
+            __html: `try{var t=localStorage.getItem('ucxp.theme')||'nothing-red-inverse';document.documentElement.dataset.theme=t;var m=localStorage.getItem('ucxp.theme-mode')||'light';document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(m)}catch(e){}`,
           }}
         />
       </head>
@@ -69,11 +62,11 @@ export default function RootLayout({
               alignItems: 'center',
               justifyContent: 'center',
               gap: 12,
-              background: '#a9c6e8',
+              background: '#ffffff',
               color: '#18232f',
               textAlign: 'center',
               padding: 24,
-              fontFamily: 'Inter, system-ui, sans-serif',
+              fontFamily: 'ui-sans-serif, system-ui, sans-serif',
             }}
           >
             <span style={{ fontSize: 30, fontWeight: 800, letterSpacing: '-0.02em' }}>ucxp</span>

@@ -6,25 +6,15 @@ _Last updated: 2026-11-25 (privacy-system release). Every claim here mirrors the
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ LIVE DEPLOYMENT (platform)                                           │
-│  /app/start.sh → Caddy(:81) ──► next-service-dist/server.js (:3000)  │
-│                              └─► mini-service erkama-realtime (:3005)│
-│  DB: /app/db/custom.db (SQLite/WAL) + db/accounts/*.json mirrors     │
-└───────────────▲──────────────────────────────────────────────────────┘
-                │ live→workspace auto-sync (60s, scripts/auto-sync-live.mjs)
-┌───────────────┴──────────────────────────────────────────────────────┐
-│ WORKSPACE (this repo, sandbox)                                       │
-│  dev server: bun run dev (next dev -p 3000)                          │
-│  relay: mini-services/erkama-realtime (bun --hot, port 3005)         │
-│  watchdog + durability boot hooks (instrumentation.ts)               │
+│ HOSTED DEPLOYMENT (Render / Railway)                                 │
+│  Next.js app + existing realtime relay                               │
+│  Supabase PostgreSQL via Prisma; local file mirrors are secondary    │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- The platform deploys the workspace on commit: it packages `next-service-dist`
-  (standalone Next output) + `db/` + `start.sh` and boots it behind Caddy.
-- Deploy failure mode history: a sandbox reboot mid-deploy kills the pipeline
-  (`/tmp/boot-timeline.log`), while the packaged artifact itself boots fine —
-  verified by simulation on 2026-11-25 (Ready in 181 ms, 5 users intact).
+- Render and Railway blueprints are included. Their free tiers do not provide
+  durable local file storage; see
+  [OPERATIONS.md](OPERATIONS.md#2-supabase-render-and-railway-deployment).
 
 ## 2. Process map
 
@@ -33,8 +23,7 @@ _Last updated: 2026-11-25 (privacy-system release). Every claim here mirrors the
 | Next.js app (dev/prod) | 3000 | `src/app/**` | UI + all REST APIs |
 | erkama-realtime relay | 3005 | `mini-services/erkama-realtime/index.ts` | socket.io presence/typing/receipts/call signaling |
 | Caddy gateway | 81 | `Caddyfile` | single external port; `?XTransformPort=` pinned to 3000/3005 |
-| auto-sync daemon | — | `scripts/auto-sync-live.mjs` | pulls live DB → workspace every 60 s (tombstone-aware) |
-| watchdog | — | `scripts/watchdog.sh` | supervises dev server + sync daemon |
+| durability hooks | — | `src/instrumentation.ts` | verify PostgreSQL schema and reconcile available local account snapshots |
 
 ## 3. Frontend architecture
 
@@ -96,7 +85,7 @@ Server enforcement points (all verified by `scripts/privacy-enforcement-test.mjs
 
 ## 6. Data durability (why "the JSONs" exist)
 
-- `db/custom.db` — primary SQLite (WAL mode).
+- Supabase PostgreSQL — primary store for Prisma-backed account and chat records.
 - `db/accounts/<userId>.json|.snap` — per-user account snapshots written by the
   hash-chained AccountLedger reconcile (boot) — survive DB wipes.
 - `db/messages/<userId>.json` — per-user mailbox tiers (contacts/conversations/
@@ -110,7 +99,7 @@ Server enforcement points (all verified by `scripts/privacy-enforcement-test.mjs
 ## 7. Dependency inventory (runtime)
 
 - next 16.x (standalone output), react 19, zustand, socket.io-client
-- @prisma/client 6 (SQLite), web-push, z-ai-web-dev-sdk (server-only, moderation review)
+- @prisma/client 6 (PostgreSQL), web-push, z-ai-web-dev-sdk (server-only, moderation review)
 - @mediapipe/tasks-vision 1.2.3 (client, lazy-loaded — self-hosted assets)
 - lucide-react, date-fns, tailwind 4 toolchain
 - Dev: bun, eslint 9 flat config, typescript 5

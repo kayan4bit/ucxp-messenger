@@ -13,10 +13,10 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   reactStrictMode: false,
-  // Keep the Turbopack dev server inside the 4GB sandbox budget so the
-  // Linux OOM killer never reaps it (this was silently killing the live site).
+  // Let Turbopack shed cached work when memory pressure rises in constrained
+  // deployment containers.
   experimental: {
-    turbopackMemoryLimit: 1024,
+    turbopackMemoryEviction: "auto",
   },
   // ── SECURITY HEADERS (hardening pass) ─────────────────────
   // applied to every route including /api — defense in depth on top of the
@@ -73,8 +73,8 @@ const nextConfig: NextConfig = {
               // on-device AI privacy) needs WebAssembly compilation. This
               // token permits ONLY wasm compilation — JS eval stays blocked.
               `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${process.env.NODE_ENV === 'production' ? '' : " 'unsafe-eval'"}`,
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              "font-src 'self' https://fonts.gstatic.com",
+              "style-src 'self' 'unsafe-inline'",
+              "font-src 'self'",
               "img-src 'self' data: blob: https://media*.giphy.com https://upload.wikimedia.org https://thumb.wikimedia.org",
               "media-src 'self' blob: data:",
               "connect-src 'self'",

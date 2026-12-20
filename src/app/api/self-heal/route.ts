@@ -15,7 +15,7 @@
 //  H5 zombie prekeys       — Prekey rows for deleted users
 //  H6 owner self-heal      — owner must never be BANNED (structural immunity)
 //  H7 KT chain head        — the ledger count must match the KT count per user
-//  H8 WAL checkpoint       — checkpoint + quick_check on the SQLite file
+//  H8 database connectivity — verify the PostgreSQL connection is responsive
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from 'next/server'
 import {
@@ -152,17 +152,16 @@ export async function POST(req: NextRequest) {
       results.push({ check: 'H7 KT chain parity', status: 'fail', detail: String(e) })
     }
 
-    // H8 — SQLite integrity
+    // H8 — PostgreSQL connectivity
     try {
-      // PRAGMAs RETURN result rows in SQLite — must go through queryRaw,
-      // not executeRaw (which rejects row-returning statements).
-      await db.$queryRawUnsafe('PRAGMA wal_checkpoint(TRUNCATE)')
-      const q = await db.$queryRawUnsafe('PRAGMA quick_check') as unknown[]
-      const q0 = q[0] === undefined || q[0] === null ? 'no result' : JSON.stringify(q[0])
-      const ok = q0.includes('ok')
-      results.push({ check: 'H8 SQLite integrity', status: ok ? 'ok' : 'fail', detail: ok ? 'quick_check ok, WAL checkpointed' : q0 })
+      await db.$queryRaw`SELECT 1`
+      results.push({ check: 'H8 PostgreSQL connectivity', status: 'ok', detail: 'database query succeeded' })
     } catch (e) {
-      results.push({ check: 'H8 SQLite integrity', status: 'fail', detail: String(e) })
+      results.push({
+        check: 'H8 PostgreSQL connectivity',
+        status: 'fail',
+        detail: e instanceof Error ? e.name : 'unknown database error',
+      })
     }
 
     // H9 — OWNERLESS GROUPS: every GROUP conversation must have at least one

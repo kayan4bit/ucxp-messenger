@@ -377,10 +377,9 @@ export function errorResponse(err: unknown): NextResponse {
   ) {
     return NextResponse.json({ error: 'ALREADY EXISTS' }, { status: 409 })
   }
-  // AUDIT C5-L6: log the error TYPE + message only — the raw error object can
-  // embed Prisma query arguments (emails, usernames, ids) and must not go to
-  // logs wholesale. Details live in err.stack when really needed.
-  const label = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+  // Prisma messages may include bound values or query arguments; keep PII and
+  // credentials out of production logs.
+  const label = err instanceof Error ? err.name : 'UnknownError'
   console.error('[ERKAMA API]', label)
   return NextResponse.json({ error: 'INTERNAL ERROR' }, { status: 500 })
 }
@@ -653,8 +652,13 @@ export async function appendKeyTransparency(
         data: { userId, seq, identityKey: identityCanonical, signingKey: signingCanonical, prevHash, hash },
       })
     })
-  } catch {
-    /* transparency is best-effort — never block auth flows */
+  } catch (err) {
+    // Keep auth available when the audit chain is temporarily unavailable,
+    // but do not silently claim that the key was recorded.
+    console.error(
+      '[KEY-TRANSPARENCY] append failed:',
+      err instanceof Error ? err.name : 'unknown error',
+    )
   }
 }
 
