@@ -145,6 +145,10 @@ export function isConnected(): boolean {
 export function rtJoin(conversationId: string) {
   socket?.emit('erk:join', { conversationId })
 }
+/** Re-run the auth handshake on a live socket (transient auth-error retry). */
+export function rtReauth(token: string) {
+  socket?.emit('erk:auth', { token })
+}
 export function rtTyping(conversationId: string, isTyping: boolean) {
   socket?.emit('erk:typing', { conversationId, isTyping })
 }

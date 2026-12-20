@@ -50,21 +50,34 @@ import { useCall } from '@/lib/calls'
 import { Avatar, GroupAvatar } from '../chrome'
 
 const VOICE_MAX_MS = 120_000
-const DRAFTS_KEY = 'ucxp.drafts'
+// AUDIT FIX (cross-account plaintext leak): drafts are PER-USER — the key
+// embeds the account id. The old single global 'ucxp.drafts' blob meant a
+// second account on a shared device restored the first account's UNSENT
+// plaintext. saveDraft/loadDraftsMap take the userId; logout()/deleteAccount()
+// already wipe the same scoped key (ucxp.drafts.${id}).
+const DRAFTS_KEY_BASE = 'ucxp.drafts'
 
-function loadDraftsMap(): Record<string, string> {
+function draftsKey(meId: string | null | undefined): string | null {
+  return meId ? `${DRAFTS_KEY_BASE}.${meId}` : null // no identity — persist nothing
+}
+
+function loadDraftsMap(meId: string | null | undefined): Record<string, string> {
+  const key = draftsKey(meId)
+  if (!key) return {}
   try {
-    return JSON.parse(window.localStorage.getItem(DRAFTS_KEY) ?? '{}') as Record<string, string>
+    return JSON.parse(window.localStorage.getItem(key) ?? '{}') as Record<string, string>
   } catch {
     return {}
   }
 }
-function saveDraft(convId: string, text: string) {
+function saveDraft(meId: string | null | undefined, convId: string, text: string) {
+  const key = draftsKey(meId)
+  if (!key) return
   try {
-    const map = loadDraftsMap()
+    const map = loadDraftsMap(meId)
     if (text) map[convId] = text
     else delete map[convId]
-    window.localStorage.setItem(DRAFTS_KEY, JSON.stringify(map))
+    window.localStorage.setItem(key, JSON.stringify(map))
   } catch {
     /* private mode */
   }
@@ -398,7 +411,7 @@ function Composer({
 
   // restore persisted draft on conversation switch
   React.useEffect(() => {
-    setDraft(loadDraftsMap()[convId] ?? '')
+    setDraft(loadDraftsMap(useErkama.getState().me?.id)[convId] ?? '')
     setTtl(useErkama.getState().me?.settings.defaultTtl ?? 0)
     setPlusOpen(false)
     setEmojiOpen(false)
@@ -436,7 +449,7 @@ function Composer({
 
   function onDraft(v: string) {
     setDraft(v)
-    saveDraft(convId, v)
+    saveDraft(useErkama.getState().me?.id, convId, v)
     autoGrow()
     const now = Date.now()
     if (now - lastTypingRef.current > 2200) {
@@ -457,7 +470,7 @@ function Composer({
       const sent = await sendText(text, ttl, replyTo?.id ?? null)
       if (sent) {
         setDraft('')
-        saveDraft(convId, '')
+        saveDraft(useErkama.getState().me?.id, convId, '')
         if (taRef.current) taRef.current.style.height = 'auto'
         onClearReply()
         setTyping(false)
@@ -496,7 +509,7 @@ function Composer({
       }
       if (sent) {
         setDraft('')
-        saveDraft(convId, '')
+        saveDraft(useErkama.getState().me?.id, convId, '')
         if (taRef.current) taRef.current.style.height = 'auto'
         setTyping(false)
       }
@@ -1374,7 +1387,7 @@ export default function ChatPane({
               {showDay ? <span className="ucxp-day">{fmtDay(m.createdAt)}</span> : null}
 
               {m.kind === 'SYSTEM' ? (
-                <span className="ucxp-syspill">{pt ?? t('bubble.system')}</span>
+                <span className="ucxp-syspill">{pt ?? t('bubble.systemEvent')}</span>
               ) : (
                 <div
                   className={`ucxp-msg ${mine ? 'out' : 'in'}${streakFirst ? ' is-streak-first' : ''}${
