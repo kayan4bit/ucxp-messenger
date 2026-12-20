@@ -28,11 +28,11 @@ export function WalkByGuardLayer() {
   useEffect(() => {
     if (!enabled) {
       // Toggle flipped OFF (or logged out) — stop the camera immediately.
+      // No state reset needed: the component renders null when disabled.
       if (walkByGuard.isRunning()) {
         walkByGuard.stop('GUARD DISABLED')
         logLocalSystemEvent('WALK-BY GUARD OFF')
       }
-      setVeiled(false)
       return
     }
 
