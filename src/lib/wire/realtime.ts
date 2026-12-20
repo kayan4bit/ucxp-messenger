@@ -11,11 +11,21 @@
 import { io, type Socket } from 'socket.io-client'
 import { getToken } from './api'
 
+export interface CallSignal {
+  type: 'offer' | 'answer' | 'ice' | 'accept' | 'reject' | 'hangup' | 'busy'
+  conversationId: string
+  to: string
+  video: boolean
+  sdp?: string
+  candidate?: RTCIceCandidateInit
+}
+
 export interface RealtimeHandlers {
   onNotify?: (data: { type: string; conversationId?: string; payload?: string }) => void
   onTyping?: (data: { conversationId: string; userId: string }) => void
   onRead?: (data: { conversationId: string }) => void
   onPresence?: (data: { online: string[] }) => void
+  onCall?: (data: CallSignal & { from: string }) => void
   onConnectChange?: (connected: boolean) => void
   onAuthError?: () => void
 }
@@ -79,6 +89,12 @@ export function rtConnect(): void {
   socket.on('ucxp:presence', (data: { online: string[] }) => {
     handlers.onPresence?.(data)
   })
+
+  // Call signaling relay (WebRTC SDP/ICE — Wire's calling model:
+  // metadata through the relay, media peer-to-peer).
+  socket.on('ucxp:call', (data: CallSignal & { from: string }) => {
+    handlers.onCall?.(data)
+  })
 }
 
 export function rtTyping(conversationId: string): void {
@@ -87,6 +103,11 @@ export function rtTyping(conversationId: string): void {
 
 export function rtRead(conversationId: string): void {
   socket?.emit('ucxp:read', { conversationId })
+}
+
+/** Sends a call-signaling frame to a specific peer user. */
+export function rtCall(signal: CallSignal): void {
+  socket?.emit('ucxp:call', signal)
 }
 
 export function rtDisconnect(): void {

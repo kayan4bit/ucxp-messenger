@@ -1,4 +1,9 @@
-// GET /api/assets/:id — owner-only asset download from db/assets/<id>.
+// GET /api/assets/:id — authenticated asset download from db/assets/<id>.
+// Wire asset model: the blob on the server is OPAQUE client-encrypted
+// ciphertext (AES-GCM sealed in the browser); the decryption key never
+// touches the server — it travels only inside the Proteus E2EE envelope.
+// Any authenticated user may therefore fetch the blob; without the key
+// from the conversation it is unreadable bytes.
 import { readFile } from 'node:fs/promises'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
@@ -12,7 +17,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const asset = await db.asset.findUnique({ where: { id } })
     if (!asset) throw new HttpError(404, 'ASSET NOT FOUND')
-    if (asset.ownerId !== me.id) throw new HttpError(403, 'NOT YOUR ASSET')
+    // No owner check: blobs are client-encrypted ciphertext (Wire model).
+    // requireUser above already proves the caller is authenticated.
 
     let file: Buffer
     try {

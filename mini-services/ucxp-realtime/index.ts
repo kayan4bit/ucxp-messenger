@@ -20,6 +20,20 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'http'
 import { Server, type Socket } from 'socket.io'
 
+// Bun auto-loads .env from the CWD only; this service's cwd is its own
+// folder, so load the project-root .env explicitly (REALTIME_SECRET).
+try {
+  const envText = await Bun.file(new URL('../../.env', import.meta.url)).text()
+  for (const line of envText.split('\n')) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/)
+    if (m && process.env[m[1]] === undefined) {
+      process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+    }
+  }
+} catch {
+  // No root .env — run with ambient environment only.
+}
+
 const SOCKET_PORT = 3005
 const CONTROL_PORT = 3006
 const NEXT_ORIGIN = 'http://127.0.0.1:3000'
@@ -126,6 +140,30 @@ io.on('connection', (socket: Socket) => {
     }
   })
 
+  // Call signaling (WebRTC SDP/ICE relay — Wire's calling model:
+  // signaling metadata through the relay, media peer-to-peer, so
+  // the relay never touches call media at all).
+  socket.on(
+    'ucxp:call',
+    (data: { type?: string; conversationId?: string; to?: string; video?: boolean; sdp?: string; candidate?: unknown }) => {
+      const userId = sockUser.get(socket.id)
+      const to = data?.to
+      if (!userId || !to || !data?.type) return
+      // Only relay to peers who actually share a conversation with us.
+      const roster = rosters.get(socket.id) ?? {}
+      const shared = Object.values(roster).some(members => members.includes(to))
+      if (!shared) return
+      io.to(`user:${to}`).emit('ucxp:call', {
+        type: data.type,
+        conversationId: data.conversationId,
+        from: userId,
+        video: data.video ?? false,
+        sdp: data.sdp,
+        candidate: data.candidate,
+      })
+    },
+  )
+
   socket.on('disconnect', () => {
     const userId = sockUser.get(socket.id)
     sockUser.delete(socket.id)
@@ -185,7 +223,6 @@ const control = createServer((req: IncomingMessage, res: ServerResponse) => {
 })
 
 control.listen(CONTROL_PORT, '127.0.0.1', () => {
-  // eslint-disable-next-line no-console
   console.log(`[ucxp-realtime] relay on :${SOCKET_PORT} (engine.io path "/"), control on 127.0.0.1:${CONTROL_PORT}`)
 })
 

@@ -26,7 +26,7 @@ export type Content =
       h?: number
     }
   | { t: 'edit'; ref: string; body: string }
-  | { t: 'react'; ref: string; emoji: string }
+  | { t: 'react'; ref: string; emoji: string; on?: boolean }
   | { t: 'del'; ref: string }
 
 export interface RenderedMessage extends ChatMessage {
@@ -128,12 +128,16 @@ export function applyContentOp(list: RenderedMessage[], op: Content, senderUserI
     const target = list.find(m => m.id === op.ref)
     if (target) {
       const users = target.reactions[op.emoji] ?? []
-      if (users.includes(senderUserId)) {
+      const has = users.includes(senderUserId)
+      // Intent-carrying ops (on) converge on every device; legacy
+      // toggle ops (on === undefined) behave as flips.
+      const shouldHave = op.on ?? !has
+      if (shouldHave && !has) {
+        target.reactions[op.emoji] = [...users, senderUserId]
+      } else if (!shouldHave && has) {
         const next = users.filter(u => u !== senderUserId)
         if (next.length) target.reactions[op.emoji] = next
         else delete target.reactions[op.emoji]
-      } else {
-        target.reactions[op.emoji] = [...users, senderUserId]
       }
     }
   }

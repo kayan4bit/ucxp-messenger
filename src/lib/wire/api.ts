@@ -120,6 +120,9 @@ export const wireApi = {
   claimPreKey: (userId: string, clientId: string) =>
     api<PreKeyJSON>(`/api/users/${userId}/prekeys/${encodeURIComponent(clientId)}`),
 
+  replenishPreKeys: (clientId: string, prekeys: PreKeyJSON[]) =>
+    api<{ ok: true; added: number }>(`/api/clients/${clientId}/prekeys`, { json: { prekeys } }),
+
   /** Registers this browser as a Wire client and uploads prekey bundles. */
   registerClient: (payload: { clientId: string; label: string; identityPublic: string; prekeys: PreKeyJSON[] }) =>
     api<ClientDTO>('/api/clients', { json: payload }),
