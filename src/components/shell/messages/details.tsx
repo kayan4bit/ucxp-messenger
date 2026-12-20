@@ -259,6 +259,10 @@ export default function ConversationDetails({
                   aria-label={`${t('group.kick')} ${m.displayName}`}
                   title={t('group.kick')}
                   disabled={memberBusy === m.id}
+                  // AUDIT FIX: ADMINs were shown a kick button on the OWNER's
+                  // row — the server always refuses that (403) so the UI
+                  // advertised an impossible action. Kick only MEMBERs.
+                  hidden={conv.memberRoles?.[m.id] === 'OWNER' || (!conv.memberRoles && m.id === ownerId)}
                   onClick={() => void kickGroupMemberLive(m.id)}
                   className="ucxp-iconbtn"
                   style={{ width: 30, height: 30 }}

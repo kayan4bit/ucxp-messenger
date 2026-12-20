@@ -29,7 +29,7 @@ import {
   wipeDeviceSeal,
   type Vault,
 } from '@/lib/e2ee/vault'
-import { loadConvPrefs, saveConvPrefs } from '@/lib/conv-prefs'
+import { loadConvPrefs, saveConvPrefs, EMPTY_PREFS } from '@/lib/conv-prefs'
 import { api, ApiError, asConversationList, setAuthToken } from '@/lib/api'
 import { ensurePersistentStorage } from '@/lib/pwa'
 import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs, type ServerPrivacy } from '@/lib/privacy/contracts'
@@ -50,6 +50,7 @@ import {
   rtJoin,
   rtMessage,
   rtReceipt,
+  rtReauth,
   rtTyping,
   rtVerified,
 } from '@/lib/realtime'
@@ -1215,6 +1216,13 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       statusThreads: {},
       statusAudience: [],
       notifications: [],
+      // AUDIT FIX (cross-account leak): convPrefs (pins / mutes / archives /
+      // stars) were NOT reset — account B silently inherited account A's
+      // pinned ordering, muted chats, archived filters and starred markers,
+      // because loadConversations skips the reload once convPrefsLoaded is
+      // true. Both flags now reset with the rest of the session state.
+      convPrefs: EMPTY_PREFS,
+      convPrefsLoaded: false,
       toasts: s.toasts,
     }))
   },
@@ -1380,6 +1388,9 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
         statusThreads: {},
         statusAudience: [],
         notifications: [],
+        // AUDIT FIX (cross-account leak): same convPrefs reset as logout().
+        convPrefs: EMPTY_PREFS,
+        convPrefsLoaded: false,
         toasts: s.toasts,
       }))
       get().pushToast('ok', 'ACCOUNT WIPED')
@@ -2103,13 +2114,19 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       ),
     }))
     refreshUnreadBadge(totalUnread(get()))
-    if (settings.readReceipts) {
-      try {
-        const { lastReadAt } = await api.markRead(id)
-        rtReceipt(id, lastReadAt)
-      } catch {
-        /* non-fatal */
-      }
+    // AUDIT FIX (read-state pipeline): the server-side markRead ONLY advances
+    // the caller's OWN lastReadAt (unread-badge source of truth + cross-device
+    // sync). It is NOT the read-receipt to peers — that is the separate
+    // rtReceipt broadcast below. Gating the server call behind the receipts
+    // toggle meant "send no receipts" silently froze the reader's unread
+    // counter forever (every resync resurrected stale badges). The server
+    // call now ALWAYS happens; only the peer-facing receipt honours the
+    // privacy setting.
+    try {
+      const { lastReadAt } = await api.markRead(id)
+      if (settings.readReceipts) rtReceipt(id, lastReadAt)
+    } catch {
+      /* non-fatal */
     }
   },
 
@@ -2651,9 +2668,29 @@ async function postAuthInit(set: SetState, get: GetState) {
       presence[get().me?.id ?? ''] = true
       set({ presence, realtimeOk: true })
     },
-    onAuthError: () => {
-      get().pushToast('error', 'REALTIME AUTH FAILED')
-      disconnectRealtime()
+    onAuthError: (d) => {
+      // AUDIT FIX (realtime brittleness): ANY auth error used to permanently
+      // kill realtime for the whole session — a single relay-side 5xx or the
+      // 5s auth-probe timeout (transient API hiccup during a deploy) left all
+      // rt* emitters as silent no-ops until a full page reload. Only a
+      // DEFINITIVE rejection (invalid/expired/revoked token) tears the
+      // socket down now; transient failures keep the socket connected — the
+      // client re-emits erk:auth on the next reconnect tick.
+      const reason = typeof (d as { error?: string } | null)?.error === 'string' ? (d as { error?: string }).error! : ''
+      // Definitive = the token itself is bad (4xx-class rejections, session
+      // revoked/expired). The relay phrases 4xx as "auth rejected (4xx)".
+      const definitive =
+        /invalid|expired|revoked|unauthorized|forbidden|account|rejected \(4\d\d\)/i.test(reason)
+      if (definitive) {
+        get().pushToast('error', 'REALTIME AUTH FAILED')
+        disconnectRealtime()
+      } else {
+        // Transient — try again shortly (the socket itself stays alive).
+        setTimeout(() => {
+          const tok = get().sessionToken
+          if (tok) rtReauth(tok)
+        }, 2500)
+      }
     },
     onConnectChange: (connected) => {
       set({ realtimeOk: connected })
@@ -3823,6 +3860,8 @@ async function resolveSealState(
 /** AUDIT F3 — per-conversation decrypt coordination (module-level, non-reactive). */
 const decryptRetryAttempts: Record<string, number> = {}
 const decryptInFlight: Record<string, boolean> = {}
+/** Messages that arrived while a decrypt pass was running — drained in the same pass (AUDIT burst-loss fix). */
+const decryptPending: Record<string, MessageDTO[]> = {}
 /** Last successfully resolved seed per conversation — a CHANGE triggers one
  * re-decrypt pass over messages that are currently marked null ("locked"),
  * because a seed arriving later (X3DH adoption, rekey convergence) can
@@ -3884,12 +3923,33 @@ async function decryptThread(
   if (!thread) return
   // Reentrancy guard: concurrent runs (retry timer + realtime arrival) would
   // double-persist ratchet cursors for the same envelopes.
-  if (decryptInFlight[conversationId]) return
+  //
+  // AUDIT FIX (burst-message loss): the old early-return DROPPED messages that
+  // arrived while a decrypt pass was already running — two realtime messages
+  // in quick succession meant the second stayed "Encrypted message" forever
+  // (no queue, no retry). Late arrivals are now QUEUED and drained inside the
+  // same pass's finally block, so nothing is ever silently skipped while the
+  // double-persist protection stays intact.
+  if (decryptInFlight[conversationId]) {
+    const pending = decryptPending[conversationId] ?? (decryptPending[conversationId] = [])
+    for (const m of messages) {
+      if (!pending.some((p) => p.id === m.id)) pending.push(m)
+    }
+    return
+  }
   decryptInFlight[conversationId] = true
   try {
     await decryptThreadInner(set, get, conversationId, messages)
+    // Drain everything that queued up while this pass was running.
+    for (let guard = 0; guard < 50; guard++) {
+      const queued = decryptPending[conversationId]
+      if (!queued || queued.length === 0) break
+      decryptPending[conversationId] = []
+      await decryptThreadInner(set, get, conversationId, queued)
+    }
   } finally {
     decryptInFlight[conversationId] = false
+    delete decryptPending[conversationId]
   }
 }
 

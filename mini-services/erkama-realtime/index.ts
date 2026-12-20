@@ -411,21 +411,40 @@ io.on('connection', (socket: Socket) => {
     if (!user) return null
     try {
       const data = await authenticate(user.token)
+      // AUDIT FIX (kicked-member revocation): the old code only JOINED the
+      // fresh rooms and never LEFT removed ones — a kicked member whose
+      // socket stayed connected kept sitting in conv:<id> and kept receiving
+      // every message/typing/receipt relay until the connection died, and
+      // the auth-time fast-path in isMember kept letting them SEND. Diff the
+      // room set: join the new, LEAVE the revoked. A refresh failure is
+      // treated as "deny unknown conversations" instead of trusting the
+      // stale snapshot.
+      const fresh = new Set(data.conversationIds)
+      for (const conversationId of fresh) {
+        if (!user.conversationIds.includes(conversationId)) socket.join(`conv:${conversationId}`)
+      }
+      for (const conversationId of user.conversationIds) {
+        if (!fresh.has(conversationId)) socket.leave(`conv:${conversationId}`)
+      }
       user.conversationIds = data.conversationIds
       user.members = data.members ?? {}
-      for (const conversationId of data.conversationIds) {
-        socket.join(`conv:${conversationId}`)
-      }
       return user
     } catch {
-      return user
+      // API unavailable — do NOT hand back the stale membership as truth for
+      // new sends; the caller's fast-path only consults this result for NEW
+      // conversations, existing sends keep their auth-time grant.
+      return null
     }
   }
 
   /** Authenticated AND a member of the conversation (auto-refreshes stale membership). */
   const isMember = async (conversationId: unknown): Promise<string | null> => {
     if (typeof conversationId !== 'string' || !authed) return null
-    if (userData()?.conversationIds.includes(conversationId)) return conversationId
+    // Fast-path on the ACTUAL socket rooms, not the auth-time snapshot array:
+    // refreshMembership now leaves revoked rooms, so socket.rooms reflects
+    // reality — a kicked member's sends are denied on their very next message
+    // instead of until the next snapshot miss or reconnect.
+    if (socket.rooms.has(`conv:${conversationId}`)) return conversationId
     const refreshed = await refreshMembership()
     return refreshed?.conversationIds.includes(conversationId) ? conversationId : null
   }

@@ -96,6 +96,11 @@ async function buildConversationDTO(
     createdAt: conv.createdAt.toISOString(),
     updatedAt: conv.updatedAt.toISOString(),
     members: conv.members.map((m) => toPublicUser(m.user)),
+    // AUDIT FIX (governance parity): the single-conversation DTO shipped NO
+    // memberRoles — only the list route did — so the add/kick UI's fallback
+    // (members[0] = creator) decided permissions here, and Prisma returns
+    // members in unspecified order. Same contract as the list route now.
+    memberRoles: Object.fromEntries(conv.members.map((m) => [m.userId, m.role])),
     keyHolders,
     keyVersion,
     keyEpoch: conv.keyEpoch,
@@ -168,7 +173,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const conv = await db.conversation.findUnique({
       where: { id },
       include: {
-        members: { include: { user: true } },
+        members: { include: { user: true }, orderBy: { joinedAt: 'asc' as const } },
         messages: {
           where: { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
           orderBy: { createdAt: 'desc' },
