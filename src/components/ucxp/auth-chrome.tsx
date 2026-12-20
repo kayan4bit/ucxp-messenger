@@ -14,13 +14,16 @@ import { useI18n, LANGUAGES } from '@/lib/i18n'
 import { applyTheme, getTheme } from '@/lib/themes'
 
 /** Light/dark switch on the auth surfaces — flips between the owner's
- *  two hero skins (SILK light ↔ SILK NIGHT dark) through the UCXP
+ *  two hero skins (NOTHING RED light ↔ SILK NIGHT dark) through the UCXP
  *  theme engine, so data-theme, base class and next-themes all stay
  *  in lock-step. Other themes remain available in Settings. */
 export function ThemeToggle() {
   const [mode, setMode] = React.useState<'light' | 'dark' | null>(null)
   React.useEffect(() => {
-    setMode(getTheme(document.documentElement.dataset.theme ?? 'silk').mode)
+    const frame = window.requestAnimationFrame(() => {
+      setMode(getTheme(document.documentElement.dataset.theme ?? 'nothing-red-inverse').mode)
+    })
+    return () => window.cancelAnimationFrame(frame)
   }, [])
 
   if (mode === null) {
@@ -34,7 +37,7 @@ export function ThemeToggle() {
       aria-label="Toggle theme"
       title="Theme"
       onClick={() => {
-        const next = isDark ? 'silk' : 'silk-night'
+        const next = isDark ? 'nothing-red-inverse' : 'silk-night'
         applyTheme(next)
         setMode(getTheme(next).mode)
       }}

@@ -5,8 +5,8 @@
 #
 # Then open:  http://<microserver-ip>:81
 #
-# The database NEVER leaves this machine: ./db is a bind mount, not an image
-# layer, not a public endpoint. Nothing in the app serves raw database files.
+# App state is stored in Supabase PostgreSQL. The local ./db mount only keeps
+# encrypted recovery mirrors and large-upload files across container restarts.
 
 services:
   # ── Next.js app (web + API) ────────────────────────────────
@@ -15,7 +15,8 @@ services:
     container_name: ucxp-app
     restart: unless-stopped
     environment:
-      DATABASE_URL: file:/app/db/custom.db
+      DATABASE_URL: ${DATABASE_URL:?set Supabase DATABASE_URL in .env}
+      DIRECT_URL: ${DIRECT_URL:?set Supabase DIRECT_URL in .env}
       UCXP_SYNC_TOKEN: ${UCXP_SYNC_TOKEN:?set UCXP_SYNC_TOKEN in .env}
       # Web Push (optional — leave empty to skip push notifications)
       UCXP_VAPID_PUBLIC_KEY: ${UCXP_VAPID_PUBLIC_KEY:-}

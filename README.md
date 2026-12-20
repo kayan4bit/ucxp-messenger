@@ -1,10 +1,10 @@
 # UCXP Messenger
 
-Private-by-design, end-to-end encrypted messenger. Real-time chat, encrypted calls and a hardened client-side privacy system — wrapped in a liquid-glass UI.
+Messenger with client-side message encryption, real-time chat, encrypted calls and privacy controls — wrapped in a liquid-glass UI. This repository has not received an independent security audit and does not claim Signal-equivalent security.
 
 ## Features
 
-- **End-to-end encryption** — X3DH prekey agreement, Megolm-style hash ratchet per conversation, AAD-bound ciphertexts, Ed25519 identity signing, password-sealed key vault.
+- **Client-side encryption** — the client implements key agreement, per-conversation ratcheting, authenticated ciphertexts and a password-sealed key vault. Review `docs/ENCRYPTION.md`; this is not a claim of independent verification or Signal equivalence.
 - **Encrypted calls** — WebRTC audio/video with call anonymizer and optional face blur.
 - **Privacy system** — client-side face engine (blur/pixelate), image/video anonymizers, metadata stripping, PII guard, ghost mode, IP shield, per-surface read receipts / typing / presence toggles, privacy curtain.
 - **Account security** — sessions with live Security Monitor, TOTP 2FA, device pairing via QR, key transparency, remote session revocation.
@@ -14,16 +14,20 @@ Private-by-design, end-to-end encrypted messenger. Real-time chat, encrypted cal
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack) · TypeScript 5 · Tailwind CSS 4 + shadcn/ui · Prisma + SQLite · socket.io realtime service · Bun.
+Next.js 16 (App Router, Turbopack) · TypeScript 5 · Tailwind CSS 4 + shadcn/ui · Prisma + Supabase PostgreSQL · socket.io realtime service · Node.js.
 
 ## Quick start
 
 ```bash
-bun install
-bun run db:push
-bun scripts/setup-assets.mjs   # restores binary assets (see below)
-bun run dev                    # http://localhost:3000
+npm ci
+npm run db:generate
+npm run db:migrate:deploy
+npm run dev                     # http://localhost:3000
 ```
+
+Set `DATABASE_URL` to Supabase's transaction-pooler URI and `DIRECT_URL` to
+its direct PostgreSQL URI before running database commands. See
+`.env.example`; never commit either connection string.
 
 Realtime service (WebRTC signaling + live events):
 
@@ -31,7 +35,14 @@ Realtime service (WebRTC signaling + live events):
 cd mini-services/erkama-realtime && bun install && bun run dev   # :3005
 ```
 
-Copy `.env.example` to `.env` if you need a custom `DATABASE_URL`.
+## Supabase and deployment
+
+Supabase PostgreSQL is the source of truth for users, sessions, conversations,
+messages, and encrypted metadata. The public app URL and Supabase publishable
+key are not database credentials; the server needs the private PostgreSQL
+connection strings. Render and Railway deployment definitions are included.
+See [docs/OPERATIONS.md](docs/OPERATIONS.md) for setup, migrations, and free-tier
+storage limits.
 
 ## About binary assets
 
@@ -45,7 +56,9 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 
 ## Data & privacy model
 
-- `db/` (accounts, message ciphertexts, session keys, VAPID keys) and `upload/` are **never** version-controlled — this repository ships clean.
+- `db/` recovery mirrors and upload files are **never** version-controlled.
+- Postgres stores the canonical app records; recovery mirrors and large-upload
+  files still require persistent disk or an external object-storage service.
 - A fresh install starts with an empty database; accounts are created from the app itself.
 - Passwords are unrecoverable by design: scrypt + PBKDF2-sealed vault. Forgotten password means the E2EE identity is re-provisioned — old ciphertexts then legitimately no longer decrypt.
 

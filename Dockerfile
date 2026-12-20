@@ -2,9 +2,8 @@
 # Target hardware: HP ProLiant MicroServer (x86-64) — works on any Debian/Ubuntu/OMV host.
 #
 # Build:  docker build -t ucxp-messenger .
-# The SQLite database lives OUTSIDE the image: mount ./db at /app/db so the
-# database, account snapshots, entity mirrors and media uploads all persist
-# across rebuilds and are directly readable on the host.
+# Supabase PostgreSQL stores canonical records. Mount ./db only for local
+# recovery mirrors and encrypted large-upload files.
 
 FROM oven/bun:1 AS base
 WORKDIR /app
@@ -19,10 +18,8 @@ RUN bunx prisma generate
 # ── build the standalone Next.js server ─────────────────────
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-# Placeholder DATABASE_URL — only needed for build-time evaluation.
-# The REAL database path is provided at runtime via docker-compose.
-ENV DATABASE_URL=file:/app/db/custom.db
-RUN bun run build
+RUN DATABASE_URL=postgresql://localhost:5432/ucxp \
+    DIRECT_URL=postgresql://localhost:5432/ucxp bun run build
 
 # ── realtime mini-service deps ───────────────────────────────
 WORKDIR /app/mini-services/erkama-realtime
@@ -34,6 +31,6 @@ ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000
 
-# Startup: standalone Next.js (cwd = /app so process.cwd()/db resolves to the
-# mounted volume). The realtime service runs as a separate compose service.
+# Startup: standalone Next.js. The realtime service runs as a separate compose
+# service. Apply Prisma migrations separately before deploying the app.
 CMD ["bun", ".next/standalone/server.js"]
