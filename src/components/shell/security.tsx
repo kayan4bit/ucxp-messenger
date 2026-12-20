@@ -2584,7 +2584,7 @@ export function OwnerConsole({ open, onClose }: { open: boolean; onClose: () => 
   const { t } = useI18n()
   const me = useErkama((s) => s.me)
   // Owner detection — server ALSO enforces 403 for anyone else.
-  const isOwner = me?.username === 'ucxp'
+  const isOwner = me?.isOwner === true
 
   useEscapeClose(open, onClose)
 

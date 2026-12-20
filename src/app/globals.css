@@ -3894,3 +3894,65 @@ textarea.ucxp-input {
   border-radius: 999px;
   padding: 3px 10px;
 }
+
+/* ═══════════════════════ UI ROUND 2 — audit fixes ═══════════════════════ */
+
+/* Empty-inbox CTA — the primary action of an empty messenger deserves a
+ * real button (UI audit #4/#17), not an orphaned 32px pencil icon. */
+.ucxp-empty-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 22px;
+  margin-top: 8px;
+  border-radius: 999px;
+  border: none;
+  background: var(--blue);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 120, 252, 0.28);
+  transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+.ucxp-empty-cta:hover {
+  background: var(--blue-press);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(0, 120, 252, 0.36);
+}
+.ucxp-empty-cta:active {
+  transform: translateY(0);
+}
+.ucxp-empty-cta:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+/* Footer — WCAG AA contrast (audit #12: washed-out gray on light blue) */
+.ucxp-foot {
+  color: #3c4860;
+  font-weight: 500;
+}
+.ucxp-foot .ucxp-foot-brand,
+.ucxp-foot button {
+  color: #3c4860;
+  font-weight: 600;
+}
+.ucxp-foot button:hover {
+  color: var(--ink);
+}
+/* Live connection dot in the footer — quiet, single-truth status indicator */
+.ucxp-foot .ucxp-live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: baseline;
+  background: var(--green);
+}
+.ucxp-foot .ucxp-live-dot.is-down {
+  background: #b0651a;
+}

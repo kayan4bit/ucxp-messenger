@@ -48,7 +48,7 @@ export default function MessagesView({
       </div>
       {!activeId ? (
         <div className="ucxp-col ucxp-chat-col ucxp-empty-col" style={{ flex: 1 }}>
-          <EmptyChat />
+          <EmptyChat onNewChat={onNewChat} />
         </div>
       ) : null}
       <div className="ucxp-sep" />
@@ -57,7 +57,8 @@ export default function MessagesView({
         onOpenPrivacy={onOpenPrivacy}
         onSearchInConversation={onOpenSearch}
       />
-      {/* realtime status is surfaced in the footer instead */}
+      {/* realtime status: ONE source of truth — the footer line + the top
+          banner (OfflineBanner). This sr-only line feeds screen readers. */}
       <span className="sr-only" aria-live="polite">
         {realtimeOk ? t('status.online') : t('status.offline')}
       </span>
@@ -65,9 +66,8 @@ export default function MessagesView({
   )
 }
 
-function EmptyChat() {
+function EmptyChat({ onNewChat }: { onNewChat: () => void }) {
   const { t } = useI18n()
-  const realtimeOk = useErkama((s) => s.realtimeOk)
   return (
     <div
       style={{
@@ -95,18 +95,18 @@ function EmptyChat() {
       <p style={{ fontSize: 14.5, color: 'var(--muted)', maxWidth: 320, lineHeight: 1.55 }}>
         {t('shell.emptyChatSub')}
       </p>
-      <p
-        style={{
-          marginTop: 6,
-          fontSize: 12.5,
-          fontWeight: 600,
-          letterSpacing: '0.12em',
-          textTransform: 'uppercase',
-          color: realtimeOk ? 'var(--green)' : 'var(--faint)',
-        }}
+      {/* PRIMARY CTA — the empty inbox deserves a real button, not a
+          hunt-me-down pencil icon (UI audit #4/#17). */}
+      <button
+        type="button"
+        onClick={onNewChat}
+        className="ucxp-empty-cta"
       >
-        {realtimeOk ? t('status.realtimeLive') : t('status.realtimeReconnecting')}
-      </p>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+          <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+        </svg>
+        {t('chat.newChat')}
+      </button>
     </div>
   )
 }
