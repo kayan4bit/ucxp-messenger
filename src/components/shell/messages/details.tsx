@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
-import { Bell, ChevronRight, Lock, Search, ShieldCheck } from 'lucide-react'
+import { Bell, ChevronRight, Download, Lock, Search, ShieldCheck } from 'lucide-react'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { Avatar, TileAvatar } from '../chrome'
@@ -173,9 +173,52 @@ export default function ConversationDetails({
           {t('shell.quickVerify')}
           <ChevronRight strokeWidth={2.2} className="ucxp-chev" />
         </button>
+        {/* EXPORT — build a local decrypted transcript (client-side E2EE
+            plaintext only) and download it as a .txt file. Nothing leaves the
+            device; the server-side export surface stays retired. */}
+        <button type="button" className="ucxp-details-menu-item" onClick={() => exportConversation(conv, threads[conv.id], users, me?.id)}>
+          <Download strokeWidth={2} />
+          {t('shell.quickExport')}
+          <ChevronRight strokeWidth={2.2} className="ucxp-chev" />
+        </button>
       </div>
     </aside>
   )
+}
+
+function exportConversation(
+  conv: { id: string; name: string | null; type: string; members: Array<{ displayName: string; id: string }> },
+  thread: { messages: Array<{ id: string; senderId: string; kind: string; createdAt: string }>; plaintext?: Record<string, string | null> } | undefined,
+  users: Record<string, { displayName?: string }>,
+  myId: string | undefined,
+): void {
+  const name =
+    conv.type === 'DIRECT'
+      ? conv.members.find((m) => m.id !== myId)?.displayName ?? conv.name ?? 'chat'
+      : conv.name ?? 'group'
+  const lines: string[] = [
+    `UCXP MESSENGER — local decrypted export (never leaves this device)`,
+    `Conversation: ${name}`,
+    `Exported: ${new Date().toLocaleString()}`,
+    `Messages: ${thread?.messages.length ?? 0}`,
+    '',
+    '──────────────────────────────────────────',
+  ]
+  for (const m of thread?.messages ?? []) {
+    if (m.kind === 'REACTION' || m.kind === 'SIGNAL' || m.kind === 'VOTE') continue
+    const who = m.senderId === myId ? 'You' : (users[m.senderId]?.displayName ?? m.senderId.slice(0, 8))
+    const text = thread?.plaintext?.[m.id] ?? `[${m.kind === 'IMAGE' ? 'photo' : 'encrypted'}]`
+    const when = new Date(m.createdAt).toLocaleString()
+    lines.push(`[${when}] ${who}: ${typeof text === 'string' ? text.replace(/\s+/g, ' ').slice(0, 400) : ''}`)
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `ucxp-export-${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${Date.now()}.txt`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
 }
 
 function SharedThumb({ msgId }: { msgId: string }) {
