@@ -62,6 +62,9 @@
   padding: 2px 4px 10px 2px;
   scrollbar-width: thin;
   scrollbar-color: rgba(24, 35, 47, 0.2) transparent;
+  /* the grid scrolls; fade the last row so the cut looks deliberate */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 
 .chip {
