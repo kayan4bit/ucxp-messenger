@@ -14,6 +14,7 @@ import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { Avatar, Wallpaper, Slider, Toggle } from './chrome'
 import LinkQrPanel from './link-qr'
+import Link from 'next/link'
 
 
 /* ═══════════════════════ boot splash ═══════════════════════ */
@@ -345,6 +346,29 @@ export function SignIn({ notice }: { notice?: string }) {
           </form>
         )}
 
+        {/* Without these two links a team user who lands on /chat has no
+            route to the workspace login, and nobody can get back to the site. */}
+        <div
+          style={{
+            display: 'flex',
+            gap: 18,
+            justifyContent: 'center',
+            alignItems: 'center',
+            marginTop: 18,
+            paddingTop: 15,
+            borderTop: '1px solid var(--divider)',
+            fontSize: 12.5,
+            fontWeight: 600,
+          }}
+        >
+          <Link href="/" style={{ color: 'var(--muted)' }}>
+            {t('beta.backToSite')}
+          </Link>
+          <Link href="/team/signin" style={{ color: 'var(--blue)' }}>
+            {t('beta.teamSignIn')}
+          </Link>
+        </div>
+
         <p className="ucxp-maker">{t('brand.creditsSoft')}</p>
       </div>
     </main>
@@ -469,6 +493,29 @@ export function VaultUnlock() {
             </button>
           </form>
         ) : null}
+
+        {/* Without these two links a team user who lands on /chat has no
+            route to the workspace login, and nobody can get back to the site. */}
+        <div
+          style={{
+            display: 'flex',
+            gap: 18,
+            justifyContent: 'center',
+            alignItems: 'center',
+            marginTop: 18,
+            paddingTop: 15,
+            borderTop: '1px solid var(--divider)',
+            fontSize: 12.5,
+            fontWeight: 600,
+          }}
+        >
+          <Link href="/" style={{ color: 'var(--muted)' }}>
+            {t('beta.backToSite')}
+          </Link>
+          <Link href="/team/signin" style={{ color: 'var(--blue)' }}>
+            {t('beta.teamSignIn')}
+          </Link>
+        </div>
 
         <p className="ucxp-maker">{t('brand.creditsSoft')}</p>
       </div>
@@ -616,6 +663,29 @@ export function BetaGate({
           </div>
         ) : null}
 
+        {/* Without these two links a team user who lands on /chat has no
+            route to the workspace login, and nobody can get back to the site. */}
+        <div
+          style={{
+            display: 'flex',
+            gap: 18,
+            justifyContent: 'center',
+            alignItems: 'center',
+            marginTop: 18,
+            paddingTop: 15,
+            borderTop: '1px solid var(--divider)',
+            fontSize: 12.5,
+            fontWeight: 600,
+          }}
+        >
+          <Link href="/" style={{ color: 'var(--muted)' }}>
+            {t('beta.backToSite')}
+          </Link>
+          <Link href="/team/signin" style={{ color: 'var(--blue)' }}>
+            {t('beta.teamSignIn')}
+          </Link>
+        </div>
+
         <p className="ucxp-maker">{t('brand.creditsSoft')}</p>
       </div>
     </main>
@@ -657,6 +727,29 @@ export function BannedScreen() {
         <button type="button" className="ucxp-cta" onClick={() => void logout()} style={{ marginTop: 20 }}>
           {t('banned.logout')}
         </button>
+        {/* Without these two links a team user who lands on /chat has no
+            route to the workspace login, and nobody can get back to the site. */}
+        <div
+          style={{
+            display: 'flex',
+            gap: 18,
+            justifyContent: 'center',
+            alignItems: 'center',
+            marginTop: 18,
+            paddingTop: 15,
+            borderTop: '1px solid var(--divider)',
+            fontSize: 12.5,
+            fontWeight: 600,
+          }}
+        >
+          <Link href="/" style={{ color: 'var(--muted)' }}>
+            {t('beta.backToSite')}
+          </Link>
+          <Link href="/team/signin" style={{ color: 'var(--blue)' }}>
+            {t('beta.teamSignIn')}
+          </Link>
+        </div>
+
         <p className="ucxp-maker">{t('brand.creditsSoft')}</p>
       </div>
     </main>

@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3000 2>&1 | tee dev.log",
     "build": "node scripts/setup-assets.mjs || true && next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
-    "start": "node .next/standalone/server.js",
+    "start": "node scripts/serve.mjs",
     "lint": "eslint .",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
@@ -15,11 +15,13 @@
     "db:shim": "psql \"$DIRECT_URL\" -f scripts/local-supabase-shim.sql",
     "test:rls": "node tests/rls-policies.mjs",
     "test:e2e": "node tests/team-e2e.mjs",
-    "test": "npm run test:rls && npm run test:e2e",
+    "test": "npm run test:rls && npm run test:e2e && npm run test:realtime",
     "assets": "node scripts/setup-assets.mjs",
     "build:cf": "opennextjs-cloudflare build",
     "preview:cf": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "start:app": "node .next/standalone/server.js",
+    "test:realtime": "node tests/realtime.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -87,6 +89,7 @@
     "react-syntax-highlighter": "^15.6.1",
     "recharts": "^2.15.4",
     "sharp": "^0.34.3",
+    "socket.io": "^4.8.4",
     "socket.io-client": "^4.8.4",
     "sonner": "^2.0.6",
     "tailwind-merge": "^3.3.1",
@@ -110,6 +113,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.1.1",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "tw-animate-css": "^1.3.5",
     "typescript": "^5"
   }

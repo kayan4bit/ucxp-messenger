@@ -1,3 +1,13 @@
+---
+title: UCXP Messenger
+emoji: 💬
+colorFrom: blue
+colorTo: red
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # UCXP Messenger
 
 Messenger with client-side message encryption, real-time chat, encrypted calls and privacy controls — wrapped in a liquid-glass UI. This repository has not received an independent security audit and does not claim Signal-equivalent security.
@@ -61,6 +71,28 @@ Deployment definitions: `render.yaml`, `railway.toml`, `vercel.json`,
 `fly.toml`, `Dockerfile`, `docker-compose.yml`, `open-next.config.ts`,
 `wrangler.jsonc`. No platform runs migrations
 automatically — see [docs/OPERATIONS.md](docs/OPERATIONS.md) §9.
+
+## z.ai Spaces / single-port hosts
+
+z.ai Spaces (and Hugging Face Spaces, Fly, Koyeb, Coolify, plain Docker) give
+the container **one port**. `scripts/serve.mjs` is the entrypoint for that
+world: it starts the Next.js server on `:3000`, the erkama-realtime relay on
+`:3005`, and listens on `$PORT` (default `7860`).
+
+Requests carrying `?XTransformPort=3005` — which `src/lib/realtime.ts` already
+sends — are proxied to the relay, including the WebSocket upgrade. Everything
+else goes to the app. Presence, typing, live delivery and WebRTC call
+signalling therefore work on a single-host deployment, with the same browser
+contract as the old Caddy gateway.
+
+```bash
+npm run build          # Next standalone build
+PORT=7860 npm start    # gateway + app + realtime
+```
+
+`README.md` carries the Spaces front matter (`sdk: docker`, `app_port: 7860`),
+so pointing a Space at this repository needs no extra configuration beyond the
+secrets in `docs/OPERATIONS.md` §7.
 
 ## Cloudflare Workers / Pages
 

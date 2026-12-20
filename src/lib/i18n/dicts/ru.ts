@@ -83,6 +83,8 @@ export const ru: Dict = {
   'gate.stepInside': 'ВОЙТИ СЮДА',
   // ── beta gate ──
   'beta.acceptance': 'Я принимаю условия и политику конфиденциальности',
+  'beta.backToSite': 'Назад на сайт',
+  'beta.teamSignIn': 'Вход для команд',
   'beta.readTerms': 'Читать условия',
   'beta.readPrivacy': 'Читать политику конфиденциальности',
   'beta.enter': 'Войти в мессенджер',

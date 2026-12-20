@@ -1,18 +1,16 @@
-# UCXP MESSENGER — HP ProLiant MicroServer deployment
+# UCXP MESSENGER — single-container deployment
 #
-#   cp .env.example .env   (edit values)
+#   cp .env.example .env      (fill DATABASE_URL / DIRECT_URL / UCXP_AT_REST_KEY)
 #   docker compose up -d --build
+#   open http://localhost:7860
 #
-# Then open:  http://<microserver-ip>:81
-#
-# App state is stored in Supabase PostgreSQL — nothing in the container is
-# authoritative. The ./db volume is OPTIONAL: it only holds the recovery
-# mirrors and large-upload blobs, and is only used when UCXP_DISK_MIRROR=1
-# and/or UCXP_UPLOAD_STORAGE=disk are set. Migrations are run manually:
+# One container serves the app, the realtime relay and the gateway on :7860.
+# App state lives in Supabase PostgreSQL — nothing in the container is
+# authoritative, so `docker compose up` after a wipe loses nothing.
+# Migrations are deliberate, never automatic:
 #   docker compose run --rm app npx prisma migrate deploy
 
 services:
-  # ── Next.js app (web + API) ────────────────────────────────
   app:
     build: .
     container_name: ucxp-app
@@ -20,51 +18,32 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?set Supabase DATABASE_URL in .env}
       DIRECT_URL: ${DIRECT_URL:?set Supabase DIRECT_URL in .env}
-      UCXP_SYNC_TOKEN: ${UCXP_SYNC_TOKEN:?set UCXP_SYNC_TOKEN in .env}
-      # Seals TOTP secrets + team message bodies. Without it the key lives in
-      # db/.machine-key and dies with the container on diskless hosts.
+      UCXP_SYNC_TOKEN: ${UCXP_SYNC_TOKEN:-}
+      # Seals TOTP secrets + team message bodies. Required on diskless hosts:
+      # without it the key is generated into db/.machine-key and dies with the
+      # container, making sealed values unreadable.
       UCXP_AT_REST_KEY: ${UCXP_AT_REST_KEY:-}
       # Stateless by default; opt in only on a host with a real volume.
       UCXP_DISK_MIRROR: ${UCXP_DISK_MIRROR:-}
       UCXP_UPLOAD_STORAGE: ${UCXP_UPLOAD_STORAGE:-}
-      # Browser-safe Supabase values (no secrets).
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
-      # Web Push (optional — leave empty to skip push notifications)
       UCXP_VAPID_PUBLIC_KEY: ${UCXP_VAPID_PUBLIC_KEY:-}
       UCXP_VAPID_PRIVATE_KEY: ${UCXP_VAPID_PRIVATE_KEY:-}
       UCXP_VAPID_SUBJECT: ${UCXP_VAPID_SUBJECT:-mailto:owner@localhost}
-    volumes:
-      - ./db:/app/db
+      PORT: 7860
     ports:
-      - "127.0.0.1:3000:3000"   # bound to loopback only — reach the app via the gateway below
+      - "7860:7860"
+    volumes:
+      # OPTIONAL — only used when UCXP_DISK_MIRROR=1 / UCXP_UPLOAD_STORAGE=disk.
+      - ./db:/app/db
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:7860/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 25s
-
-  # ── realtime relay (socket.io, calls & presence) ───────────
-  realtime:
-    build: .
-    container_name: ucxp-realtime
-    restart: unless-stopped
-    working_dir: /app/mini-services/erkama-realtime
-    command: ["bun", "index.ts"]
-    environment:
-      NODE_ENV: production
-    ports:
-      - "127.0.0.1:3005:3005"
-
-  # ── gateway (single LAN entry point, mirrors the Caddyfile) ─
-  gateway:
-    image: caddy:2
-    container_name: ucxp-gateway
-    restart: unless-stopped
-    volumes:
-      - ./Caddyfile.docker:/etc/caddy/Caddyfile:ro
-    ports:
-      - "81:81"        # UCXP on your LAN: http://<microserver-ip>:81
-    depends_on:
-      - app
+      start_period: 30s
