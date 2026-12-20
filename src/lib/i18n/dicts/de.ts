@@ -677,6 +677,8 @@ export const de: Dict = {
   'chat.forwardTo': 'Weiterleiten an…',
   'chat.sendInk': 'Geheimtinte',
   'chat.sendInkHint': 'Zum Lesen gedrückt halten — bis dahin verborgen',
+  'chat.sendGif': 'GIF',
+  'chat.sendGifHint': 'GIPHY suchen → über die E2EE-Bild-Pipeline senden',
   'chat.sendBurn': 'Nach Lesen verbrennen',
   'chat.sendBurnHint': 'Verschwindet, sobald es gelesen wurde',
   'chat.sendCapsule': 'Zeitkapsel',

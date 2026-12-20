@@ -42,6 +42,7 @@ import {
 import { useErkama } from '@/lib/store'
 import { toggleStar } from '@/lib/conv-prefs'
 import { useLightbox } from '@/lib/lightbox-store'
+import GifPicker from '@/components/ucxp/gif-picker'
 import { useI18n } from '@/lib/i18n'
 import type { MessageDTO } from '@/lib/contracts'
 import { useCall } from '@/lib/calls'
@@ -375,6 +376,7 @@ function Composer({
   const [ttl, setTtl] = React.useState(defaultTtl)
   const [plusOpen, setPlusOpen] = React.useState(false)
   const [emojiOpen, setEmojiOpen] = React.useState(false)
+  const [gifOpen, setGifOpen] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [recording, setRecording] = React.useState(false)
   const [recMs, setRecMs] = React.useState(0)
@@ -803,6 +805,23 @@ function Composer({
                     <span className="ucxp-menu-row-sub">{t('chat.sendDiceHint')}</span>
                   </span>
                 </button>
+                {/* GIF — GIPHY→Commons cascade through the server proxy;
+                    picked bytes flow through the normal E2EE image pipeline. */}
+                <button
+                  type="button"
+                  className="ucxp-menu-row"
+                  style={{ borderRadius: 11 }}
+                  onClick={() => {
+                    setGifOpen(true)
+                    setPlusOpen(false)
+                  }}
+                >
+                  <Smile strokeWidth={2} />
+                  <span className="ucxp-menu-row-main">
+                    <span className="ucxp-menu-row-title">{t('chat.sendGif')}</span>
+                    <span className="ucxp-menu-row-sub">{t('chat.sendGifHint')}</span>
+                  </span>
+                </button>
                 <button
                   type="button"
                   className="ucxp-menu-row"
@@ -851,6 +870,24 @@ function Composer({
               hidden
               onChange={onPickImage}
             />
+            {gifOpen ? (
+              <div style={{ position: 'fixed', inset: 0, zIndex: 60 }}>
+                <GifPicker
+                  onClose={() => setGifOpen(false)}
+                  onPick={async (file, title) => {
+                    setGifOpen(false)
+                    setBusy(true)
+                    try {
+                      // The picked bytes enter the NORMAL E2EE image pipeline:
+                      // client-side AES-GCM encrypt → ciphertext-only upload.
+                      await sendImage(file, title.slice(0, 80), ttl, replyTo?.id ?? null)
+                    } finally {
+                      setBusy(false)
+                    }
+                  }}
+                />
+              </div>
+            ) : null}
           </div>
 
           <textarea

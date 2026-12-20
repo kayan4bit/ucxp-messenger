@@ -676,6 +676,8 @@ export const tr: Dict = {
   'chat.forwardTo': 'Şuraya ilet…',
   'chat.sendInk': 'Gizli mürekkep',
   'chat.sendInkHint': 'Basılı tutarak oku — o ana kadar gizli',
+  'chat.sendGif': 'GIF',
+  'chat.sendGifHint': 'GIPHY ara → E2EE görüntü hattından gönder',
   'chat.sendBurn': 'Okuduktan sonra yak',
   'chat.sendBurnHint': 'Okunduğu anda yok olur',
   'chat.sendCapsule': 'Zaman kapsülü',
