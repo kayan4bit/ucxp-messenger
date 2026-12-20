@@ -107,6 +107,24 @@ export class Cryptobox {
       })
       saveBox(userId, box)
     }
+    // Wire clients rotate prekey bundles: top up when the local pool
+    // runs low so peers can always establish fresh sessions.
+    if (Object.keys(box.prekeys).length < 8) {
+      try {
+        const meIdentity = deserializeIdentity(box.identity)
+        const fresh = generatePreKeys(box.prekeyCursor, PREKEY_UPLOAD_COUNT)
+        const bundles: PreKeyJSON[] = []
+        for (const pk of fresh) {
+          box.prekeys[pk.key_id] = serializePreKey(pk)
+          bundles.push(preKeyBundleJSON(meIdentity, pk))
+        }
+        box.prekeyCursor += PREKEY_UPLOAD_COUNT
+        await wireApi.replenishPreKeys(box.clientId, bundles)
+        saveBox(userId, box)
+      } catch {
+        // Replenishment is best-effort; the existing pool still works.
+      }
+    }
     const identity = deserializeIdentity(box.identity)
     return new Cryptobox(userId, box, identity)
   }

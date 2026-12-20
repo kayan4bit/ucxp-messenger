@@ -11,10 +11,12 @@ import { create } from 'zustand'
 import { getStoredUser, getToken, setToken, setStoredUser, wireApi, type StoredUser } from './api'
 import { Cryptobox } from './cryptobox'
 import { rtConnect, rtDisconnect, rtRead, rtSetHandlers, rtTyping, rtConnected } from './realtime'
+import { useCall } from './calls'
 import {
   applyContentOp,
   encodeContent,
   opToChat,
+  parseContent,
   render,
   sealAsset,
   type Content,
@@ -59,6 +61,7 @@ interface AppState {
   editMessage: (conversationId: string, refMessageId: string, body: string) => Promise<boolean>
   deleteMessage: (conversationId: string, refMessageId: string) => Promise<boolean>
   refreshMessages: (conversationId: string) => Promise<void>
+  refreshMessagesImpl: (conversationId: string) => Promise<void>
   searchUsers: (q: string) => Promise<void>
   emitTyping: (conversationId: string) => void
   setActionError: (msg: string | null) => void
@@ -119,6 +122,11 @@ function setupRealtime(get: () => AppState): void {
       for (const id of data.online ?? []) presence[id] = true
       setPresenceMap(presence)
     },
+    onCall: sig => {
+      const me = useApp.getState().me
+      if (!me) return
+      useCall.getState().handleSignal(sig).catch(() => {})
+    },
     onConnectChange: connected => {
       useApp.setState({ realtime: connected })
     },
@@ -136,6 +144,10 @@ function setTypingMap(typing: Record<string, string[]>): void {
 function setPresenceMap(presence: Record<string, boolean>): void {
   useApp.setState({ presence })
 }
+
+/** In-flight refreshes per conversation — the read-cache → write-cache
+ *  cycle must never race itself (dropped updates otherwise). */
+const refreshing = new Map<string, Promise<void>>()
 
 export const useApp = create<AppState>((set, get) => ({
   phase: 'boot',
@@ -315,7 +327,7 @@ export const useApp = create<AppState>((set, get) => ({
   sendContent: async (conversationId, content) => {
     const payload = content.t === 'text' ? content.body : encodeContent(content)
     const { box, me, conversations } = get()
-    if (!box || !me || !text.trim()) return false
+    if (!box || !me || !payload.trim()) return false
     const conv = conversations.find(c => c.id === conversationId)
     if (!conv) return false
     set({ sending: true })
@@ -344,8 +356,11 @@ export const useApp = create<AppState>((set, get) => ({
       const wireText = payload
       const recipients = await box.encryptFor(conversationId, targets, wireText)
       const res = await wireApi.sendMessage(conversationId, { sender: box.clientId, recipients })
-      if (!targets.some(t => t.userId === me.id && t.clientId === box.clientId)) {
-        // Optimistic local echo for the sender's current device.
+      const selfEcho = targets.some(t => t.userId === me.id && t.clientId === box.clientId) && conv.kind === 0
+      if (selfEcho || !targets.some(t => t.userId === me.id && t.clientId === box.clientId)) {
+        // Optimistic local echo for the sender's current device. In
+        // self-chats we ALWAYS echo locally: decrypting our own envelope
+        // would clobber the sender-side ratchet state of the session.
         const optimistic: RenderedMessage = {
           id: res.id,
           conversationId,
@@ -402,20 +417,24 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
 
-  /** Reaction toggle — travels as an encrypted content op. */
+  /** Reaction toggle — travels as an encrypted content op carrying the
+   *  intended end-state so every device converges on the same view. */
   react: async (conversationId, ref, emoji) => {
     const list = get().messages[conversationId] ?? []
     const mine = get().me?.id
     const target = list.find(m => m.id === ref)
-    // Local toggle first for snappiness.
+    let on = true
     if (target && mine) {
       const users = target.reactions[emoji] ?? []
-      const next = users.includes(mine) ? users.filter(u => u !== mine) : [...users, mine]
+      on = !users.includes(mine)
+      const next = on ? [...users, mine] : users.filter(u => u !== mine)
       if (next.length) target.reactions[emoji] = next
       else delete target.reactions[emoji]
+      const box = get().box
+      if (box) box.writeCache(conversationId, list)
       set({ messages: { ...get().messages, [conversationId]: [...list] } })
     }
-    await get().sendContent(conversationId, { t: 'react', ref, emoji })
+    await get().sendContent(conversationId, { t: 'react', ref, emoji, on })
   },
 
   editMessage: (conversationId, ref, body) =>
@@ -448,10 +467,20 @@ export const useApp = create<AppState>((set, get) => ({
       return ok
     }),
 
-  refreshMessages: async conversationId => {
+  refreshMessages: conversationId => {
+    const existing = refreshing.get(conversationId)
+    if (existing) return existing
+    const job = get()
+      .refreshMessagesImpl(conversationId)
+      .finally(() => refreshing.delete(conversationId))
+    refreshing.set(conversationId, job)
+    return job
+  },
+
+  refreshMessagesImpl: async conversationId => {
     const { box } = get()
     if (!box) return
-    const cached = box.readCache(conversationId)
+    const cached = box.readCache(conversationId).map(render)
     const since = cached.length ? cached[cached.length - 1].createdAt : undefined
     try {
       const envelopes = await wireApi.envelopes(conversationId, box.clientId, since)
@@ -460,23 +489,33 @@ export const useApp = create<AppState>((set, get) => ({
         return
       }
       const users = { ...get().users }
-      const existingIds = new Set(cached.map(m => m.id))
+      const list: RenderedMessage[] = [...cached]
+      const seen = new Set(list.map(m => m.id))
       for (const env of envelopes) {
-        if (existingIds.has(env.messageId)) continue
+        if (seen.has(env.messageId)) continue
+        let text = ''
         try {
-          const text = await box.decrypt(env)
-          const base = envelopeToChat(env, users)
-          const chat: ChatMessage = { ...base, text }
-          box.appendCache(conversationId, chat)
+          text = await box.decrypt(env)
         } catch {
           // Un-decryptable envelope (missed session state) — keep a
           // placeholder instead of dropping the row silently.
-          const base = envelopeToChat(env, users)
-          box.appendCache(conversationId, { ...base, text: '[undecryptable message]' })
+          text = '[undecryptable message]'
+        }
+        const content = parseContent(text)
+        const base = envelopeToChat(env, users)
+        if (content && (content.t === 'edit' || content.t === 'react' || content.t === 'del')) {
+          // Content op — apply onto the cache and keep the row so
+          // reactions/edits survive reloads.
+          applyContentOp(list, content, env.senderUserId)
+          list.push(render(opToChat(content, base)))
+        } else {
+          const chat = render({ ...base, text: content && content.t === 'text' ? content.body : text })
+          if (content && content.t === 'asset') chat.content = content
+          list.push(chat)
         }
       }
-      const fresh = box.readCache(conversationId)
-      set({ messages: { ...get().messages, [conversationId]: fresh } })
+      box.writeCache(conversationId, list as unknown as ChatMessage[])
+      set({ messages: { ...get().messages, [conversationId]: list } })
     } catch {}
   },
 
@@ -503,7 +542,7 @@ export const useApp = create<AppState>((set, get) => ({
   applyReadLocal: conversationId => {
     const { box, messages } = get()
     if (!box) return
-    const current = messages[conversationId] ?? box.readCache(conversationId)
+    const current = messages[conversationId] ?? box.readCache(conversationId).map(render)
     const list = current.map(m => (m.state === 0 ? { ...m, state: 1 } : m))
     box.writeCache(conversationId, list)
     set({ messages: { ...get().messages, [conversationId]: list } })
@@ -511,3 +550,8 @@ export const useApp = create<AppState>((set, get) => ({
 }))
 
 export { setupRealtime }
+
+// Diagnostic bridge: lets the support console inspect live app state.
+if (typeof window !== 'undefined') {
+  ;(window as unknown as Record<string, unknown>).__ucxpStore = useApp
+}

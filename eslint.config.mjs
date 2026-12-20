@@ -46,7 +46,10 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
 }, {
   // public/mediapipe/** = VENDORED MediaPipe WASM loaders (third-party
   // generated code, linting them is meaningless — they are static assets).
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "export/**", "tool-results/**", "mini-services/**/.venv-synapse/**", "mini-services/**/node_modules/**", "mini-services/erkama-matrix/synapse/**", "public/**"]
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "export/**", "tool-results/**", "mini-services/**/.venv-synapse/**", "mini-services/**/node_modules/**", "mini-services/erkama-matrix/synapse/**", "public/**",
+    // wire/** = VENDORED Wire monorepo (upstream source, GPLv3). Their
+    // tree carries its own ESLint config; our app lint must not touch it.
+    "wire/**", "upload/**"]
 }];
 
 export default eslintConfig;

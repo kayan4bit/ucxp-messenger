@@ -160,3 +160,25 @@ export function bundleFingerprint(bundleKeyB64: string): string {
   const bundle = proteus.keys.PreKeyBundle.deserialise(b64ToBuf(bundleKeyB64))
   return bundle.identity_key.fingerprint()
 }
+
+// Dev/support diagnostic bridge — exposes the Wire crypto engine on
+// window so the running bundle can be probed from the console.
+if (typeof window !== 'undefined') {
+  ;(window as unknown as Record<string, unknown>).__ucxpCrypto = {
+    proteus,
+    initCrypto,
+    newIdentity,
+    generatePreKeys,
+    preKeyBundleJSON,
+    sessionFromBundle,
+    serializeSession,
+    deserializeSession,
+    encryptWithSession,
+    decryptWithSession,
+    deserializeEnvelope,
+    sessionFromIncoming,
+    deserializeIdentity,
+    deserializePreKey,
+    LocalPreKeyStore,
+  }
+}

@@ -31,7 +31,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cli
     }))
     if (rows.length > 0) await db.preKey.createMany({ data: rows })
 
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, added: rows.length }, { status: 201 })
   } catch (err) {
     return errorResponse(err)
   }

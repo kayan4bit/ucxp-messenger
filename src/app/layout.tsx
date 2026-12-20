@@ -1,27 +1,24 @@
 import type { Metadata, Viewport } from 'next'
-import type { ReactNode } from 'react'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'UCXP MESSENGER',
+  title: 'UCXP Messenger — End-to-End Encrypted Chat',
   description:
-    'Wire-based end-to-end encrypted messenger. Proteus double-ratchet. OS X fluid Celestia shell.',
-  manifest: '/manifest.webmanifest',
-  applicationName: 'UCXP MESSENGER',
+    'UCXP MESSENGER: a Wire-based E2EE messenger for personal chats and teams. Proteus ratchet, calling, photos, voice notes, GIFs, reactions and edits.',
+  applicationName: 'UCXP Messenger',
+  icons: { icon: '/icon.svg' },
 }
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#eef1fb',
+  themeColor: '#f4f1fb',
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-background font-sans text-foreground antialiased">
-        {children}
-      </body>
+    <html lang="en" suppressHydrationWarning>
+      <body className="min-h-screen bg-background font-sans text-foreground antialiased">{children}</body>
     </html>
   )
 }
