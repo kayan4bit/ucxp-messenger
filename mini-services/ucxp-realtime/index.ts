@@ -34,11 +34,36 @@ try {
   // No root .env — run with ambient environment only.
 }
 
+/** Durable shared secret: platform boots rewrite .env to only
+ *  DATABASE_URL, so the secret also lives beside the database in
+ *  db/realtime.secret (survives redeploys). Both sides resolve in
+ *  the same order: env → .env → db/realtime.secret → generate. */
+async function resolveNotifySecret(): Promise<string> {
+  const fromEnv = process.env.REALTIME_SECRET || process.env.NOTIFY_SECRET
+  if (fromEnv) return fromEnv
+  const secretUrl = new URL('../../db/realtime.secret', import.meta.url)
+  try {
+    const file = await Bun.file(secretUrl).text()
+    const trimmed = file.trim()
+    if (trimmed) return trimmed
+  } catch {
+    // Not present — generate and persist for the Next.js side to read.
+  }
+  const secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('')
+  try {
+    await Bun.write(secretUrl, secret)
+  } catch {
+    // Read-only FS — both sides fall back to the same constant.
+    return 'ucxp-internal-relay-fallback'
+  }
+  return secret
+}
+
 const SOCKET_PORT = 3005
 const CONTROL_PORT = 3006
 const NEXT_ORIGIN = 'http://127.0.0.1:3000'
 /** Shared secret guarding the internal /notify push hook. */
-const NOTIFY_SECRET = process.env.REALTIME_SECRET || process.env.NOTIFY_SECRET || ''
+const NOTIFY_SECRET = await resolveNotifySecret()
 
 interface SocketAuthResponse {
   userId: string
@@ -48,7 +73,7 @@ interface SocketAuthResponse {
 
 interface NotifyPush {
   userIds: string[]
-  type: 'conversation.new' | 'conversation.message' | 'conversation.read' | 'presence.update'
+  type: 'conversation.new' | 'conversation.message' | 'conversation.read' | 'presence.update' | 'user.update'
   conversationId?: string
   payload?: string
 }

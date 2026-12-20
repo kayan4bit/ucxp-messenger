@@ -24,6 +24,7 @@ export interface StoredUser {
   username: string
   displayName: string
   accent: string
+  picture?: string | null
 }
 
 export function getToken(): string | null {
@@ -109,6 +110,10 @@ export const wireApi = {
   logout: () => api<{ ok: true }>('/api/logout', { json: {} }),
 
   me: () => api<{ user: StoredUser; clients: ClientDTO[] }>('/api/me'),
+
+  /** PATCH /api/me — self profile update (display name / picture). */
+  updateMe: (patch: { displayName?: string; accent?: string; picture?: string | null }) =>
+    api<{ user: StoredUser }>('/api/me', { method: 'PATCH', json: patch }),
 
   stats: () => api<StatsDTO>('/api/stats', { auth: false }),
 

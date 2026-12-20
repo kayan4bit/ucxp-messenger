@@ -50,6 +50,7 @@ interface AppState {
   login: (username: string, password: string) => Promise<boolean>
   register: (username: string, password: string, displayName: string) => Promise<boolean>
   logout: () => Promise<void>
+  updateProfile: (patch: { displayName?: string; accent?: string; picture?: string | null }) => Promise<boolean>
   refreshStats: () => Promise<void>
   refreshConversations: () => Promise<void>
   openConversation: (id: string) => Promise<void>
@@ -86,12 +87,28 @@ function envelopeToChat(env: EnvelopeDTO, users: Record<string, PublicUserDTO>):
   }
 }
 
+/** StoredUser (session chip) → PublicUserDTO roster shape. */
+function toPublicUser(u: StoredUser): PublicUserDTO {
+  return {
+    id: u.id,
+    username: u.username,
+    displayName: u.displayName,
+    accent: u.accent,
+    picture: u.picture ?? null,
+    createdAt: '',
+  }
+}
+
 /** Registers the realtime handlers once per session and connects. */
 function setupRealtime(get: () => AppState): void {
   rtSetHandlers({
     onNotify: data => {
       const st = get()
-      if (data.type === 'conversation.new' || data.type === 'presence.update') {
+      if (
+        data.type === 'conversation.new' ||
+        data.type === 'presence.update' ||
+        data.type === 'user.update'
+      ) {
         st.refreshConversations()
         return
       }
@@ -148,6 +165,22 @@ function setPresenceMap(presence: Record<string, boolean>): void {
 /** In-flight refreshes per conversation — the read-cache → write-cache
  *  cycle must never race itself (dropped updates otherwise). */
 const refreshing = new Map<string, Promise<void>>()
+
+/** Natural pixel dimensions of an image file (for asset w/h hints). */
+async function imageDims(file: File): Promise<{ w: number; h: number }> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('DECODE FAILED'))
+      el.src = url
+    })
+    return { w: img.naturalWidth, h: img.naturalHeight }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 export const useApp = create<AppState>((set, get) => ({
   phase: 'boot',
@@ -275,6 +308,41 @@ export const useApp = create<AppState>((set, get) => ({
     // only the session ends. (Full wipe is the explicit "Wipe local data" action.)
     get().clearSession()
     set({ phase: 'auth', me: null, box: null, conversations: [], messages: {}, activeConvId: null, realtime: false, presence: {}, typing: {}, users: {} })
+  },
+
+  /** PATCH /api/me — update own display name / profile picture, then
+   *  propagate into every roster snapshot the UI holds. */
+  updateProfile: async patch => {
+    set({ actionError: null })
+    try {
+      const { user } = await wireApi.updateMe(patch)
+      const me = get().me
+      setStoredUser({ ...user })
+      if (me) {
+        const users = { ...get().users, [user.id]: toPublicUser(user) }
+        set({ me: { ...user }, users })
+        // Rewrite the sender chip on my own cached messages so history
+        // shows the fresh name/picture after reloads.
+        const messages = { ...get().messages }
+        for (const [convId, list] of Object.entries(messages)) {
+          messages[convId] = list.map(m =>
+            m.senderUserId === user.id
+              ? { ...m, sender: m.sender ? { ...m.sender, displayName: user.displayName, picture: user.picture } : m.sender }
+              : m,
+          )
+        }
+        const box = get().box
+        if (box) for (const [convId, list] of Object.entries(messages)) box.writeCache(convId, list as unknown as ChatMessage[])
+        set({ messages })
+        await get().refreshConversations()
+      } else {
+        set({ me: { ...user } })
+      }
+      return true
+    } catch (err) {
+      set({ actionError: err instanceof Error ? err.message : 'PROFILE UPDATE FAILED' })
+      return false
+    }
   },
 
   refreshStats: async () => {
@@ -481,7 +549,14 @@ export const useApp = create<AppState>((set, get) => ({
     const { box } = get()
     if (!box) return
     const cached = box.readCache(conversationId).map(render)
-    const since = cached.length ? cached[cached.length - 1].createdAt : undefined
+    // Overlap window: the cursor rides on locally-echoed timestamps
+    // (client clock), while the server stamps envelopes with its own
+    // clock. A 90s overlap plus the messageId dedupe below makes
+    // clock skew unable to ever strand an envelope outside the window.
+    const lastAt = cached.length ? Date.parse(cached[cached.length - 1].createdAt) : NaN
+    const since = Number.isNaN(lastAt)
+      ? undefined
+      : new Date(lastAt - 90_000).toISOString()
     try {
       const envelopes = await wireApi.envelopes(conversationId, box.clientId, since)
       if (!envelopes.length) {

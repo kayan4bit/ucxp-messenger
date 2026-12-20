@@ -20,6 +20,8 @@ export interface PublicUserDTO {
   username: string
   displayName: string
   accent: string
+  /** Public profile picture (data URL) — null when unset. */
+  picture?: string | null
   createdAt: string
 }
 

@@ -169,6 +169,11 @@ export const useCall = create<Store>((set, get) => ({
   startCall: async (conv, myUserId, video) => {
     const others = (conv.members ?? []).filter(m => m.id !== myUserId)
     if (others.length === 0) return
+    // Never leak an in-flight call's peer connections: a second
+    // start while one is active tears the first one down first.
+    if (get().status !== 'idle') {
+      get().hangUp()
+    }
     try {
       localStream = await acquireMedia(video)
     } catch {

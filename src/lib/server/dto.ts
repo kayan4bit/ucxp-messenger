@@ -14,6 +14,7 @@ export function toPublicUser(user: User): PublicUserDTO {
     username: user.username,
     displayName: user.displayName,
     accent: user.accent,
+    picture: user.picture,
     createdAt: user.createdAt.toISOString(),
   }
 }
