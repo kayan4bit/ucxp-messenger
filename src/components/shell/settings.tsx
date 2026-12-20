@@ -47,6 +47,7 @@ import {
   type CustomRingtoneMeta,
 } from '@/lib/sound'
 import { Avatar, Segmented, Toggle } from '@/components/shell/chrome'
+import { ThemePicker } from '@/components/ucxp/theme-picker'
 import {
   DEFAULT_SETTINGS,
   type GlyphPattern,
@@ -472,6 +473,8 @@ export default function SettingsSheet({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
+  const [themesOpen, setThemesOpen] = React.useState(false)
+
   if (!open) return null
 
   return (
@@ -482,6 +485,11 @@ export default function SettingsSheet({
       }}
     >
       <div className="ucxp-modal" role="dialog" aria-modal="true" aria-label={t('common.settings')} style={{ maxWidth: 560 }}>
+        {themesOpen ? (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 90, overflowY: 'auto' }}>
+            <ThemePicker onclose={() => setThemesOpen(false)} />
+          </div>
+        ) : null}
         <div className="ucxp-modal-head">
           <h2 className="ucxp-modal-title">{t('common.settings')}</h2>
           <button type="button" className="ucxp-modal-close" onClick={onClose}>
@@ -491,6 +499,7 @@ export default function SettingsSheet({
         <div className="ucxp-modal-body ucxp-scroll">
           <SettingsBody
             onVerifyUser={onVerifyUser}
+            onOpenThemes={() => setThemesOpen(true)}
             onOpenMonitor={onOpenMonitor}
             onOpenKeyShield={onOpenKeyShield}
             onOpenOwnerConsole={onOpenOwnerConsole}
@@ -510,6 +519,7 @@ export default function SettingsSheet({
 
 function SettingsBody({
   onVerifyUser,
+  onOpenThemes,
   onOpenMonitor,
   onOpenKeyShield,
   onOpenOwnerConsole,
@@ -522,6 +532,7 @@ function SettingsBody({
   onClose,
 }: {
   onVerifyUser: (userId: string) => void
+  onOpenThemes: () => void
   onOpenMonitor: () => void
   onOpenKeyShield: () => void
   onOpenOwnerConsole: () => void
@@ -911,6 +922,22 @@ function SettingsBody({
               ))}
             </div>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 8 }}>{t('settings.accentHint')}</p>
+
+            {/* ── THEME ENGINE — 40 skins, live preview (was UI-orphaned) ── */}
+            <div style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="ucxp-set-row"
+                style={{ width: '100%', cursor: 'pointer' }}
+                onClick={onOpenThemes}
+              >
+                <span className="ucxp-set-row-main">
+                  <span className="ucxp-set-row-title">{t('settings.themes')}</span>
+                  <span className="ucxp-set-row-sub">{t('settings.themesHint')}</span>
+                </span>
+                <span className="ucxp-chev" aria-hidden>›</span>
+              </button>
+            </div>
           </div>
 
           <button
