@@ -3867,3 +3867,30 @@ textarea.ucxp-input {
   align-items: center;
   justify-content: center;
 }
+
+/* ── New-messages unread divider ── */
+.ucxp-unread-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 6px;
+  user-select: none;
+}
+.ucxp-unread-divider::before,
+.ucxp-unread-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--blue);
+  opacity: 0.35;
+}
+.ucxp-unread-divider span {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--blue);
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(0, 122, 255, 0.25);
+  border-radius: 999px;
+  padding: 3px 10px;
+}

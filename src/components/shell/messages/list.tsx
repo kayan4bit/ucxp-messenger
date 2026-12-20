@@ -15,7 +15,7 @@ import type { ConversationDTO } from '@/lib/contracts'
 import { Avatar, TileAvatar } from '../chrome'
 import { toggleArchived, toggleMuted, togglePinned } from '@/lib/conv-prefs'
 
-export type ListFilter = 'all' | 'unread' | 'groups' | 'archived'
+export type ListFilter = 'all' | 'unread' | 'groups' | 'archived' | 'saved'
 
 /** Last-message preview line (sealed kinds never leak text). */
 export function previewFor(m: {
@@ -156,6 +156,7 @@ export default function ConversationList({
             ['unread', t('shell.filterUnread')],
             ['groups', t('shell.filterGroups')],
             ['archived', t('shell.filterArchived')],
+            ['saved', t('shell.filterSaved')],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -172,7 +173,9 @@ export default function ConversationList({
       </div>
 
       <div className="ucxp-rows ucxp-scroll">
-        {rows.length === 0 ? (
+        {filter === 'saved' ? (
+          <SavedMessages />
+        ) : rows.length === 0 ? (
           <p
             style={{
               textAlign: 'center',
@@ -343,6 +346,89 @@ function RowAction({ icon, label, onClick }: { icon: React.ReactNode; label: str
       {icon}
       <span>{label}</span>
     </button>
+  )
+}
+
+/** SAVED MESSAGES — every starred message across all conversations,
+ *  decrypted (from the local thread plaintext map), newest first. */
+function SavedMessages() {
+  const { t } = useI18n()
+  const threads = useErkama((s) => s.threads)
+  const conversations = useErkama((s) => s.conversations)
+  const users = useErkama((s) => s.users)
+  const convPrefs = useErkama((s) => s.convPrefs)
+  const applyConvPrefs = useErkama((s) => s.applyConvPrefs)
+  const openConversation = useErkama((s) => s.openConversation)
+
+  const saved = React.useMemo(() => {
+    const out: Array<{
+      id: string
+      convId: string
+      convName: string
+      senderName: string
+      text: string
+      at: string
+    }> = []
+    for (const conv of conversations) {
+      const thread = threads[conv.id]
+      if (!thread) continue
+      for (const m of thread.messages) {
+        if (!convPrefs.stars.includes(m.id)) continue
+        const pt = thread.plaintext?.[m.id]
+        if (typeof pt !== 'string' || !pt) continue
+        const name =
+          conv.type === 'DIRECT'
+            ? conv.members.find((x) => x.id !== m.senderId)?.displayName ?? conv.name ?? ''
+            : conv.name ?? ''
+        out.push({
+          id: m.id,
+          convId: conv.id,
+          convName: name,
+          senderName: users[m.senderId]?.displayName ?? m.sender?.displayName ?? '',
+          text: pt.replace(/\s+/g, ' ').slice(0, 90),
+          at: m.createdAt,
+        })
+      }
+    }
+    return out.sort((a, b) => (a.at < b.at ? 1 : -1))
+  }, [conversations, threads, users, convPrefs.stars])
+
+  if (saved.length === 0) {
+    return (
+      <p style={{ textAlign: 'center', fontSize: 13.5, color: 'var(--muted)', padding: '34px 14px', lineHeight: 1.5 }}>
+        {t('list.noSaved')}
+      </p>
+    )
+  }
+
+  return (
+    <>
+      {saved.map((m) => (
+        <div key={m.id} className="ucxp-row saved-row" style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 3, padding: '10px 12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>{m.convName || m.senderName}</span>
+            <button
+              type="button"
+              className="ucxp-msg-action"
+              aria-label={t('common.unstar')}
+              title={t('common.unstar')}
+              onClick={() => applyConvPrefs((p) => ({ ...p, stars: p.stars.filter((x) => x !== m.id) }))}
+              style={{ color: 'var(--blue)' }}
+            >
+              <Pin size={11} aria-hidden />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void openConversation(m.convId)}
+            style={{ textAlign: 'start', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}
+          >
+            <span style={{ display: 'block', fontSize: 12, color: 'var(--faint)' }}>{m.senderName}</span>
+            <span style={{ display: 'block', fontSize: 13.5, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.text}</span>
+          </button>
+        </div>
+      ))}
+    </>
   )
 }
 

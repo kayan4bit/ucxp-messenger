@@ -838,6 +838,14 @@ export default function ChatPane({
 
   const [replyTo, setReplyTo] = React.useState<{ id: string; name: string; preview: string } | null>(null)
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
+  // ── UNREAD DIVIDER anchor ── the wall-clock moment this conversation
+  // was opened; the first incoming message after it carries the "new
+  // messages" separator. (Conv-open marks read instantly, so unread
+  // count cannot be used — this is the honest visual boundary.)
+  const openedAtRef = React.useRef<number>(0)
+  React.useEffect(() => {
+    if (activeId) openedAtRef.current = Date.now()
+  }, [activeId])
   // ── SCROLL-TO-BOTTOM FAB state ── shows when the user is scrolled up;
   // carries the number of messages that landed below the viewport.
   const [awayFromBottom, setAwayFromBottom] = React.useState(false)
@@ -1146,9 +1154,26 @@ export default function ChatPane({
           const sender = users[m.senderId] ?? m.sender
           const reactions = reactionMap[m.id] ?? []
           const starred = convPrefs.stars.includes(m.id)
+          // UNREAD DIVIDER — first non-own message that arrived after this
+          // conversation was opened (previous visit boundary).
+          const showUnreadDivider =
+            i > 0 &&
+            !mine &&
+            m.kind !== 'SYSTEM' &&
+            openedAtRef.current > 0 &&
+            new Date(m.createdAt).getTime() > openedAtRef.current &&
+            (() => {
+              const p = visibleMessages[i - 1]
+              return !(p && new Date(p.createdAt).getTime() > openedAtRef.current)
+            })()
 
           return (
             <React.Fragment key={m.id}>
+              {showUnreadDivider ? (
+                <div className="ucxp-unread-divider" role="separator" aria-label={t('chat.newMessages')}>
+                  <span>{t('chat.newMessages')}</span>
+                </div>
+              ) : null}
               {showDay ? <span className="ucxp-day">{fmtDay(m.createdAt)}</span> : null}
 
               {m.kind === 'SYSTEM' ? (
