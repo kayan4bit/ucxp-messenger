@@ -1,0 +1,12 @@
+node_modules
+.next
+.open-next
+.wrangler
+.git
+db
+tests
+*.log
+dev.log
+.env
+.env.*
+!.env.example

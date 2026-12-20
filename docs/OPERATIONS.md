@@ -215,7 +215,7 @@ would on Supabase.
 | Railway | `railway.toml` | same | `npm start` | manual | optional volume |
 | Vercel | `vercel.json` | `npx prisma generate && npm run build` | serverless | manual/CI | none |
 | Fly.io | `fly.toml` | `Dockerfile` | container | `fly ssh console -C "npx prisma migrate deploy"` | optional volume |
-| Docker / Coolify / Koyeb / HF Spaces | `Dockerfile`, `docker-compose.yml` | multi-stage | `node .next/standalone/server.js` | `docker compose run --rm app npx prisma migrate deploy` | optional volume |
+| Docker / Coolify / Koyeb / z.ai Spaces / HF Spaces | `Dockerfile`, `docker-compose.yml` | multi-stage | `node scripts/serve.mjs` (app + realtime on `:7860`) | `docker compose run --rm app npx prisma migrate deploy` | optional volume |
 
 Notes:
 
@@ -351,3 +351,37 @@ Runtime notes:
 - WebRTC calls are peer-to-peer; signaling still requires a relay
   (`NEXT_PUBLIC_REALTIME_URL`). Without one, calls cannot be established on
   Workers — this is a hosting limitation, not a build error.
+
+## 15. z.ai Spaces / single-port deployment
+
+The container runs three processes behind one port:
+
+| Port | Process | Exposure |
+| --- | --- | --- |
+| 7860 | `scripts/serve.mjs` gateway | the only published port (`$PORT`) |
+| 3000 | Next.js standalone server | loopback only |
+| 3005 | erkama-realtime (socket.io) | loopback only, reached via `?XTransformPort=3005` |
+
+Routing rule: any request whose query string or `x-transform-port` header says
+`3005` goes to the relay; everything else goes to the app. WebSocket upgrades
+are piped byte-for-byte with `Connection`/`Upgrade` preserved — stripping those
+two headers is exactly what makes a handshake fail with "Bad request".
+
+Setup:
+
+1. Point the Space at this repository (Docker SDK is declared in the README
+   front matter, `app_port: 7860`).
+2. Add the secrets from §7 — at minimum `DATABASE_URL`, `DIRECT_URL`,
+   `UCXP_AT_REST_KEY`. Nothing else is required to boot.
+3. Apply migrations once (§9) — the image never runs them on boot.
+4. Open the Space URL; `/api/health` must answer 200.
+
+Free-tier behaviour: the Space sleeps when idle and wakes on the first request
+(a few seconds). Because every record lives in Supabase PostgreSQL and there is
+no local SQLite or upload directory, sleeping, restarting or rebuilding the
+container loses nothing.
+
+Verified locally in this repository: the full stack behind `scripts/serve.mjs`
+on `:7860` — `/api/health` 200, `/` 200, 39/39 RLS assertions, 75/75 HTTP e2e
+assertions, and the realtime smoke test (`tests/realtime.mjs`: socket connects
+through the gateway, relay rejects an invalid session token).

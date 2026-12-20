@@ -83,6 +83,8 @@ export const nl: Dict = {
   'gate.stepInside': 'STAP BINNEN',
   // ── beta gate ──
   'beta.acceptance': 'Ik accepteer de voorwaarden en het privacybeleid',
+  'beta.backToSite': 'Terug naar site',
+  'beta.teamSignIn': 'Team-inloggen',
   'beta.readTerms': 'Voorwaarden lezen',
   'beta.readPrivacy': 'Privacybeleid lezen',
   'beta.enter': 'Messenger betreden',

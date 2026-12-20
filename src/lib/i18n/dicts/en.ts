@@ -84,6 +84,8 @@ export const en = {
   'gate.stepInside': 'STEP INSIDE',
   // ── beta gate (beta-gate.tsx) ──
   'beta.acceptance': 'I ACCEPT THE TERMS & PRIVACY POLICY',
+  'beta.backToSite': 'Back to site',
+  'beta.teamSignIn': 'Team sign in',
   'beta.readTerms': 'READ TERMS',
   'beta.readPrivacy': 'READ PRIVACY',
   'beta.enter': 'ENTER MESSENGER',

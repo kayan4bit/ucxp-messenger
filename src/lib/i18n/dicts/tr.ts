@@ -82,6 +82,8 @@ export const tr: Dict = {
   'gate.stepInside': 'İÇERİ ADIM AT',
   // ── beta gate ──
   'beta.acceptance': 'Koşulları ve gizlilik politikasını kabul ediyorum',
+  'beta.backToSite': 'Siteye dön',
+  'beta.teamSignIn': 'Ekip girişi',
   'beta.readTerms': 'Koşulları oku',
   'beta.readPrivacy': 'Gizliliği oku',
   'beta.enter': 'Messenger’a gir',

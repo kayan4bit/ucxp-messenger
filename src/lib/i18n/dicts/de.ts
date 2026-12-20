@@ -83,6 +83,8 @@ export const de: Dict = {
   'gate.stepInside': 'EINTRETEN',
   // ── beta gate ──
   'beta.acceptance': 'Ich akzeptiere die Bedingungen und die Datenschutzerklärung',
+  'beta.backToSite': 'Zurück zur Website',
+  'beta.teamSignIn': 'Team-Anmeldung',
   'beta.readTerms': 'Bedingungen lesen',
   'beta.readPrivacy': 'Datenschutz lesen',
   'beta.enter': 'Messenger betreten',

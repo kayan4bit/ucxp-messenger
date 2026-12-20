@@ -1,0 +1,174 @@
+#!/usr/bin/env node
+// ─────────────────────────────────────────────────────────────
+// SINGLE-CONTAINER ENTRYPOINT
+//
+// Hosts that expose exactly one HTTP port (z.ai Spaces, Hugging Face
+// Spaces, Fly, Koyeb, Coolify, plain Docker) still need two processes:
+//
+//   :3000  Next.js standalone server  (pages + API)
+//   :3005  erkama-realtime            (socket.io: presence, calls, typing)
+//
+// This gateway listens on $PORT and forwards every request to the app,
+// except requests carrying the realtime marker the browser already sends
+// (`?XTransformPort=3005`, or an `x-transform-port: 3005` header), which
+// go to the socket server. WebSocket upgrades are piped byte-for-byte.
+//
+// The browser contract is unchanged: src/lib/realtime.ts connects to
+// `/?XTransformPort=3005`, exactly as it did behind the Caddy gateway.
+// ─────────────────────────────────────────────────────────────
+
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import http from 'node:http'
+import net from 'node:net'
+import path from 'node:path'
+
+const PORT = Number(process.env.PORT || 7860)
+const HOST = process.env.HOST || '0.0.0.0'
+const APP_PORT = Number(process.env.UCXP_APP_PORT || 3000)
+const REALTIME_PORT = Number(process.env.UCXP_REALTIME_PORT || 3005)
+const APP_HOST = '127.0.0.1'
+
+const root = process.cwd()
+const standalone = path.join(root, '.next', 'standalone', 'server.js')
+const realtimeEntry = path.join(root, 'mini-services', 'erkama-realtime', 'index.ts')
+const tsxBin = path.join(root, 'node_modules', '.bin', 'tsx')
+
+const children = []
+
+function log(...args) {
+  console.log('[serve]', ...args)
+}
+
+function launch(name, command, args, env, { fatal = false } = {}) {
+  const child = spawn(command, args, {
+    stdio: ['ignore', 'inherit', 'inherit'],
+    env: { ...process.env, ...env },
+  })
+  child.on('exit', (code, signal) => {
+    log(`${name} exited (code=${code ?? 'null'} signal=${signal ?? 'none'})`)
+    // A dead web app is fatal. A dead relay is not: messaging keeps working,
+    // only live delivery / calls degrade, so keep serving.
+    if (fatal && signal === null) shutdown(code ?? 1)
+  })
+  child.on('error', (err) => log(`${name} failed to start: ${err.message}`))
+  children.push({ name, child })
+  return child
+}
+
+function shutdown(code = 0) {
+  for (const { child } of children) {
+    if (!child.killed) child.kill('SIGTERM')
+  }
+  setTimeout(() => process.exit(code), 1500).unref()
+}
+
+process.on('SIGTERM', () => shutdown(0))
+process.on('SIGINT', () => shutdown(0))
+
+// ── children ─────────────────────────────────────────────────
+if (!existsSync(standalone)) {
+  console.error('[serve] missing .next/standalone/server.js — run `npm run build` first')
+  process.exit(1)
+}
+launch('app', process.execPath, [standalone], {
+  PORT: String(APP_PORT),
+  HOSTNAME: APP_HOST,
+  NODE_ENV: 'production',
+}, { fatal: true })
+
+if (existsSync(realtimeEntry)) {
+  if (existsSync(tsxBin)) {
+    launch('realtime', tsxBin, [realtimeEntry], { NODE_ENV: 'production' })
+  } else {
+    log('tsx not installed — realtime relay disabled (calls/presence unavailable)')
+  }
+} else {
+  log('mini-services/erkama-realtime not present — realtime relay disabled')
+}
+
+// ── proxy ────────────────────────────────────────────────────
+const HOP_BY_HOP = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+])
+
+function targetPortFor(req) {
+  const raw = req.url || '/'
+  const queryAt = raw.indexOf('?')
+  if (queryAt !== -1) {
+    const params = new URLSearchParams(raw.slice(queryAt + 1))
+    if (params.get('XTransformPort') === String(REALTIME_PORT)) return REALTIME_PORT
+  }
+  if (String(req.headers['x-transform-port'] || '') === String(REALTIME_PORT)) return REALTIME_PORT
+  return APP_PORT
+}
+
+function forwardedHeaders(req, { keepUpgrade = false } = {}) {
+  const headers = { ...req.headers }
+  for (const key of HOP_BY_HOP) {
+    // A WebSocket handshake is *defined* by Connection/Upgrade; stripping them
+    // makes the relay answer "Bad request" and the socket never connects.
+    if (keepUpgrade && (key === 'connection' || key === 'upgrade')) continue
+    delete headers[key]
+  }
+  const remote = req.socket.remoteAddress
+  headers['x-forwarded-for'] = headers['x-forwarded-for'] || remote || ''
+  headers['x-forwarded-proto'] = headers['x-forwarded-proto'] || 'https'
+  headers['x-forwarded-host'] = headers['x-forwarded-host'] || headers.host || ''
+  return headers
+}
+
+const server = http.createServer((req, res) => {
+  const port = targetPortFor(req)
+  const proxy = http.request(
+    {
+      host: APP_HOST,
+      port,
+      method: req.method,
+      path: req.url,
+      headers: forwardedHeaders(req),
+    },
+    (upstream) => {
+      res.writeHead(upstream.statusCode || 502, upstream.headers)
+      upstream.pipe(res)
+    },
+  )
+  proxy.on('error', (err) => {
+    if (!res.headersSent) {
+      res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' })
+    }
+    res.end(`upstream :${port} unavailable (${err.code || 'error'})`)
+  })
+  req.pipe(proxy)
+})
+
+server.on('upgrade', (req, socket, head) => {
+  const port = targetPortFor(req)
+  const upstream = net.connect(port, APP_HOST, () => {
+    const headers = forwardedHeaders(req, { keepUpgrade: true })
+    const lines = [`${req.method} ${req.url} HTTP/1.1`]
+    for (const [key, value] of Object.entries(headers)) {
+      if (Array.isArray(value)) {
+        for (const item of value) lines.push(`${key}: ${item}`)
+      } else if (value !== undefined) {
+        lines.push(`${key}: ${value}`)
+      }
+    }
+    upstream.write(lines.join('\r\n') + '\r\n\r\n')
+    if (head?.length) upstream.write(head)
+    socket.pipe(upstream).pipe(socket)
+  })
+  upstream.on('error', () => socket.destroy())
+  socket.on('error', () => upstream.destroy())
+})
+
+server.listen(PORT, HOST, () => {
+  log(`listening on http://${HOST}:${PORT} → app :${APP_PORT}, realtime :${REALTIME_PORT}`)
+})
