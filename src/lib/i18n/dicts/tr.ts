@@ -451,6 +451,7 @@ export const tr: Dict = {
   'preview.poll': 'Anket',
   'preview.roll': 'Zar atışı',
   'preview.iou': 'Cüzdan kaydı',
+  'preview.reaction': 'tepki verdi',
   // ── süper uygulama dalga 3: QR KİŞİ (QR ile kişi ekleme + anahtar doğrulama) ──
   'settings.contactQr': 'KİŞİ QR — EKLEMEK İÇİN TARA',
   'contactQr.myAction': 'QR\'IMI GÖSTER',

@@ -452,6 +452,7 @@ export const ru: Dict = {
   'preview.poll': 'Опрос',
   'preview.roll': 'Бросок кубика',
   'preview.iou': 'Запись в кошельке',
+  'preview.reaction': 'отреагировал',
   // ── супер-приложение, волна 3: QR-КОНТАКТ (добавление по QR + проверка ключа) ──
   'settings.contactQr': 'КОНТАКТ-QR — СКАНИРУЙТЕ, ЧТОБЫ ДОБАВИТЬ',
   'contactQr.myAction': 'МОЙ QR',
