@@ -48,6 +48,14 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
           rel="stylesheet"
         />
+        {/* THEME ENGINE — pre-paint restore (no flash). The theme id
+            lives in localStorage['ucxp.theme']; the [data-theme] token
+            blocks in globals.css do the rest. Runs before first paint. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem('ucxp.theme');if(t){document.documentElement.dataset.theme=t;var m=localStorage.getItem('ucxp.theme-mode')||'light';document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(m)}}catch(e){}`,
+          }}
+        />
       </head>
       <body className="antialiased">
         {/* C3-F2 — no-JS surface: the messenger is 100% client-side (E2EE

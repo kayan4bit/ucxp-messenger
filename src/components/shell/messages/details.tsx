@@ -10,7 +10,7 @@ import * as React from 'react'
 import { Bell, ChevronRight, Download, Lock, Search, ShieldCheck } from 'lucide-react'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
-import { Avatar, TileAvatar } from '../chrome'
+import { Avatar, GroupAvatar } from '../chrome'
 
 export default function ConversationDetails({
   onOpenVerify,
@@ -102,7 +102,7 @@ export default function ConversationDetails({
 
       <div className="ucxp-details-hero">
         {isGroup ? (
-          <TileAvatar kind="group" size={116} />
+          <GroupAvatar members={conv.members.filter((m) => m.id !== me?.id)} size={116} />
         ) : (
           <Avatar user={other} size={116} online={online} />
         )}

@@ -433,6 +433,7 @@ export function applyTheme(id: string): void {
   root.classList.add(theme.mode)
   try {
     localStorage.setItem('ucxp.theme', theme.id)
+    localStorage.setItem('ucxp.theme-mode', theme.mode)
     localStorage.setItem('theme', theme.mode)
   } catch {
     // private mode / storage disabled — visual theme still applies

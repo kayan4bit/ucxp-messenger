@@ -486,12 +486,10 @@ export default function SettingsSheet({
         if (e.target === e.currentTarget) onClose()
       }}
     >
+      {themesOpen ? (
+        <ThemePicker onClose={() => setThemesOpen(false)} />
+      ) : null}
       <div className="ucxp-modal" role="dialog" aria-modal="true" aria-label={t('common.settings')} style={{ maxWidth: 560 }}>
-        {themesOpen ? (
-          <div style={{ position: 'fixed', inset: 0, zIndex: 90, overflowY: 'auto' }}>
-            <ThemePicker onclose={() => setThemesOpen(false)} />
-          </div>
-        ) : null}
         <div className="ucxp-modal-head">
           <h2 className="ucxp-modal-title">{t('common.settings')}</h2>
           <button type="button" className="ucxp-modal-close" onClick={onClose}>

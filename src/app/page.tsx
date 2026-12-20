@@ -13,6 +13,7 @@ import { useErkama } from '@/lib/store'
 import { primeNotifications, restoreCustomRingtone } from '@/lib/sound'
 import { I18nProvider, useI18n } from '@/lib/i18n'
 import { registerSW } from '@/lib/pwa'
+import { applyTheme } from '@/lib/themes'
 import { ensurePushSubscription, listenForNotifyOpen, onSwResubscribe } from '@/lib/notify'
 import {
   BetaGate,
@@ -533,6 +534,16 @@ function App() {
   useEffect(() => {
     void restoreCustomRingtone()
   }, [])
+
+  // ── THEME ENGINE server sync ── the device-local theme restores
+  // pre-paint via the head script; once the account loads, the
+  // server-persisted themeId takes over (cross-device restore).
+  useEffect(() => {
+    const id = me?.settings.themeId
+    if (!id) return
+    if (document.documentElement.dataset.theme === id) return
+    applyTheme(id)
+  }, [me?.settings.themeId])
 
   if (SUNSET_EOL) return <FinalGoodbyeOverlay />
 

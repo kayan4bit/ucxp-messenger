@@ -27,6 +27,7 @@ import {
   ImageIcon,
   Lock,
   Mic,
+  Send,
   Smile,
   Phone,
   Star,
@@ -46,7 +47,7 @@ import GifPicker from '@/components/ucxp/gif-picker'
 import { useI18n } from '@/lib/i18n'
 import type { MessageDTO } from '@/lib/contracts'
 import { useCall } from '@/lib/calls'
-import { Avatar } from '../chrome'
+import { Avatar, GroupAvatar } from '../chrome'
 
 const VOICE_MAX_MS = 120_000
 const DRAFTS_KEY = 'ucxp.drafts'
@@ -976,7 +977,7 @@ function Composer({
             disabled={!draft.trim() || busy}
             aria-label={t('chat.send')}
           >
-            <ArrowUp strokeWidth={2.4} />
+            <Send strokeWidth={2.2} />
           </button>
         </div>
       )}
@@ -1152,7 +1153,9 @@ export default function ChatPane({
     conv.type === 'DIRECT' ? other?.displayName ?? conv.name ?? '' : conv.name ?? ''
   const online = other ? presence[other.id] === true : false
   const isGroup = conv.type === 'GROUP'
-  const lastReadId = activeId ? peerRead[activeId] : undefined
+  // peer read-receipt for THIS conversation — ISO timestamp of the peer's
+  // last-read moment (drives the blue double-check on own messages)
+  const lastReadAt = activeId ? peerRead[activeId] : undefined
 
   return (
     <div className="ucxp-col ucxp-chat-col">
@@ -1231,11 +1234,7 @@ export default function ChatPane({
           <ArrowLeft strokeWidth={2.2} />
         </button>
         {isGroup ? (
-          <span className="ucxp-avatar ucxp-avatar-tile" style={{ width: 52, height: 52 }}>
-            <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--blue)' }}>
-              {(conv.name ?? '?').slice(0, 2).toUpperCase()}
-            </span>
-          </span>
+          <GroupAvatar members={conv.members.filter((mm) => mm.id !== me?.id)} size={52} />
         ) : (
           <Avatar user={other} size={52} online={online} />
         )}
@@ -1246,6 +1245,8 @@ export default function ChatPane({
               <span style={{ color: 'var(--blue)' }}>
                 {isGroup ? `${typingNames[0]} ${t('chat.isTyping')}` : t('chat.isTyping')}
               </span>
+            ) : isGroup ? (
+              t('shell.membersCount', { count: conv.members.length })
             ) : online ? (
               t('shell.presenceOnline')
             ) : (
@@ -1323,6 +1324,7 @@ export default function ChatPane({
 
         {visibleMessages.map((m, i) => {
           const prev = visibleMessages[i - 1]
+          const next = visibleMessages[i + 1]
           const showDay =
             !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString()
           const mine = m.senderId === me?.id
@@ -1331,6 +1333,24 @@ export default function ChatPane({
           const sender = users[m.senderId] ?? m.sender
           const reactions = reactionMap[m.id] ?? []
           const starred = convPrefs.stars.includes(m.id)
+          // ── STREAK GROUPING (WhatsApp-style) ── consecutive messages from
+          // one sender cluster: timestamp/ticks + tail + 7px inner-bottom
+          // corner only on the LAST of the streak; sender label only on the
+          // FIRST. Day changes and system pills break the streak.
+          const sameSenderAsPrev =
+            !!prev &&
+            prev.senderId === m.senderId &&
+            prev.kind !== 'SYSTEM' &&
+            m.kind !== 'SYSTEM' &&
+            new Date(prev.createdAt).toDateString() === new Date(m.createdAt).toDateString()
+          const sameSenderAsNext =
+            !!next &&
+            next.senderId === m.senderId &&
+            next.kind !== 'SYSTEM' &&
+            m.kind !== 'SYSTEM' &&
+            new Date(next.createdAt).toDateString() === new Date(m.createdAt).toDateString()
+          const streakFirst = !sameSenderAsPrev
+          const streakLast = !sameSenderAsNext
           // UNREAD DIVIDER — first non-own message that arrived after this
           // conversation was opened (previous visit boundary).
           const showUnreadDivider =
@@ -1356,7 +1376,21 @@ export default function ChatPane({
               {m.kind === 'SYSTEM' ? (
                 <span className="ucxp-syspill">{pt ?? t('bubble.system')}</span>
               ) : (
-                <div className={`ucxp-msg ${mine ? 'out' : 'in'}`}>
+                <div
+                  className={`ucxp-msg ${mine ? 'out' : 'in'}${streakFirst ? ' is-streak-first' : ''}${
+                    streakLast ? ' is-streak-end' : ''
+                  }`}
+                >
+                  {/* group sender label — accent color from the sender's
+                      public profile (user data, inline is intentional) */}
+                  {isGroup && !mine && streakFirst ? (
+                    <span
+                      className="ucxp-sender-name"
+                      style={sender?.accent ? { color: sender.accent } : undefined}
+                    >
+                      {sender?.displayName}
+                    </span>
+                  ) : null}
                   {/* hover actions — reply + quick reactions (the reply/reaction
                       rendering existed but nothing could ever trigger it) */}
                   <div className="ucxp-msg-actions">
@@ -1551,6 +1585,9 @@ export default function ChatPane({
                     </span>
                   ) : null}
 
+                  {/* meta (time + delivery ticks) only on the LAST message of
+                      the streak — WhatsApp pattern */}
+                  {streakLast ? (
                   <span className="ucxp-msg-meta">
                     {m.ttlSeconds && m.ttlSeconds > 0 ? (
                       <>
@@ -1562,12 +1599,17 @@ export default function ChatPane({
                       <ShieldCheck strokeWidth={2} style={{ color: 'var(--green)' }} />
                     ) : null}
                     {fmtTime(m.createdAt)}
-                    {mine ? lastReadId === m.id || messages.some((x) => x.id === lastReadId && x.createdAt > m.createdAt) ? (
-                      <CheckCheck strokeWidth={2.2} className="ucxp-read" />
-                    ) : (
-                      <Check strokeWidth={2.2} />
-                    ) : null}
+                    {/* delivery ticks — single check = sent, double check in the
+                        accent blue = read (peer read-receipt timestamp covers it) */}
+                    {mine ?
+                      lastReadAt && new Date(lastReadAt).getTime() >= new Date(m.createdAt).getTime() ? (
+                        <CheckCheck strokeWidth={2.2} className="ucxp-read" />
+                      ) : (
+                        <Check strokeWidth={2.2} />
+                      )
+                    : null}
                   </span>
+                  ) : null}
                 </div>
               )}
             </React.Fragment>
