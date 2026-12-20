@@ -19,11 +19,13 @@ import { useI18n } from '@/lib/i18n'
 
 export function OfflineBanner() {
   const realtimeOk = useErkama((s) => s.realtimeOk)
-  const [online, setOnline] = useState(true)
+  // Initial value read lazily — no synchronous setState in the effect.
+  const [online, setOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
   const { t } = useI18n()
 
   useEffect(() => {
-    setOnline(navigator.onLine)
     const up = () => setOnline(true)
     const down = () => setOnline(false)
     window.addEventListener('online', up)
@@ -69,10 +71,7 @@ export function ShortcutsOverlay() {
   const { t } = useI18n()
 
   useEffect(() => {
-    if (!available) {
-      setOpen(false)
-      return
-    }
+    if (!available) return
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
       const typing =
@@ -88,6 +87,10 @@ export function ShortcutsOverlay() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [available, open])
+
+  useEffect(() => {
+    if (!available) return
+  }, [available])
 
   if (!available) return null
 

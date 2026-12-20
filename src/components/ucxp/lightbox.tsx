@@ -24,6 +24,12 @@ const MIN_ZOOM = 1
 const MAX_ZOOM = 8
 
 export function ImageLightbox({ data, onClose }: { data: LightboxData | null; onClose: () => void }) {
+  // Keyed remount per image — transform state resets naturally, no effects.
+  if (!data) return null
+  return <ImageLightboxInner key={data.url} data={data} onClose={onClose} />
+}
+
+function ImageLightboxInner({ data, onClose }: { data: LightboxData; onClose: () => void }) {
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [rot, setRot] = useState(0)
@@ -36,14 +42,8 @@ export function ImageLightbox({ data, onClose }: { data: LightboxData | null; on
     setRot(0)
   }, [])
 
-  // Reset transform whenever a NEW image opens.
-  useEffect(() => {
-    if (data) reset()
-  }, [data, reset])
-
   // ESC + arrow keys + wheel zoom.
   useEffect(() => {
-    if (!data) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -84,7 +84,6 @@ export function ImageLightbox({ data, onClose }: { data: LightboxData | null; on
   }
 
   const download = useCallback(() => {
-    if (!data) return
     const a = document.createElement('a')
     a.href = data.url
     a.download = data.name || 'ucxp-image'
@@ -92,8 +91,6 @@ export function ImageLightbox({ data, onClose }: { data: LightboxData | null; on
     a.click()
     a.remove()
   }, [data])
-
-  if (!data) return null
 
   const canPan = zoom > 1
 
@@ -146,7 +143,7 @@ export function ImageLightbox({ data, onClose }: { data: LightboxData | null; on
           className="max-h-full max-w-full object-contain transition-transform duration-150"
           style={{
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rot}deg)`,
-            cursor: canPan ? (dragRef.current ? 'grabbing' : 'grab') : 'zoom-in',
+            cursor: canPan ? 'grab' : 'zoom-in',
           }}
           onDoubleClick={() => {
             if (zoom > 1) reset()
