@@ -48,10 +48,12 @@ Do not use the Supabase publishable/anon key as either URL.
    configured: `npx prisma migrate deploy`. This command changes the database;
    take a backup and approve the migration before running it. Render and
    Railway only build and start the app; they do not apply migrations.
-   Then check `/api/status`. Keep one app replica: the realtime relay and local
-   recovery/upload files are not shared across instances.
-4. Verify `/api/status`, register a staging account, confirm its `User` row in
-   Supabase, then restart/redeploy and verify login before inviting users.
+   Then check the public `/api` health route. The user-specific `/api/status`
+   endpoint is not a hosting health check. Keep one app replica: the realtime
+   relay and local recovery/upload files are not shared across instances.
+4. Confirm the `/api` health route, register a staging account, and verify its
+   `User` row in Supabase. Then restart/redeploy, verify login and the
+   authenticated `/api/status` feed before inviting users.
 
 The free app-hosting tiers do not provide durable local disks. PostgreSQL
 records persist in Supabase, but encrypted recovery mirrors and large-upload

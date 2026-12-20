@@ -5,7 +5,7 @@ services:
     plan: free
     buildCommand: npm ci && npx prisma generate && npm run build
     startCommand: npm start
-    healthCheckPath: /api/status
+    healthCheckPath: /api
     envVars:
       - key: NODE_ENV
         value: production
