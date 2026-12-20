@@ -148,7 +148,14 @@ every exposed table denying `anon`/`authenticated` direct access to personal dat
 npm run db:validate        # prisma schema validation
 npm run test:rls           # 39 assertions executed as the `authenticated` role
 npm run test:e2e           # 75 HTTP assertions against a running server
+node tests/api-security-e2e.mjs   # 37 isolation / deletion / team / RLS checks
+node tests/relay-auth-timeout.mjs # relay survives a hung auth endpoint
 ```
+
+`tests/api-security-e2e.mjs` needs `BASE_URL` plus the database URLs, and
+`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for the
+PostgREST denial checks. The latest run against the live Supabase project is
+recorded in [docs/SUPABASE-LIVE-VERIFICATION.md](docs/SUPABASE-LIVE-VERIFICATION.md).
 
 `test:rls` needs `DATABASE_URL` pointing at a migrated database; on plain
 PostgreSQL apply `scripts/local-supabase-shim.sql` first (it creates the `anon` /
