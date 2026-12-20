@@ -4,6 +4,11 @@ generator client {
   // (no native query-engine binary) through @prisma/adapter-pg, while Node,
   // Docker and serverless hosts keep using the default engine.
   previewFeatures = ["driverAdapters"]
+  // Debian bookworm (the Docker runtime) ships OpenSSL 3; Alpine and older
+  // images report different targets. Generating both removes the "Prisma
+  // Client could not locate the Query Engine for runtime debian-openssl-3.0.x"
+  // failure that breaks every page when the base image and build image differ.
+  binaryTargets   = ["native", "debian-openssl-3.0.x", "debian-openssl-1.1.x"]
 }
 
 datasource db {

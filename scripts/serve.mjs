@@ -30,7 +30,12 @@ const REALTIME_PORT = Number(process.env.UCXP_REALTIME_PORT || 3005)
 const APP_HOST = '127.0.0.1'
 
 const root = process.cwd()
-const standalone = path.join(root, '.next', 'standalone', 'server.js')
+// Docker copies the standalone output to the image root, so server.js sits
+// beside scripts/. A plain `npm run build` keeps it under .next/standalone/.
+const standalone = [
+  path.join(root, '.next', 'standalone', 'server.js'),
+  path.join(root, 'server.js'),
+].find((candidate) => existsSync(candidate))
 const realtimeEntry = path.join(root, 'mini-services', 'erkama-realtime', 'index.ts')
 const tsxBin = path.join(root, 'node_modules', '.bin', 'tsx')
 
@@ -67,8 +72,8 @@ process.on('SIGTERM', () => shutdown(0))
 process.on('SIGINT', () => shutdown(0))
 
 // ── children ─────────────────────────────────────────────────
-if (!existsSync(standalone)) {
-  console.error('[serve] missing .next/standalone/server.js — run `npm run build` first')
+if (!standalone) {
+  console.error('[serve] missing server.js — run `npm run build` first')
   process.exit(1)
 }
 launch('app', process.execPath, [standalone], {
