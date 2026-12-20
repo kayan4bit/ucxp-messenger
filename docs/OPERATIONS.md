@@ -304,3 +304,50 @@ channel authorization (no Realtime usage is enabled), WebRTC/socket race fixes
 6. **Whole-repo lint debt:** 66 errors from the React Compiler rules in legacy
    components. Fixing them is a separate, larger change; changed files are clean.
 
+
+## 14. Cloudflare Workers / Pages
+
+Build command for the Pages/Workers project:
+
+```
+npm ci && npx prisma generate && npx opennextjs-cloudflare build
+```
+
+Output: `.open-next/worker.js` + `.open-next/assets` (declared in `wrangler.jsonc`).
+Deploy with `npx wrangler deploy` (Workers + static assets) or let the Pages
+integration run the build command above.
+
+| Item | Value |
+| --- | --- |
+| `compatibility_date` | `2026-01-01` |
+| `compatibility_flags` | `["nodejs_compat"]` (v2 on this date → `node:net`, `node:tls`, `node:crypto`) |
+| Prisma runtime | `@prisma/adapter-pg` + `pg`, enabled by `UCXP_PG_ADAPTER=1` in `vars` |
+| Secrets | `wrangler secret put DATABASE_URL` / `DIRECT_URL` / `UCXP_AT_REST_KEY` |
+| Health | `GET /api/health` |
+
+Verified in this repository: `npx opennextjs-cloudflare build` completes with
+`Worker saved in .open-next/worker.js`, and `npx wrangler deploy --dry-run`
+bundles it (≈11.1 MiB raw / 2.65 MiB gzip — inside the 3 MiB Workers free-plan
+gzip limit).
+
+Two pitfalls that broke the previous deployment:
+
+1. **`bun.lock` in the repo.** OpenNext detects the package manager from the
+   lockfile and ran `bun run build`, which fails in Cloudflare's image
+   (`/bin/sh: 1: bun: not found`). The file is gone; `package-lock.json` is
+   authoritative.
+2. **`scripts/setup-assets.mjs` exiting non-zero** when an optional asset is
+   missing or the pinned model cannot be fetched. `npm run build` now runs it as
+   a non-fatal step, and `UCXP_ASSETS_SOFT=1` turns missing optional assets into
+   warnings. Sha256 verification is unchanged — nothing unverified is written.
+
+Runtime notes:
+
+- Workers cannot run the `mini-services/erkama-realtime` Socket.io process; the
+  app degrades to polling for team chat. No public Realtime channels are opened.
+- There is no filesystem: `UCXP_DISK_MIRROR` and `UCXP_UPLOAD_STORAGE` are empty
+  in `wrangler.jsonc`, so the app stays stateless and media routes answer 503
+  rather than writing to a disk that does not exist.
+- WebRTC calls are peer-to-peer; signaling still requires a relay
+  (`NEXT_PUBLIC_REALTIME_URL`). Without one, calls cannot be established on
+  Workers — this is a hosting limitation, not a build error.

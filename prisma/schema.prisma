@@ -1,5 +1,9 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // driverAdapters lets the same generated client run on Cloudflare Workers
+  // (no native query-engine binary) through @prisma/adapter-pg, while Node,
+  // Docker and serverless hosts keep using the default engine.
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {

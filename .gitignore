@@ -92,3 +92,8 @@ db/custom.db-wal
 
 # ── MediaPipe runtime binaries (restored by scripts/setup-assets.mjs) ──
 /public/mediapipe/
+
+# Cloudflare Workers / OpenNext build output
+.open-next/
+.wrangler/
+.dev.vars

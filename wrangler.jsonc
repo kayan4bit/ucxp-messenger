@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ucxp-messenger",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-01-01",
+  // nodejs_compat (v2 on this date) provides node:net / node:tls / node:crypto
+  // so Prisma can talk to PostgreSQL through @prisma/adapter-pg.
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  // Non-secret defaults only. Set real values with `wrangler secret put`
+  // (or the Pages dashboard) — never commit them.
+  "vars": {
+    "NODE_ENV": "production",
+    "NEXT_TELEMETRY_DISABLED": "1",
+    // Route Prisma through the pg driver adapter (required on Workers).
+    "UCXP_PG_ADAPTER": "1",
+    // Stateless host: no disk mirror, no local uploads.
+    "UCXP_DISK_MIRROR": "",
+    "UCXP_UPLOAD_STORAGE": ""
+  }
+}
