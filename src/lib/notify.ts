@@ -208,9 +208,13 @@ async function drawBadgeFavicon(count: number): Promise<void> {
       x.fillText(label, 50, 51)
     }
     const url = c.toDataURL('image/png')
-    const next = link.cloneNode() as HTMLLinkElement
-    next.href = url
-    link.parentNode?.replaceChild(next, link)
+    // BUGFIX (independent audit): NEVER replaceChild the <link rel="icon">
+    // node — it is React-managed (Next metadata swaps it on transitions).
+    // Replacing it left React calling removeChild on a parent whose child
+    // was the clone → "Cannot read properties of null (reading 'removeChild')"
+    // tree teardown on every phase transition. Mutating the SAME node's
+    // href keeps the node identity intact (React never loses its child).
+    link.href = url
   } catch {
     /* favicon badge is decorative — ignore all failures */
   }
