@@ -1,0 +1,56 @@
+# UCXP MESSENGER — HP ProLiant MicroServer deployment
+#
+#   cp .env.example .env   (edit values)
+#   docker compose up -d --build
+#
+# Then open:  http://<microserver-ip>:81
+#
+# The database NEVER leaves this machine: ./db is a bind mount, not an image
+# layer, not a public endpoint. Nothing in the app serves raw database files.
+
+services:
+  # ── Next.js app (web + API) ────────────────────────────────
+  app:
+    build: .
+    container_name: ucxp-app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: file:/app/db/custom.db
+      UCXP_SYNC_TOKEN: ${UCXP_SYNC_TOKEN:?set UCXP_SYNC_TOKEN in .env}
+      # Web Push (optional — leave empty to skip push notifications)
+      UCXP_VAPID_PUBLIC_KEY: ${UCXP_VAPID_PUBLIC_KEY:-}
+      UCXP_VAPID_PRIVATE_KEY: ${UCXP_VAPID_PRIVATE_KEY:-}
+      UCXP_VAPID_SUBJECT: ${UCXP_VAPID_SUBJECT:-mailto:owner@localhost}
+    volumes:
+      - ./db:/app/db
+    ports:
+      - "127.0.0.1:3000:3000"   # bound to loopback only — reach the app via the gateway below
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3000 && echo -e 'GET / HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q 'HTTP' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ── realtime relay (socket.io, calls & presence) ───────────
+  realtime:
+    build: .
+    container_name: ucxp-realtime
+    restart: unless-stopped
+    working_dir: /app/mini-services/erkama-realtime
+    command: ["bun", "index.ts"]
+    environment:
+      NODE_ENV: production
+    ports:
+      - "127.0.0.1:3005:3005"
+
+  # ── gateway (single LAN entry point, mirrors the Caddyfile) ─
+  gateway:
+    image: caddy:2
+    container_name: ucxp-gateway
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile.docker:/etc/caddy/Caddyfile:ro
+    ports:
+      - "81:81"        # UCXP on your LAN: http://<microserver-ip>:81
+    depends_on:
+      - app
