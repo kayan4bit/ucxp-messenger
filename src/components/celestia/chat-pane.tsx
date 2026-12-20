@@ -14,7 +14,8 @@ import { useApp } from '@/lib/wire/store'
 import { useCall } from '@/lib/wire/calls'
 import type { RenderedMessage } from '@/lib/wire/content'
 import { AssetImage, AssetBroken, AssetVoice } from './media'
-import { convAccent, convTitle, formatDay, formatTime, initialsOf, isGroup, isSelfChat, otherMember } from './helpers'
+import { UserAvatar } from './avatar'
+import { convAccent, convTitle, formatDay, formatTime, isGroup, isSelfChat, otherMember } from './helpers'
 
 const REACTIONS = ['❤️', '👍', '🔥', '😂', '😮', '😢'] as const
 const MAX_VOICE_MS = 120_000
@@ -120,6 +121,10 @@ export function ChatPane({ onCall }: ChatPaneProps) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file || !activeConvId) return
+    if (file.size > 5 * 1024 * 1024) {
+      setActionError('FILE TOO LARGE (MAX 5MB)')
+      return
+    }
     await sendMedia(activeConvId, file, kind)
   }
 
@@ -152,10 +157,9 @@ export function ChatPane({ onCall }: ChatPaneProps) {
       setRecording(true)
       setRecordSecs(0)
       recordTimer.current = setInterval(() => {
-        setRecordSecs(s => {
-          if (s + 1 >= MAX_VOICE_MS / 1000) recorder.stop()
-          return s + 1
-        })
+        const elapsed = Math.floor((Date.now() - recordStartRef.current) / 1000)
+        setRecordSecs(elapsed)
+        if (elapsed >= MAX_VOICE_MS / 1000) recorder.stop()
       }, 1000)
     } catch {
       setActionError('MICROPHONE UNAVAILABLE')
@@ -193,9 +197,13 @@ export function ChatPane({ onCall }: ChatPaneProps) {
       {/* chat header */}
       <header className="relative z-10 flex items-center gap-3 border-b border-white/40 bg-white/40 px-5 py-3 backdrop-blur-2xl">
         <div className="relative shrink-0">
-          <div className={`flex size-9 items-center justify-center rounded-full text-xs font-bold text-white ${convAccent(other?.id ?? conv.id)}`} aria-hidden>
-            {isSelfChat(conv) ? '★' : initialsOf(title)}
-          </div>
+          {isSelfChat(conv) ? (
+            <div className={`flex size-9 items-center justify-center rounded-full text-white ${convAccent(conv.id)}`} aria-hidden>
+              ★
+            </div>
+          ) : (
+            <UserAvatar user={other ?? { id: conv.id, displayName: title }} name={title} className="size-9 text-xs" />
+          )}
           {other && presence[other.id] && (
             <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-white bg-emerald-500" aria-label="Online" />
           )}
@@ -259,9 +267,7 @@ export function ChatPane({ onCall }: ChatPaneProps) {
               return (
                 <div key={m.id} className="group flex items-end gap-2">
                   {showAvatar ? (
-                    <div className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${convAccent(m.senderUserId)}`} aria-hidden>
-                      {initialsOf(m.sender?.displayName || m.sender?.username)}
-                    </div>
+                    <UserAvatar user={m.sender} name={m.sender?.displayName || m.sender?.username} className="size-7 text-[10px]" />
                   ) : (
                     <div className="w-7 shrink-0" />
                   )}

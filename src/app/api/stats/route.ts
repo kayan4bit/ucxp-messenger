@@ -14,7 +14,17 @@ export async function GET() {
       db.conversation.count(),
       db.message.count(),
     ])
-    const stats: StatsDTO = { registered, online: 0, conversations, messages }
+    // Live online count comes from the realtime relay's presence map
+    // (sockets that completed ucxp:auth). Unreachable relay → 0.
+    let online = 0
+    try {
+      const health = await fetch('http://127.0.0.1:3006/health', {
+        signal: AbortSignal.timeout(1500),
+        cache: 'no-store',
+      })
+      if (health.ok) online = ((await health.json()) as { online?: number }).online ?? 0
+    } catch {}
+    const stats: StatsDTO = { registered, online, conversations, messages }
     return NextResponse.json(stats)
   } catch (err) {
     return errorResponse(err)

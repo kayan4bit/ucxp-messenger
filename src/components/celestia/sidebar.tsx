@@ -6,11 +6,13 @@
 // and the "new chat" affordance.
 // ─────────────────────────────────────────────────────────────
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { PenSquare, Lock } from 'lucide-react'
 import { useApp } from '@/lib/wire/store'
-import { convAccent, convTitle, formatStamp, initialsOf, isSelfChat } from './helpers'
+import { convAccent, convTitle, formatStamp, isSelfChat } from './helpers'
+import { UserAvatar } from './avatar'
+import { ProfileDialog } from './profile-dialog'
 
 interface SidebarProps {
   onNewChat: () => void
@@ -22,11 +24,11 @@ export function Sidebar({ onNewChat }: SidebarProps) {
   const activeConvId = useApp(s => s.activeConvId)
   const openConversation = useApp(s => s.openConversation)
   const messages = useApp(s => s.messages)
-  const users = useApp(s => s.users)
   const typing = useApp(s => s.typing)
   const presence = useApp(s => s.presence)
   const realtime = useApp(s => s.realtime)
   const logout = useApp(s => s.logout)
+  const [profileOpen, setProfileOpen] = useState(false)
 
   const ordered = useMemo(
     () => [...conversations].sort((a, b) => (b.lastActivityAt > a.lastActivityAt ? 1 : -1)),
@@ -36,17 +38,25 @@ export function Sidebar({ onNewChat }: SidebarProps) {
   return (
     <aside className="flex h-full w-full flex-col border-r border-white/40 bg-white/40 backdrop-blur-2xl">
       {/* header */}
-      <header className="flex items-center justify-between px-4 pb-3 pt-4">
-        <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold text-foreground">{me?.displayName ?? 'Account'}</h2>
-          <p className="flex items-center gap-1 text-[11px] text-foreground/45">
-            <span
-              aria-label={realtime ? 'Connected' : 'Reconnecting'}
-              className={`size-1.5 rounded-full ${realtime ? 'bg-emerald-500' : 'bg-amber-500'}`}
-            />
-            @{me?.username ?? '…'}
-          </p>
-        </div>
+      <header className="flex items-center justify-between gap-2 px-4 pb-3 pt-4">
+        <button
+          type="button"
+          onClick={() => setProfileOpen(true)}
+          aria-label="Edit profile"
+          className="flex min-w-0 items-center gap-3 rounded-2xl p-1 pr-2 text-left transition-colors hover:bg-white/50"
+        >
+          <UserAvatar user={me} className="size-11" />
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold text-foreground">{me?.displayName ?? 'Account'}</h2>
+            <p className="flex items-center gap-1 text-[11px] text-foreground/45">
+              <span
+                aria-label={realtime ? 'Connected' : 'Reconnecting'}
+                className={`size-1.5 rounded-full ${realtime ? 'bg-emerald-500' : 'bg-amber-500'}`}
+              />
+              @{me?.username ?? '…'}
+            </p>
+          </div>
+        </button>
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -89,6 +99,17 @@ export function Sidebar({ onNewChat }: SidebarProps) {
           const other = conv.kind === 1 ? (conv.members ?? []).find(m => m.id !== me?.id) : null
           const online = other ? presence[other.id] : false
           const title = convTitle(conv, me)
+          const preview = !last
+            ? 'Encrypted'
+            : last.deleted
+              ? 'Message deleted'
+              : last.content?.t === 'asset'
+                ? last.content.kind === 'voice'
+                  ? 'Voice message'
+                  : last.content.kind === 'gif'
+                    ? 'GIF'
+                    : 'Photo'
+                : last.text || 'Encrypted'
           return (
             <motion.button
               key={conv.id}
@@ -101,12 +122,16 @@ export function Sidebar({ onNewChat }: SidebarProps) {
               }`}
             >
               <div className="relative shrink-0">
-                <div
-                  className={`flex size-10 items-center justify-center rounded-full text-[13px] font-bold text-white ${convAccent(other?.id ?? conv.id)}`}
-                  aria-hidden
-                >
-                  {isSelfChat(conv) ? <Lock className="size-4" /> : initialsOf(title)}
-                </div>
+                {isSelfChat(conv) ? (
+                  <div
+                    className={`flex size-10 items-center justify-center rounded-full text-white ${convAccent(conv.id)}`}
+                    aria-hidden
+                  >
+                    <Lock className="size-4" />
+                  </div>
+                ) : (
+                  <UserAvatar user={other ?? { id: conv.id, displayName: title }} className="size-10 text-[13px]" />
+                )}
                 {online && <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-white bg-emerald-500" aria-label="Online" />}
               </div>
               <div className="min-w-0 flex-1">
@@ -115,7 +140,7 @@ export function Sidebar({ onNewChat }: SidebarProps) {
                   <span className="shrink-0 text-[10px] tabular-nums text-foreground/40">{lastStamp}</span>
                 </div>
                 <p className={`truncate text-xs ${typingHere ? 'font-medium text-[#8f7bff]' : 'text-foreground/45'}`}>
-                  {typingHere ? 'typing…' : (last?.text || (last?.content?.t === 'asset' ? 'Encrypted media' : '') || 'Encrypted')}
+                  {typingHere ? 'typing…' : preview}
                 </p>
               </div>
             </motion.button>
@@ -126,6 +151,8 @@ export function Sidebar({ onNewChat }: SidebarProps) {
       <footer className="border-t border-white/40 px-4 py-2.5">
         <p className="text-center text-[10px] font-medium tracking-[0.14em] text-foreground/30">PROTEUS E2EE · WIRE ENGINE</p>
       </footer>
+
+      <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
     </aside>
   )
 }

@@ -41,6 +41,7 @@
     "examples",
     "skills",
     "scripts",
-    "mini-services"
+    "mini-services",
+    "wire"
   ]
 }

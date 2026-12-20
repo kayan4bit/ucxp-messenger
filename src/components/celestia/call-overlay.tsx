@@ -123,31 +123,32 @@ export function CallOverlay() {
             </div>
 
             {/* media grid */}
-            <div className="flex-1 grid grid-cols-1 place-content-center gap-3 px-6 pb-2 sm:grid-cols-2">
-              {call.video && peerEntries.length > 0 ? (
-                peerEntries.map(([userId, peer]) => (
-                  <div key={userId} className="relative aspect-video overflow-hidden rounded-xl bg-black/60">
-                    {peer.stream ? (
-                      <VideoTile stream={peer.stream} />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-white/40">connecting…</div>
-                    )}
-                    <span className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-[10px] text-white/80">
-                      {users[userId]?.displayName ?? 'Peer'}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                !call.video &&
-                peerEntries.map(([userId]) => (
-                  <div key={userId} className="flex flex-col items-center justify-center py-6">
-                    <div className={`flex size-24 items-center justify-center rounded-full text-2xl font-bold text-white ${convAccent(userId)}`}>
-                      {initialsOf(users[userId]?.displayName ?? 'Peer')}
-                    </div>
-                    <p className="mt-2 text-sm text-white/70">{users[userId]?.displayName ?? 'Peer'}</p>
-                  </div>
-                ))
+            <div className="grid flex-1 grid-cols-1 place-content-center gap-3 px-6 pb-2 sm:grid-cols-2">
+              {peerEntries.length === 0 && (
+                <div className="flex flex-col items-center justify-center py-16 text-white/40">
+                  <span className="size-2 animate-pulse rounded-full bg-white/40" />
+                  <p className="mt-3 text-xs tracking-wide">waiting for peers…</p>
+                </div>
               )}
+              {peerEntries.map(([userId, peer]) => (
+                <div key={userId} className="relative aspect-video overflow-hidden rounded-xl bg-black/60">
+                  {call.video && peer.stream ? (
+                    <VideoTile stream={peer.stream} />
+                  ) : (
+                    <div className="flex h-full flex-col items-center justify-center gap-2">
+                      <div className={`flex size-16 items-center justify-center rounded-full text-lg font-bold text-white ${convAccent(userId)}`}>
+                        {initialsOf(users[userId]?.displayName ?? 'Peer')}
+                      </div>
+                      <p className="text-xs text-white/60">
+                        {call.video ? 'video connecting…' : users[userId]?.displayName ?? 'Peer'}
+                      </p>
+                    </div>
+                  )}
+                  <span className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-[10px] text-white/80">
+                    {users[userId]?.displayName ?? 'Peer'}
+                  </span>
+                </div>
+              ))}
               {/* self view */}
               {call.video && (
                 <div className="relative aspect-video overflow-hidden rounded-xl bg-black/60 ring-1 ring-white/20">

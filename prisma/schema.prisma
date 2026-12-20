@@ -32,6 +32,8 @@ model User {
   displayName  String
   passwordHash String
   accent       String   @default("violet")
+  /// Public profile picture (small data URL; public like Wire's profile assets).
+  picture      String?
   createdAt    DateTime @default(now())
   lastSeenAt   DateTime?
 

@@ -56,3 +56,17 @@ export const LoginBodySchema = z.object({
   username: z.string().min(1).max(64),
   password: z.string().min(1).max(1024),
 })
+
+/** PATCH /api/me — self profile update (Wire self-profile semantics:
+ *  display name and the PUBLIC profile picture are editable; the
+ *  picture is a small data URL the server stores verbatim). */
+export const ProfileUpdateSchema = z.object({
+  displayName: z.string().min(1).max(128).optional(),
+  accent: z.enum(['violet', 'rose', 'amber', 'mint', 'teal']).optional(),
+  picture: z
+    .string()
+    .regex(/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/)
+    .max(400_000)
+    .nullable()
+    .optional(),
+})

@@ -24,6 +24,17 @@ export function App() {
     void boot()
   }, [boot])
 
+  // Failsafe watchdog: if the boot sequence ever stalls (slow network,
+  // dev hot-swap of the store module, or a hung request), re-run it so
+  // the app can never sit on the splash forever.
+  useEffect(() => {
+    if (phase !== 'boot') return
+    const t = setTimeout(() => {
+      if (useApp.getState().phase === 'boot') void useApp.getState().boot()
+    }, 12000)
+    return () => clearTimeout(t)
+  }, [phase])
+
   if (phase === 'boot') return <BootSplash error={bootError} />
   if (phase === 'auth') return <AuthWindow />
   return <Shell />
