@@ -4,7 +4,7 @@ generator client {
 
 datasource db {
   provider  = "postgresql"
-  url      = env("DATABASE_URL")
+  url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
 
@@ -15,15 +15,19 @@ datasource db {
 // ─────────────────────────────────────────────────────────────
 
 model User {
-  id                String    @id @default(cuid())
-  /** Public discovery handle (@username) — lowercase [a-z0-9_], unique, nullable for legacy rows.
-   *  USERNAME-ONLY ACCOUNTS: no email column exists anywhere in the system. */
-  username          String?   @unique
+  id                String               @id @default(cuid())
+  /**
+   * Public discovery handle (@username) — lowercase [a-z0-9_], unique, nullable for legacy rows.
+   * USERNAME-ONLY ACCOUNTS: no email column exists anywhere in the system.
+   */
+  username          String?              @unique
   passwordHash      String // scrypt$salt$hash
   displayName       String
   bio               String?
-  accent            String    @default("#D71921") // dot-matrix accent color
-  /** Profile picture — a small public data-URL image (≤ 400 KB). */
+  accent            String               @default("#D71921") // dot-matrix accent color
+  /**
+   * Profile picture — a small public data-URL image (≤ 400 KB).
+   */
   avatar            String?
   // Public identity keys (JSON Web Key serialized). ECDH P-256 for encryption, ECDSA P-256 for signing.
   publicIdentityKey String
@@ -34,53 +38,56 @@ model User {
   // Independent passphrase-encrypted key backup the user can save/download.
   // Lets the user ROTATE E2EE keys and later restore them with a passphrase
   // they alone know. Forgotten passphrase = keys unrecoverable (by design).
-  keyBackupBlob    String?
-  keyBackupSalt    String?
-  keyBackupHint    String?
-  keyBackupAt      DateTime?
+  keyBackupBlob     String?
+  keyBackupSalt     String?
+  keyBackupHint     String?
+  keyBackupAt       DateTime?
   // Brute-force auto-lockdown: 5 failed logins → 15min lock + all sessions
   // revoked (the security monitor's automatic shutdown).
-  failedLoginCount Int       @default(0)
-  lockedUntil      DateTime?
+  failedLoginCount  Int                  @default(0)
+  lockedUntil       DateTime?
   // ACCOUNT DURABILITY POLICY: real accounts are PERMANENT and can never be
   // deleted (school-wide deployment). Only test artifacts (isTest=true) may
   // be deleted, and they are purged immediately after use.
-  isTest           Boolean   @default(false)
+  isTest            Boolean              @default(false)
   // JSON: UserSettings (theme, sounds, readReceipts, typingIndicators, presence, glyphPulses, defaultTtl, cipherScope, ipShield, callQuality)
   settings          String?
-  createdAt         DateTime  @default(now())
+  createdAt         DateTime             @default(now())
   lastSeenAt        DateTime?
   // ── MODERATION / ban state ──
   // ACTIVE | BANNED. A ban is enforced by the on-device 6/6 verification
   // report + server-side secondary validation (see /api/moderation/report).
-  status            String    @default("ACTIVE")
+  status            String               @default("ACTIVE")
   bannedReason      String?
   bannedAt          DateTime?
   // ── TOTP two-factor (RFC 6238, HMAC-SHA1) ──
   // Secret is stored server-side; login requires password + code when enabled.
   totpSecret        String?
-  totpEnabled        Boolean   @default(false)
-  /** Set while TOTP is being set up (secret issued, awaiting first code confirmation). */
-  totpPending        String?
+  totpEnabled       Boolean              @default(false)
+  /**
+   * Set while TOTP is being set up (secret issued, awaiting first code confirmation).
+   */
+  totpPending       String?
   sessions          Session[]
   matrixLink        MatrixLink?
   members           ConversationMember[]
-  messages          Message[]             @relation("MessageSender")
+  messages          Message[]            @relation("MessageSender")
   sentKeys          ConversationKey[]    @relation("fromUser")
   receivedKeys      ConversationKey[]    @relation("forUser")
   mediaAssets       MediaAsset[]
   securityEvents    SecurityEvent[]
-  uploadSessions   UploadSession[]
-  contactsFrom      Contact[]             @relation("contactOwner")
-  contactsTo        Contact[]             @relation("contactTarget")
+  uploadSessions    UploadSession[]
+  contactsFrom      Contact[]            @relation("contactOwner")
+  contactsTo        Contact[]            @relation("contactTarget")
   pushSubscriptions PushSubscription[]
   prekeys           Prekey[]
-  statusPosts       StatusPost[]          @relation("statusAuthor")
-  statusKeysFor     StatusKey[]           @relation("statusKeysFor")
-  privacySetting    PrivacySetting?       @relation("privacyOwner")
-  blocksIssued      BlockRecord[]         @relation("blocker")
-  blocksReceived    BlockRecord[]         @relation("blocked")
-  passkeys          WebAuthnCredential[]  @relation("passkeyOwner")
+  statusPosts       StatusPost[]         @relation("statusAuthor")
+  statusKeysFor     StatusKey[]          @relation("statusKeysFor")
+  privacySetting    PrivacySetting?      @relation("privacyOwner")
+  blocksIssued      BlockRecord[]        @relation("blocker")
+  blocksReceived    BlockRecord[]        @relation("blocked")
+  passkeys          WebAuthnCredential[] @relation("passkeyOwner")
+  profile           Profile?             @relation("profileOwner")
 }
 
 // ── X3DH PREKEY BUNDLE (Olm-style async session initiation) ──
@@ -95,14 +102,22 @@ model Prekey {
   id         String    @id @default(cuid())
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /** Monotonic client-changed key id (unique per user). */
+  /**
+   * Monotonic client-changed key id (unique per user).
+   */
   keyId      Int
-  /** Public JWK (ECDH P-256) of this prekey. */
+  /**
+   * Public JWK (ECDH P-256) of this prekey.
+   */
   pubJwk     String
-  /** ECDSA P-256/SHA-256 over 'UCXP-PREKEY-SIG-v1|userId|keyId|canonicalJWK'. */
+  /**
+   * ECDSA P-256/SHA-256 over 'UCXP-PREKEY-SIG-v1|userId|keyId|canonicalJWK'.
+   */
   signature  String
   isOneTime  Boolean   @default(false)
-  /** Set when a peer fetches/consumes a one-time prekey. */
+  /**
+   * Set when a peer fetches/consumes a one-time prekey.
+   */
   consumedAt DateTime?
   createdAt  DateTime  @default(now())
 
@@ -139,7 +154,9 @@ model Contact {
   owner        User     @relation("contactOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   targetUserId String
   target       User     @relation("contactTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
-  /** Optional local nickname for the contact (private to the owner). */
+  /**
+   * Optional local nickname for the contact (private to the owner).
+   */
   nickname     String?
   createdAt    DateTime @default(now())
 
@@ -220,7 +237,7 @@ model Session {
   deviceToken String?
   createdAt   DateTime @default(now())
   lastUsedAt  DateTime @default(now())
-  expiresAt  DateTime
+  expiresAt   DateTime
 
   @@index([userId])
   @@index([expiresAt])
@@ -230,15 +247,23 @@ model Conversation {
   id        String               @id @default(cuid())
   type      String // "DIRECT" | "GROUP"
   name      String?
-  /** Public community — listed in the directory, joinable by code. */
+  /**
+   * Public community — listed in the directory, joinable by code.
+   */
   isPublic  Boolean              @default(false)
   topic     String?
-  /** 6-char invite code for public communities. */
+  /**
+   * 6-char invite code for public communities.
+   */
   joinCode  String?              @unique
-  /** GROUP avatar — a small public data-URL image (mirrored to db/groups/). */
+  /**
+   * GROUP avatar — a small public data-URL image (mirrored to db/groups/).
+   */
   avatar    String?
-  /** Megolm-style epoch — bumped on membership/key-set changes so clients
-   *  know to re-sync room keys (server-side rotation signal). */
+  /**
+   * Megolm-style epoch — bumped on membership/key-set changes so clients
+   * know to re-sync room keys (server-side rotation signal).
+   */
   keyEpoch  Int                  @default(1)
   createdAt DateTime             @default(now())
   updatedAt DateTime             @default(now()) @updatedAt
@@ -255,7 +280,9 @@ model ConversationMember {
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   userId         String
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /** OWNER | ADMIN | MEMBER — group governance (creator starts OWNER). */
+  /**
+   * OWNER | ADMIN | MEMBER — group governance (creator starts OWNER).
+   */
   role           String       @default("MEMBER")
   joinedAt       DateTime     @default(now())
   lastReadAt     DateTime     @default(now())
@@ -271,10 +298,12 @@ model Message {
   senderId       String
   sender         User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
   kind           String       @default("TEXT") // TEXT | IMAGE | FILE | SYSTEM
-  /** WhatsApp-style reply: the message this one quotes (same conversation). */
+  /**
+   * WhatsApp-style reply: the message this one quotes (same conversation).
+   */
   replyToId      String?
   replyTo        Message?     @relation("MessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
-  replies        Message[]   @relation("MessageReply")
+  replies        Message[]    @relation("MessageReply")
   ciphertext     String // base64 AES-256-GCM ciphertext — unreadable to the server
   iv             String // base64 12-byte IV
   signature      String? // base64 ECDSA signature over ciphertext
@@ -289,20 +318,20 @@ model Message {
 }
 
 model MediaAsset {
-  id         String    @id @default(cuid())
-  ownerId    String
-  owner      User      @relation(fields: [ownerId], references: [id])
-  ciphertext String // base64 AES-256-GCM encrypted bytes (small inline files)
-  iv         String
-  mimeType   String    @default("application/octet-stream") // generic; real mime is inside ciphertext
-  size       Int
+  id          String   @id @default(cuid())
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id])
+  ciphertext  String // base64 AES-256-GCM encrypted bytes (small inline files)
+  iv          String
+  mimeType    String   @default("application/octet-stream") // generic; real mime is inside ciphertext
+  size        Int
   // Disk-backed large uploads (up to 5 GB): raw encrypted chunks appended to
   // db/uploads/<id>.bin survive dev-server restarts and deploys — nothing is
   // wiped on update. When storagePath is set, `ciphertext` stays '' inline.
   storagePath String?
   chunkCount  Int?
-  createdAt  DateTime  @default(now())
-  message    Message?
+  createdAt   DateTime @default(now())
+  message     Message?
 
   @@index([ownerId]) // quota aggregate + deletion purge + stats (audit 6-a #18)
 }
@@ -322,7 +351,7 @@ model UploadSession {
   // concurrent posts can never interleave or corrupt the ciphertext file.
   receivedChunks Int      @default(0)
   size           Int
-  createdAt       DateTime @default(now())
+  createdAt      DateTime @default(now())
 
   @@index([ownerId]) // active-session count + deletion purge (audit 6-a #18)
 }
@@ -357,7 +386,9 @@ model BanRecord {
   reason       String
   category     String // CSAM | SEVERE_ABUSE | TERRORISM | EXPLOITATION
   confidence   Float
-  /** Opaque evidence metadata (JSON) — no plaintext content. */
+  /**
+   * Opaque evidence metadata (JSON) — no plaintext content.
+   */
   evidenceMeta String?
   createdAt    DateTime @default(now())
   active       Boolean  @default(true)
@@ -378,7 +409,9 @@ model MatrixLink {
   matrixUserId  String
   accessToken   String // matrix access token (server-side only)
   deviceId      String?
-  /** Token the bridge accepts for this user (SSE + proxied calls). */
+  /**
+   * Token the bridge accepts for this user (SSE + proxied calls).
+   */
   bridgeToken   String    @unique
   syncState     String?
   createdAt     DateTime  @default(now())
@@ -400,30 +433,40 @@ model MatrixLink {
 // per-viewer wrapped keys it cannot open. Rows expire after 24 h and
 // are swept on every GET/POST. No plaintext, no view receipts.
 model StatusPost {
-  id           String      @id @default(cuid())
-  userId       String
-  user         User        @relation("statusAuthor", fields: [userId], references: [id], onDelete: Cascade)
-  /** base64 AES-256-GCM ciphertext of the sealed status payload. */
-  ciphertext   String
-  /** base64 12-byte GCM nonce. */
-  iv           String
-  createdAt    DateTime    @default(now())
-  /** Hard TTL — createdAt + 24 h, set SERVER-SIDE (client cannot extend). */
-  expiresAt    DateTime
-  keys         StatusKey[]
+  id         String      @id @default(cuid())
+  userId     String
+  user       User        @relation("statusAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  /**
+   * base64 AES-256-GCM ciphertext of the sealed status payload.
+   */
+  ciphertext String
+  /**
+   * base64 12-byte GCM nonce.
+   */
+  iv         String
+  createdAt  DateTime    @default(now())
+  /**
+   * Hard TTL — createdAt + 24 h, set SERVER-SIDE (client cannot extend).
+   */
+  expiresAt  DateTime
+  keys       StatusKey[]
 
   @@index([expiresAt])
   @@index([userId, createdAt])
 }
 
-/** Per-viewer ECDH-wrapped copy of the status content key. */
+/**
+ * Per-viewer ECDH-wrapped copy of the status content key.
+ */
 model StatusKey {
   id         String     @id @default(cuid())
   statusId   String
   status     StatusPost @relation(fields: [statusId], references: [id], onDelete: Cascade)
   forUserId  String
   forUser    User       @relation("statusKeysFor", fields: [forUserId], references: [id], onDelete: Cascade)
-  /** base64 AES-GCM(status key) wrapped via ECDH(poster → viewer). */
+  /**
+   * base64 AES-GCM(status key) wrapped via ECDH(poster → viewer).
+   */
   wrappedKey String
   iv         String
   keyVersion Int        @default(1)
@@ -457,28 +500,50 @@ model PairingCode {
 // cosmetic toggles. Client-only prefs (blur strength, fail-closed,
 // defaults) ride in `clientPrefs` JSON and are honored on-device.
 model PrivacySetting {
-  id           String   @id @default(cuid())
-  userId       String   @unique
-  user         User     @relation("privacyOwner", fields: [userId], references: [id], onDelete: Cascade)
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation("privacyOwner", fields: [userId], references: [id], onDelete: Cascade)
   // ── identity & discovery ──
-  /** EVERYONE | CONTACTS | NOBODY — who can find this account in directory search. */
-  searchVisible     Boolean  @default(true)
-  /** Hide online status from non-entitled viewers (server strips presence). */
-  showOnline        Boolean  @default(true)
-  /** Hide last-seen timestamp from non-entitled viewers (server nulls lastSeenAt). */
-  showLastSeen      Boolean  @default(true)
-  /** Hide profile photo from non-entitled viewers (server strips avatar). */
-  showAvatar        Boolean  @default(true)
-  /** EVERYONE | CONTACTS | NOBODY — who may start a DM with this account. */
-  whoCanMessage     String   @default("EVERYONE")
-  /** EVERYONE | CONTACTS | NOBODY — who may ring this account (call + video-call). */
-  whoCanCall        String   @default("EVERYONE")
-  /** Who may add this account to group conversations. */
-  whoCanInvite      String   @default("EVERYONE")
-  /** Read receipts / typing already exist in UserSettings; mirrored here is NOT done — single source. */
-  /** Client-only prefs: face-privacy defaults, EXIF policy, PII-guard policy, call fail-closed, etc. (JSON). */
-  clientPrefs  String   @default("{}")
-  updatedAt    DateTime @updatedAt
+  /**
+   * /**
+   * /**
+   * /** EVERYONE | CONTACTS | NOBODY — who can find this account in directory search.
+   */
+  searchVisible Boolean  @default(true)
+  /**
+   * Hide online status from non-entitled viewers (server strips presence).
+   */
+  showOnline    Boolean  @default(true)
+  /**
+   * Hide last-seen timestamp from non-entitled viewers (server nulls lastSeenAt).
+   */
+  showLastSeen  Boolean  @default(true)
+  /**
+   * Hide profile photo from non-entitled viewers (server strips avatar).
+   */
+  showAvatar    Boolean  @default(true)
+  /**
+   * EVERYONE | CONTACTS | NOBODY — who may start a DM with this account.
+   */
+  whoCanMessage String   @default("EVERYONE")
+  /**
+   * EVERYONE | CONTACTS | NOBODY — who may ring this account (call + video-call).
+   */
+  whoCanCall    String   @default("EVERYONE")
+  /**
+   * Who may add this account to group conversations.
+   */
+  whoCanInvite  String   @default("EVERYONE")
+  /**
+   * Read receipts / typing already exist in UserSettings; mirrored here is NOT done — single source.
+   */
+  /**
+   * /**
+   * /**
+   * /** Client-only prefs: face-privacy defaults, EXIF policy, PII-guard policy, call fail-closed, etc. (JSON).
+   */
+  clientPrefs   String   @default("{}")
+  updatedAt     DateTime @updatedAt
 }
 
 // ── BLOCK / RESTRICT (social privacy) ───────────────────────
@@ -487,14 +552,16 @@ model PrivacySetting {
 // add, call ring push, status audience. Rows are intentionally
 // minimal — no reason, no timestamps beyond audit.
 model BlockRecord {
-  id          String   @id @default(cuid())
-  blockerId   String
-  blocker     User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
-  blockedId   String
-  blocked     User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
-  /** Optional client note (private to the blocker, ≤ 200 chars). */
-  note        String?
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  blockerId String
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  /**
+   * Optional client note (private to the blocker, ≤ 200 chars).
+   */
+  note      String?
+  createdAt DateTime @default(now())
 
   @@unique([blockerId, blockedId])
   @@index([blockedId])
@@ -505,19 +572,230 @@ model BlockRecord {
 // user's authenticator (TPM/Secure Enclave/platform). The server
 // stores credentialId + COSE public key + sign counter.
 model WebAuthnCredential {
-  id             String   @id @default(cuid())
-  userId         String
-  user           User     @relation("passkeyOwner", fields: [userId], references: [id], onDelete: Cascade)
-  credentialId   String   @unique // base64url
-  publicKey      String // COSE CBOR public key, base64url
-  /** Signature counter for cloned-authenticator detection. */
-  counter        Int      @default(0)
-  deviceType     String? // singleDevice | multiDevice (passkey)
-  backedUp       Boolean  @default(false)
-  transports     String? // internal | hybrid | usb | nfc | ble (comma list)
-  name           String? // user-assigned label
-  createdAt      DateTime @default(now())
-  lastUsedAt     DateTime?
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation("passkeyOwner", fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String    @unique // base64url
+  publicKey    String // COSE CBOR public key, base64url
+  /**
+   * Signature counter for cloned-authenticator detection.
+   */
+  counter      Int       @default(0)
+  deviceType   String? // singleDevice | multiDevice (passkey)
+  backedUp     Boolean   @default(false)
+  transports   String? // internal | hybrid | usb | nfc | ble (comma list)
+  name         String? // user-assigned label
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
 
   @@index([userId])
+}
+
+// ═════════════════════════════════════════════════════════════
+// SUPABASE IDENTITY LINK
+// ═════════════════════════════════════════════════════════════
+// One row per consumer account. `authUid` is the ONLY bridge to
+// Supabase Auth (`auth.users.id`): it stays NULL because this
+// deployment authenticates with its own scrypt credentials and
+// username-only accounts have no email to hand to GoTrue. It is
+// populated only by an explicit, verified link step — never
+// synthesised. Row-level security lets a Supabase-Auth caller read
+// and update exactly the row whose authUid equals auth.uid().
+model Profile {
+  /**
+   * Same id as the owning User row (1:1).
+   */
+  id        String   @id
+  user      User     @relation("profileOwner", fields: [id], references: [id], onDelete: Cascade)
+  authUid   String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([authUid])
+}
+
+// ═════════════════════════════════════════════════════════════
+// TEAMS — fully isolated workspaces (username@team)
+// ═════════════════════════════════════════════════════════════
+// A team is a SEPARATE identity universe: its own members, sessions,
+// conversations and messages. Nothing here references User / Session /
+// Conversation / Message, so consumer accounts and team accounts can
+// never be joined, enumerated across, or read across by accident.
+// The single manager is the unique row with role = 'MANAGER'
+// (enforced by a partial unique index in the migration).
+model Team {
+  id     String @id @default(cuid())
+  /**
+   * Login domain: `alex@<slug>`. Lowercase [a-z0-9-], 3..32.
+   */
+  slug   String @unique
+  name   String
+  status String @default("ACTIVE") // ACTIVE | SUSPENDED
+
+  // ── team-level retention & security settings (manager-controlled) ──
+  /**
+   * /**
+   * /**
+   * /** 0 = keep forever; otherwise messages older than N days are purged.
+   */
+  messageRetentionDays     Int     @default(0)
+  /**
+   * New members stay INVITED until the manager approves them.
+   */
+  requireMemberApproval    Boolean @default(true)
+  /**
+   * Members may create their own channels when true (manager may revoke).
+   */
+  allowMemberChannelCreate Boolean @default(false)
+  maxMembers               Int     @default(50)
+  /**
+   * Team-wide default self-destruct TTL for new messages (0 = off).
+   */
+  defaultMessageTtlSeconds Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members       TeamMember[]
+  conversations TeamConversation[]
+  messages      TeamMessage[]
+  audit         TeamAudit[]
+}
+
+model TeamMember {
+  id                 String    @id @default(cuid())
+  teamId             String
+  team               Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  /**
+   * Local part of the login handle: `alex` in `alex@acme`.
+   */
+  username           String
+  passwordHash       String
+  displayName        String
+  /**
+   * MANAGER | MEMBER — at most ONE MANAGER row per team (DB-enforced).
+   */
+  role               String    @default("MEMBER")
+  /**
+   * INVITED | ACTIVE | SUSPENDED — only ACTIVE members can sign in.
+   */
+  status             String    @default("INVITED")
+  /**
+   * Manager-issued credential: the member must rotate it at next sign-in.
+   */
+  mustChangePassword Boolean   @default(true)
+  /**
+   * Supabase Auth link for this member (NULL for native team credentials).
+   */
+  authUid            String?   @unique
+  createdBy          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  lastLoginAt        DateTime?
+  failedLoginCount   Int       @default(0)
+  lockedUntil        DateTime?
+
+  sessions      TeamSession[]
+  conversations TeamConversationMember[]
+  messages      TeamMessage[]            @relation("TeamMessageSender")
+
+  @@unique([teamId, username])
+  @@index([teamId, status])
+}
+
+model TeamSession {
+  id          String     @id @default(cuid())
+  /**
+   * SHA-256 of the raw bearer/cookie token — never the token itself.
+   */
+  token       String     @unique
+  memberId    String
+  member      TeamMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  teamId      String
+  deviceClass String?
+  createdAt   DateTime   @default(now())
+  lastUsedAt  DateTime   @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+
+  @@index([memberId])
+  @@index([teamId])
+  @@index([expiresAt])
+}
+
+model TeamConversation {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name      String
+  topic     String?
+  kind      String   @default("CHANNEL") // CHANNEL | DIRECT
+  createdBy String
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members  TeamConversationMember[]
+  messages TeamMessage[]
+
+  @@index([teamId, updatedAt])
+}
+
+model TeamConversationMember {
+  id             String           @id @default(cuid())
+  conversationId String
+  conversation   TeamConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  memberId       String
+  member         TeamMember       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  joinedAt       DateTime         @default(now())
+  lastReadAt     DateTime         @default(now())
+
+  @@unique([conversationId, memberId])
+  @@index([memberId])
+}
+
+model TeamMessage {
+  id             String           @id @default(cuid())
+  teamId         String
+  team           Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   TeamConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         TeamMember       @relation("TeamMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  kind           String           @default("TEXT")
+  /**
+   * Message body, sealed at rest with the deployment AES-256-GCM key
+   * (sealAtRest). Team workspaces are manager-governed and NOT end-to-end
+   * encrypted: the server can open these bodies for the retention/audit
+   * controls the manager configures. Consumer DMs keep their own
+   * client-side E2EE pipeline and never use this table.
+   */
+  body           String
+  /**
+   * 'sealed-v1' — lets a future client-side E2EE upgrade be told apart
+   * from server-sealed rows.
+   */
+  bodyFormat     String           @default("sealed-v1")
+  replyToId      String?
+  replyTo        TeamMessage?     @relation("TeamMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies        TeamMessage[]    @relation("TeamMessageReply")
+  ttlSeconds     Int?
+  expiresAt      DateTime?
+  createdAt      DateTime         @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([teamId, createdAt])
+  @@index([expiresAt])
+}
+
+model TeamAudit {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  actorId   String?
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([teamId, createdAt])
 }

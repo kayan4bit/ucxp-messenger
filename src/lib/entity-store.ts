@@ -24,13 +24,17 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import { join } from 'path'
 import { db } from '@/lib/db'
 import { sealAtRest, openAtRest } from '@/lib/at-rest'
+import { diskMirrorEnabled } from '@/lib/storage-mode'
 
 const ACCOUNTS_DIR = join(process.cwd(), 'db', 'accounts')
 const MAILBOX_DIR = join(process.cwd(), 'db', 'messages')
 const GROUPS_DIR = join(process.cwd(), 'db', 'groups')
 
-/** Module-load: ensure all three tiers' directories exist (never throws). */
+/** Module-load: ensure all three tiers' directories exist (never throws).
+ *  Skipped entirely when the disk mirror is disabled (the default) — a
+ *  stateless host must not create directories it cannot keep. */
 function ensureDirs(): void {
+  if (!diskMirrorEnabled()) return
   for (const dir of [ACCOUNTS_DIR, MAILBOX_DIR, GROUPS_DIR]) {
     try {
       mkdirSync(dir, { recursive: true })
@@ -158,6 +162,7 @@ function toFileMessage(m: FileMessageSource): FileMessageRow {
  * rotation, reprovision, ban enforcement, settings change).
  */
 export async function writeUserFile(userId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
   try {
     const user = await db.user.findUnique({ where: { id: userId } })
     if (!user) return
@@ -194,6 +199,7 @@ export async function writeUserFile(userId: string): Promise<void> {
  * per conversation). Called on contact/message mutations.
  */
 export async function writeMailboxFile(userId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
   try {
     const [contacts, directConvs] = await Promise.all([
       db.contact.findMany({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } }),
@@ -258,6 +264,7 @@ export async function writeMailboxFile(userId: string): Promise<void> {
  * group mutation (create, patch, member add/remove, messages, keys).
  */
 export async function writeGroupFile(conversationId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
   try {
     const conv = await db.conversation.findUnique({
       where: { id: conversationId },
@@ -321,6 +328,7 @@ export async function writeGroupFile(conversationId: string): Promise<void> {
  * GROUP → the group file; DIRECT → both member mailbox files.
  */
 export async function syncConversationFiles(conversationId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
   try {
     const conv = await db.conversation.findUnique({
       where: { id: conversationId },
@@ -345,6 +353,7 @@ export async function syncConversationFiles(conversationId: string): Promise<voi
 
 /** Removes a user's account + mailbox mirror files (ignores missing). */
 export function purgeUserFiles(userId: string): void {
+  if (!diskMirrorEnabled()) return
   for (const p of [accountPath(userId), mailboxPath(userId)]) {
     try {
       rmSync(p, { force: true })
@@ -356,6 +365,7 @@ export function purgeUserFiles(userId: string): void {
 
 /** Removes a group's mirror file (ignores missing). */
 export function purgeGroupFile(conversationId: string): void {
+  if (!diskMirrorEnabled()) return
   try {
     rmSync(groupPath(conversationId), { force: true })
   } catch (err) {
@@ -483,6 +493,9 @@ const hydrationFlag = globalThis as unknown as { ucxHydrationBooted?: boolean }
  * Safe on every boot; all failures are logged and swallowed.
  */
 export async function hydrateFromDisk(): Promise<HydrationCounts> {
+  if (!diskMirrorEnabled()) {
+    return { users: 0, contacts: 0, convs: 0, messages: 0, accountFiles: 0, mailboxFiles: 0, groupFiles: 0 }
+  }
   const counts: HydrationCounts = {
     users: 0,
     contacts: 0,

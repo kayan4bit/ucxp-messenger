@@ -1,5 +1,5 @@
 import 'server-only'
-import { createCipheriv, createDecipheriv, randomBytes } from 'crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
@@ -60,8 +60,29 @@ function restoreKeyFromExternal(): boolean {
 
 let cachedKey: Buffer | null = null
 
+/**
+ * MULTI-HOST KEY: a host with no persistent disk (Vercel, Render, Railway,
+ * Fly without a volume) loses db/.machine-key on every redeploy, which would
+ * silently orphan every sealed value (TOTP secrets, durability snapshots).
+ * When UCXP_AT_REST_KEY is set it is the single source of the seal key:
+ * 64 hex chars, 32 raw base64 bytes, or any passphrase (SHA-256 derived).
+ */
+function envKey(): Buffer | null {
+  const raw = process.env.UCXP_AT_REST_KEY?.trim()
+  if (!raw) return null
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) return Buffer.from(raw, 'hex')
+  const b64 = Buffer.from(raw, 'base64')
+  if (b64.length === 32 && /^[A-Za-z0-9+/=]+$/.test(raw)) return b64
+  return createHash('sha256').update(raw, 'utf8').digest()
+}
+
 function machineKey(): Buffer {
   if (cachedKey) return cachedKey
+  const fromEnv = envKey()
+  if (fromEnv) {
+    cachedKey = fromEnv
+    return fromEnv
+  }
   mkdirSync(join(process.cwd(), 'db'), { recursive: true })
   if (!existsSync(KEY_PATH)) {
     // REDEPLOY RESILIENCE: the workspace key is gone (fresh deploy after a

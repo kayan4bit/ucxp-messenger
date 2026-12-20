@@ -1,0 +1,134 @@
+import Link from 'next/link'
+
+// ─────────────────────────────────────────────────────────────
+// PUBLIC SITE CHROME — shared by the landing page and the legal
+// pages. No hooks, so it can be rendered from server components.
+// ─────────────────────────────────────────────────────────────
+
+export function SiteHeader() {
+  return (
+    <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-5">
+      <Link href="/" className="group flex items-center gap-2.5" aria-label="UCXP Messenger home">
+        <span
+          className="grid h-9 w-9 place-items-center rounded-xl text-[15px] font-black text-white"
+          style={{ background: 'linear-gradient(140deg,#18232f,#0078fc)' }}
+          aria-hidden="true"
+        >
+          u
+        </span>
+        <span className="text-[17px] font-extrabold tracking-tight text-[#18232f]">
+          ucxp<span className="text-[#0078fc]">.</span>
+        </span>
+      </Link>
+
+      <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+        <Link href="/#features" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          Product
+        </Link>
+        <Link href="/#teams" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          Teams
+        </Link>
+        <Link href="/#privacy" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          Privacy
+        </Link>
+        <Link href="/about" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          About
+        </Link>
+      </nav>
+
+      <div className="flex items-center gap-2">
+        <Link
+          href="/team/signin"
+          className="hidden rounded-xl px-3 py-2 text-sm font-bold text-[#3c445e] ring-1 ring-black/10 hover:bg-black/5 sm:block"
+        >
+          Sign in for Teams
+        </Link>
+        <Link
+          href="/chat"
+          className="rounded-xl bg-[#18232f] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#243447]"
+        >
+          Sign in
+        </Link>
+      </div>
+    </header>
+  )
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="border-t border-black/5 bg-white/60">
+      <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <p className="text-sm font-extrabold tracking-tight text-[#18232f]">ucxp.</p>
+          <p className="mt-2 max-w-xs text-[13px] leading-relaxed text-[#667284]">
+            A zero-trust messenger and an isolated team workspace, backed by PostgreSQL.
+            Built by Kayan Erkama.
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94a0b2]">Messenger</p>
+          <ul className="mt-3 space-y-2 text-[13px] font-semibold text-[#3c445e]">
+            <li><Link className="hover:text-[#0078fc]" href="/chat">Sign in</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/chat">Create an account</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/#features">Features</Link></li>
+          </ul>
+        </div>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94a0b2]">Teams</p>
+          <ul className="mt-3 space-y-2 text-[13px] font-semibold text-[#3c445e]">
+            <li><Link className="hover:text-[#0078fc]" href="/team/signup">Create a workspace</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/team/signin">Sign in for Teams</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/#teams">Single-manager model</Link></li>
+          </ul>
+        </div>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94a0b2]">Legal</p>
+          <ul className="mt-3 space-y-2 text-[13px] font-semibold text-[#3c445e]">
+            <li><Link className="hover:text-[#0078fc]" href="/about">About</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/privacy">Privacy Policy</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/terms">Terms of Service</Link></li>
+          </ul>
+        </div>
+      </div>
+      <div className="mx-auto w-full max-w-6xl border-t border-black/5 px-5 py-5 text-[12px] text-[#94a0b2]">
+        © {new Date().getFullYear()} UCXP PROJECT — Kayan Erkama. UCXP Messenger has not received an
+        independent security audit and does not claim Signal-equivalent security.
+      </div>
+    </footer>
+  )
+}
+
+export function LegalLayout({
+  title,
+  updated,
+  intro,
+  children,
+}: {
+  title: string
+  updated: string
+  intro: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="min-h-dvh bg-[#f7f9fc] text-[#18232f]">
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-3xl px-5 pb-20">
+        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#0078fc]">Legal &amp; information</p>
+        <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
+        <p className="mt-2 text-[13px] font-semibold text-[#94a0b2]">Last updated {updated}</p>
+        <p className="mt-6 text-[15px] leading-relaxed text-[#3c445e]">{intro}</p>
+        <div className="mt-8 space-y-7">{children}</div>
+      </main>
+      <SiteFooter />
+    </div>
+  )
+}
+
+export function LegalSection({ heading, children }: { heading: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="text-[17px] font-extrabold tracking-tight text-[#18232f]">{heading}</h2>
+      <div className="mt-2 space-y-3 text-[14px] leading-relaxed text-[#3c445e]">{children}</div>
+    </section>
+  )
+}

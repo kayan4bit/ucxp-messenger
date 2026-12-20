@@ -10,7 +10,12 @@
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:migrate:deploy": "prisma migrate deploy"
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:validate": "prisma validate",
+    "db:shim": "psql \"$DIRECT_URL\" -f scripts/local-supabase-shim.sql",
+    "test:rls": "node tests/rls-policies.mjs",
+    "test:e2e": "node tests/team-e2e.mjs",
+    "test": "npm run test:rls && npm run test:e2e"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -1,0 +1,541 @@
+'use client'
+
+// ─────────────────────────────────────────────────────────────
+// PUBLIC LANDING PAGE
+//
+// GPU-only motion: every effect is a transform/opacity change driven
+// by a single rAF-throttled scroll listener plus a pointer listener on
+// the hero. Nothing reads layout during the animation frame except one
+// cached bounding box, and everything is disabled when the visitor asks
+// for reduced motion.
+// ─────────────────────────────────────────────────────────────
+
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
+import { SiteFooter, SiteHeader } from '@/components/marketing/site-chrome'
+import s from '@/components/marketing/landing.module.css'
+
+interface SessionInfo {
+  username: string | null
+  displayName: string
+}
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const apply = () => setReduced(mq.matches)
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [])
+  return reduced
+}
+
+function CtaButton({
+  href,
+  children,
+  tone = 'primary',
+}: {
+  href: string
+  children: React.ReactNode
+  tone?: 'primary' | 'ghost' | 'team'
+}) {
+  const base =
+    'inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0078fc] focus-visible:ring-offset-2'
+  const tones: Record<string, string> = {
+    primary: 'bg-[#18232f] text-white hover:bg-[#243447] shadow-[0_14px_30px_-16px_rgba(20,45,90,0.8)]',
+    ghost: 'bg-white/80 text-[#18232f] ring-1 ring-black/10 hover:bg-white',
+    team: 'bg-[#0078fc] text-white hover:bg-[#0068dc] shadow-[0_14px_30px_-14px_rgba(0,120,252,0.9)]',
+  }
+  return (
+    <Link href={href} className={`${base} ${tones[tone]}`}>
+      {children}
+    </Link>
+  )
+}
+
+export default function Landing() {
+  const reduced = useReducedMotion()
+  const [session, setSession] = useState<SessionInfo | null>(null)
+  const pageRef = useRef<HTMLDivElement | null>(null)
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const phoneRef = useRef<HTMLDivElement | null>(null)
+
+  // Session probe: the landing stays public; a signed-in visitor gets a
+  // direct route back into the messenger.
+  useEffect(() => {
+    let alive = true
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then(async (res) => {
+        if (!res.ok) return null
+        const data = (await res.json().catch(() => null)) as
+          | { user?: { username?: string | null; displayName?: string } }
+          | null
+        if (!data?.user) return null
+        return { username: data.user.username ?? null, displayName: data.user.displayName ?? '' }
+      })
+      .then((info) => {
+        if (alive && info) setSession(info)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Reveal-on-scroll (one observer, unobserved after first reveal).
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue
+          entry.target.classList.add(s.revealIn)
+          observer.unobserve(entry.target)
+        }
+      },
+      { rootMargin: '0px 0px -12% 0px', threshold: 0.12 },
+    )
+    const nodes = pageRef.current?.querySelectorAll<HTMLElement>('[data-reveal]') ?? []
+    nodes.forEach((node) => observer.observe(node))
+    return () => observer.disconnect()
+  }, [])
+
+  // Scroll + pointer driven 3D transforms.
+  useEffect(() => {
+    if (reduced) return
+    let frame = 0
+    let pointerX = 0
+    let pointerY = 0
+
+    const paint = () => {
+      frame = 0
+      const scrollY = window.scrollY
+      const phone = phoneRef.current
+      if (phone) {
+        const p = Math.min(1, Math.max(0, scrollY / 900))
+        const rotX = 14 - p * 22 + pointerY * 6
+        const rotY = -12 + p * 18 + pointerX * 8
+        phone.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) translateZ(${(p * -40).toFixed(1)}px)`
+      }
+      const layers = pageRef.current?.querySelectorAll<HTMLElement>('[data-depth]') ?? []
+      layers.forEach((el) => {
+        const depth = Number(el.dataset.depth ?? '0.06')
+        el.style.transform = `translate3d(0, ${(scrollY * depth).toFixed(1)}px, 0)`
+      })
+    }
+
+    const onScroll = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(paint)
+    }
+    const onPointer = (event: PointerEvent) => {
+      const rect = stageRef.current?.getBoundingClientRect()
+      if (!rect) return
+      pointerX = (event.clientX - rect.left) / rect.width - 0.5
+      pointerY = (event.clientY - rect.top) / rect.height - 0.5
+      onScroll()
+    }
+
+    paint()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pointermove', onPointer, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pointermove', onPointer)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [reduced])
+
+  return (
+    <div ref={pageRef} className={s.page}>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#18232f] focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
+      >
+        Skip to content
+      </a>
+      <SiteHeader />
+
+      {session && (
+        <div className="mx-auto mb-2 w-full max-w-6xl px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#0078fc]/20 bg-white/80 px-4 py-3 text-[13px] font-semibold text-[#3c445e] shadow-sm">
+            <span>
+              Signed in as{' '}
+              <span className="font-extrabold text-[#18232f]">
+                {session.username ? `@${session.username}` : session.displayName}
+              </span>
+            </span>
+            <Link
+              href="/chat"
+              className="rounded-xl bg-[#0078fc] px-4 py-2 text-[13px] font-bold text-white hover:bg-[#0068dc]"
+            >
+              Continue to your chats →
+            </Link>
+          </div>
+        </div>
+      )}
+
+      <main id="main">
+        {/* ── HERO ─────────────────────────────────────────── */}
+        <section ref={stageRef} className={`${s.stage} relative mx-auto w-full max-w-6xl px-5 pb-16 pt-6 sm:pt-10`}>
+          <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
+            <div>
+              <p className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#0078fc] ring-1 ring-[#0078fc]/20">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0078fc]" aria-hidden="true" />
+                PostgreSQL-backed · zero-trust messaging
+              </p>
+              <h1 className="mt-5 text-[40px] font-black leading-[1.03] tracking-[-0.03em] text-[#18232f] sm:text-[56px]">
+                Private chats.
+                <br />
+                <span className="bg-gradient-to-r from-[#0078fc] to-[#d71921] bg-clip-text text-transparent">
+                  Isolated teams.
+                </span>
+              </h1>
+              <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-[#3c445e] sm:text-base">
+                UCXP Messenger keeps personal conversations end-to-end encrypted on your device, and
+                runs team workspaces as a completely separate identity universe —{' '}
+                <code className="rounded bg-white/70 px-1.5 py-0.5 text-[13px] font-bold text-[#18232f]">
+                  alex@acme
+                </code>{' '}
+                — governed by a single team manager.
+              </p>
+
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <CtaButton href="/chat">Sign up</CtaButton>
+                <CtaButton href="/chat" tone="ghost">
+                  Sign in
+                </CtaButton>
+                <CtaButton href="/team/signup" tone="team">
+                  Sign up for Teams
+                </CtaButton>
+                <CtaButton href="/team/signin" tone="ghost">
+                  Sign in for Teams
+                </CtaButton>
+              </div>
+
+              <dl className="mt-9 grid max-w-lg grid-cols-3 gap-4">
+                {[
+                  ['E2EE', 'consumer DMs'],
+                  ['1 manager', 'per workspace'],
+                  ['0 disk', 'dependencies'],
+                ].map(([big, small]) => (
+                  <div key={big}>
+                    <dt className="text-lg font-extrabold tracking-tight text-[#18232f]">{big}</dt>
+                    <dd className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#94a0b2]">
+                      {small}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            <div className="relative flex justify-center lg:justify-end">
+              <div
+                className={s.glow}
+                style={{ width: 320, height: 320, background: '#0078fc', top: -30, right: 10 }}
+                aria-hidden="true"
+              />
+              <div
+                className={s.glow}
+                style={{ width: 220, height: 220, background: '#d71921', bottom: -20, left: 0 }}
+                aria-hidden="true"
+              />
+
+              <div ref={phoneRef} className={`${s.heroPhone} ${s.tilt}`}>
+                <div className={s.phoneNotch} aria-hidden="true" />
+                <div className={s.phoneScreen}>
+                  <div className={s.mockRow}>
+                    <div className={s.mockAvatar} aria-hidden="true" />
+                    <div className="flex-1 space-y-1.5">
+                      <div className={s.mockLine} style={{ width: '58%' }} />
+                      <div className={s.mockLine} style={{ width: '38%', opacity: 0.6 }} />
+                    </div>
+                    <span className="text-[9px] font-black text-[#0078fc]">E2EE</span>
+                  </div>
+                  <div className={s.mockBubbleIn}>Keys never leave this device.</div>
+                  <div className={s.mockBubbleOut}>Then the relay only sees ciphertext.</div>
+                  <div className={s.mockRow}>
+                    <div className={s.mockAvatar} style={{ background: 'linear-gradient(140deg,#d71921,#ff8a8a)' }} aria-hidden="true" />
+                    <div className="flex-1 space-y-1.5">
+                      <div className={s.mockLine} style={{ width: '66%' }} />
+                      <div className={s.mockLine} style={{ width: '44%', opacity: 0.6 }} />
+                    </div>
+                    <span className="text-[9px] font-black text-[#248068]">READ</span>
+                  </div>
+                  <div className={s.mockComposer}>
+                    <span>Message · burns in 1 hour</span>
+                  </div>
+                </div>
+
+                <div data-depth="0.06" className={`${s.floatCard} ${s.parallaxLayer}`} style={{ top: 42, left: -54 }}>
+                  🔒 E2EE
+                </div>
+                <div data-depth="0.11" className={`${s.floatCard} ${s.parallaxLayer}`} style={{ bottom: 96, right: -46 }}>
+                  ⏱ 1h TTL
+                </div>
+                <div data-depth="0.16" className={`${s.floatCard} ${s.parallaxLayer}`} style={{ bottom: 18, left: -38 }}>
+                  🏢 alex@acme
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── FEATURES ─────────────────────────────────────── */}
+        <section id="features" className="mx-auto w-full max-w-6xl px-5 py-16">
+          <div data-reveal className={s.reveal}>
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#0078fc]">The messenger</p>
+            <h2 className="mt-2 max-w-2xl text-3xl font-extrabold tracking-tight text-[#18232f] sm:text-4xl">
+              Privacy features that are actually wired up
+            </h2>
+          </div>
+
+          <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              {
+                title: 'Disappearing messages',
+                body: 'Per-message TTL from 5 seconds to 24 hours. The server stores the expiry and purges it — the timer cannot be extended by the client.',
+                icon: '⏱',
+              },
+              {
+                title: 'Session & device control',
+                body: 'Every sign-in is a revocable session. See the device class, last use and expiry, then kill one device or all of them in a click.',
+                icon: '🛡',
+              },
+              {
+                title: 'Replies & reactions',
+                body: 'Quoted replies stay inside the conversation, and reactions travel as sealed envelopes — the relay never learns which emoji you sent.',
+                icon: '💬',
+              },
+              {
+                title: 'Read receipts you control',
+                body: 'Turn receipts off and the server stops acknowledging reads to peers while still tracking your own unread state correctly.',
+                icon: '👁',
+              },
+              {
+                title: 'Typing only where allowed',
+                body: 'Typing indicators are per-conversation signals, gated by your privacy settings and never broadcast on public channels.',
+                icon: '⌨️',
+              },
+              {
+                title: 'Encrypted export',
+                body: 'Download your own chat backup as a client-encrypted archive. Only your password opens it — the server never holds the key.',
+                icon: '📦',
+              },
+            ].map((feature, index) => (
+              <div key={feature.title} data-reveal className={`${s.card3d} ${s.reveal}`}>
+                <div className="text-2xl" aria-hidden="true">
+                  {feature.icon}
+                </div>
+                <h3 className="mt-3 text-[15px] font-extrabold tracking-tight text-[#18232f]">
+                  {feature.title}
+                </h3>
+                <p className="mt-2 text-[13px] leading-relaxed text-[#667284]">{feature.body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* ── TEAMS ────────────────────────────────────────── */}
+        <section id="teams" className="relative overflow-hidden border-y border-black/5 bg-white/55 py-16">
+          <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-5 lg:grid-cols-2">
+            <div data-reveal className={s.reveal}>
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#0078fc]">Teams</p>
+              <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#18232f] sm:text-4xl">
+                One workspace. One manager. Zero crossover.
+              </h2>
+              <p className="mt-4 text-[15px] leading-relaxed text-[#3c445e]">
+                Team accounts are a separate universe: their own members, sessions, channels and
+                messages. A consumer account cannot read, enumerate or join a team — and a team member
+                cannot reach the consumer messenger.
+              </p>
+              <ul className="mt-6 space-y-3 text-[14px] text-[#3c445e]">
+                {[
+                  ['username@team logins', 'a dedicated sign-in and sign-up flow, separate from personal accounts.'],
+                  ['Single-manager authority', 'only the workspace creator can provision, approve, suspend, reset or remove members.'],
+                  ['Enforced twice', 'the Next.js API checks the manager role, and PostgreSQL policies + RPCs refuse non-managers independently.'],
+                  ['Manager-set retention', 'workspace retention and default self-destruct timers apply to every new message.'],
+                ].map(([title, body]) => (
+                  <li key={title} className="flex gap-3">
+                    <span className="mt-1 grid h-5 w-5 flex-none place-items-center rounded-full bg-[#0078fc]/12 text-[11px] font-black text-[#0078fc]">
+                      ✓
+                    </span>
+                    <span>
+                      <strong className="font-extrabold text-[#18232f]">{title}</strong> — {body}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <CtaButton href="/team/signup" tone="team">
+                  Create a workspace
+                </CtaButton>
+                <CtaButton href="/team/signin" tone="ghost">
+                  Sign in for Teams
+                </CtaButton>
+              </div>
+            </div>
+
+            <div data-reveal className={`${s.reveal} ${s.tilt}`}>
+              <div className={s.consoleMock}>
+                <div className={s.consoleHead} aria-hidden="true">
+                  <span className={s.consoleDot} />
+                  <span className={s.consoleDot} />
+                  <span className={s.consoleDot} />
+                </div>
+                <div className={s.consoleMuted}>{'// team manager console — acme'}</div>
+                <div>
+                  <span className={s.consoleOk}>✔</span> alex@acme <span className={s.consoleMuted}>MANAGER · active</span>
+                </div>
+                <div>
+                  <span className={s.consoleOk}>✔</span> sam@acme <span className={s.consoleMuted}>MEMBER · active</span>
+                </div>
+                <div>
+                  <span className={s.consoleWarn}>…</span> robin@acme <span className={s.consoleMuted}>MEMBER · invited</span>
+                </div>
+                <div className={s.consoleMuted}>──────────────────────────────</div>
+                <div>
+                  <span className={s.consoleOk}>→</span> provision member · approve · suspend
+                </div>
+                <div>
+                  <span className={s.consoleOk}>→</span> reset credential · revoke sessions
+                </div>
+                <div>
+                  <span className={s.consoleOk}>→</span> retention 30d · default TTL 1h
+                </div>
+                <div className={s.consoleMuted}>
+                  non-manager attempts → 403 (API) · insufficient_privilege (RLS)
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── PRIVACY ──────────────────────────────────────── */}
+        <section id="privacy" className="mx-auto w-full max-w-6xl px-5 py-16">
+          <div data-reveal className={s.reveal}>
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#0078fc]">Data boundaries</p>
+            <h2 className="mt-2 max-w-2xl text-3xl font-extrabold tracking-tight text-[#18232f] sm:text-4xl">
+              What the server can and cannot see
+            </h2>
+          </div>
+          <div className="mt-9 grid gap-5 lg:grid-cols-3">
+            {[
+              {
+                heading: 'Personal chats',
+                tone: '#248068',
+                lines: [
+                  'Ciphertext, IVs, signatures, timestamps and membership.',
+                  'Sealed key vaults and password hashes (scrypt).',
+                  'Never plaintext, never your private keys.',
+                ],
+              },
+              {
+                heading: 'Team workspaces',
+                tone: '#0078fc',
+                lines: [
+                  'Messages are sealed at rest with the deployment key.',
+                  'Not end-to-end encrypted — the manager governs retention.',
+                  'No consumer account data is ever joined to a team.',
+                ],
+              },
+              {
+                heading: 'What we refuse to store',
+                tone: '#d71921',
+                lines: [
+                  'No IP addresses, no geolocation, no raw user agents.',
+                  'No email addresses — accounts are username-only.',
+                  'No public realtime channels; no cross-tenant queries.',
+                ],
+              },
+            ].map((column, index) => (
+              <div key={column.heading} data-reveal className={`${s.card3d} ${s.reveal}`}>
+                <span
+                  className="inline-block h-2 w-10 rounded-full"
+                  style={{ background: column.tone }}
+                  aria-hidden="true"
+                />
+                <h3 className="mt-3 text-[15px] font-extrabold text-[#18232f]">{column.heading}</h3>
+                <ul className="mt-2 space-y-2 text-[13px] leading-relaxed text-[#667284]">
+                  {column.lines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <p className="mt-6 text-[12px] font-semibold text-[#94a0b2]">
+            Read the full <Link className="text-[#0078fc] underline" href="/privacy">Privacy Policy</Link> and{' '}
+            <Link className="text-[#0078fc] underline" href="/terms">Terms of Service</Link>.
+          </p>
+        </section>
+
+        {/* ── RELIABILITY ──────────────────────────────────── */}
+        <section id="reliability" className="border-t border-black/5 bg-white/55 py-16">
+          <div className="mx-auto w-full max-w-6xl px-5">
+            <div data-reveal className={s.reveal}>
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#0078fc]">Operations</p>
+              <h2 className="mt-2 max-w-2xl text-3xl font-extrabold tracking-tight text-[#18232f] sm:text-4xl">
+                Your accounts survive every redeploy
+              </h2>
+              <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#3c445e]">
+                Users, sessions, conversations and messages live in Supabase PostgreSQL — never in a
+                container filesystem. Pooled connections for runtime, direct connections for migrations,
+                and a health probe that proves both.
+              </p>
+            </div>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                ['Postgres is the source of truth', 'No SQLite file, no local-only state.'],
+                ['Pooled + direct URLs', 'PgBouncer for queries, direct for migrations.'],
+                ['Stateless by default', 'No disk mirror, no local uploads unless you opt in.'],
+                ['One health probe', '/api/health checks app, database and schema.'],
+              ].map(([title, body], index) => (
+                <div key={title} data-reveal className={`${s.card3d} ${s.reveal}`}>
+                  <h3 className="text-[14px] font-extrabold text-[#18232f]">{title}</h3>
+                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#667284]">{body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ── FINAL CTA ────────────────────────────────────── */}
+        <section className="mx-auto w-full max-w-6xl px-5 py-16">
+          <div className="relative overflow-hidden rounded-3xl bg-[#18232f] px-6 py-12 text-center shadow-[0_40px_80px_-40px_rgba(20,45,90,0.9)] sm:px-12">
+            <div
+              className={s.glow}
+              style={{ width: 380, height: 380, background: '#0078fc', top: -160, left: -80, opacity: 0.35 }}
+              aria-hidden="true"
+            />
+            <h2 className="relative text-3xl font-black tracking-tight text-white sm:text-4xl">
+              Start with the messenger, or bring your team
+            </h2>
+            <p className="relative mx-auto mt-3 max-w-xl text-[14px] leading-relaxed text-white/70">
+              Personal accounts are username-only. Team workspaces are managed by one designated
+              manager with full control over members, credentials and retention.
+            </p>
+            <div className="relative mt-7 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/chat"
+                className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#18232f] transition hover:bg-white/90"
+              >
+                Create a personal account
+              </Link>
+              <Link
+                href="/team/signup"
+                className="rounded-xl bg-[#0078fc] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#0068dc]"
+              >
+                Create a team workspace
+              </Link>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <SiteFooter />
+    </div>
+  )
+}

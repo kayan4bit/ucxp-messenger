@@ -9,12 +9,16 @@ import { requireUser, HttpError, errorResponse, assertBoundedBody } from '@/lib/
 import { CHUNK_BYTES } from '@/lib/contracts'
 import { statSync } from 'fs'
 import { db } from '@/lib/db'
+import { uploadStorageMode, DISK_UPLOAD_DISABLED_MESSAGE } from '@/lib/storage-mode'
 
 const UPLOAD_DIR = `${process.cwd()}/db/uploads`
 
 export async function POST(req: NextRequest) {
   try {
     const me = await requireUser(req)
+    if (uploadStorageMode() !== 'disk') {
+      throw new HttpError(503, DISK_UPLOAD_DISABLED_MESSAGE)
+    }
     assertBoundedBody(req, 4096)
     const body = (await req.json().catch(() => null)) as
       | { uploadId?: string; iv?: string; size?: number; chunkCount?: number }

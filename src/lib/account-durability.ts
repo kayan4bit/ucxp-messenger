@@ -5,6 +5,7 @@ import path from 'path'
 import { db } from '@/lib/db'
 import { sealAtRest, openAtRest } from '@/lib/at-rest'
 import { hashPassword, serializedAppend } from '@/lib/auth'
+import { diskMirrorEnabled } from '@/lib/storage-mode'
 import type { User } from '@prisma/client'
 
 // ─────────────────────────────────────────────────────────────
@@ -184,6 +185,7 @@ async function migrateLegacyJsonSnapshots(): Promise<void> {
 }
 
 async function writeDiskSnapshot(snap: AccountSnapshot): Promise<void> {
+  if (!diskMirrorEnabled()) return
   await ensureAccountsDir()
   // AT-REST: snapshots hold scrypt hashes + sealed vaults — still credential
   // material, so the file body is sealed with the machine-local key
@@ -215,6 +217,7 @@ async function readDiskSnapshot(userId: string): Promise<AccountSnapshot | null>
 }
 
 async function removeDiskSnapshot(userId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
   try {
     await rm(accountFilePath(userId), { force: true })
   } catch {
@@ -727,6 +730,8 @@ const g = globalThis as unknown as { ucxDurabilityBooted?: boolean }
  * update/removal can never outlive the accounts.
  */
 export async function bootDurability(): Promise<void> {
+  // Disk snapshots are opt-in; the ledger itself lives in PostgreSQL.
+  if (!diskMirrorEnabled()) return
   if (g.ucxDurabilityBooted) return
   g.ucxDurabilityBooted = true
   const report = await reconcileAccounts()
