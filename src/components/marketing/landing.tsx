@@ -312,7 +312,7 @@ export default function Landing() {
                 <div
                   data-depth="0.11"
                   className={`${s.floatCard} ${s.parallaxLayer}`}
-                  style={{ top: '44%', right: -104 }}
+                  style={{ top: '31%', left: -118 }}
                 >
                   <span className="mr-1.5 text-[#0078fc]">◔</span> 1h self-destruct
                 </div>

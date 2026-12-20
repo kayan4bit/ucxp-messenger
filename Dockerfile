@@ -18,6 +18,10 @@ RUN npm ci --no-audit --no-fund
 
 # ── build ────────────────────────────────────────────────────
 FROM node:22-bookworm-slim AS builder
+# Same libssl as the runtime, so `prisma generate` emits the matching engine.
+RUN apt-get update -y \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -27,8 +31,19 @@ RUN DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" \
     DIRECT_URL="postgresql://build:build@127.0.0.1:5432/build" \
     npx prisma generate && npm run build
 
+# ── realtime relay deps (lean: socket.io + tsx only) ─────────
+FROM node:22-bookworm-slim AS rt
+WORKDIR /rt
+RUN npm init -y >/dev/null 2>&1 \
+ && npm install --omit=dev --no-audit --no-fund socket.io@^4.8.1 tsx@^4.23.16
+
 # ── runtime ──────────────────────────────────────────────────
 FROM node:22-bookworm-slim AS runner
+# Prisma's query engine probes libssl; without openssl it warns and falls back
+# to openssl-1.1.x, which fails outright on bookworm.
+RUN apt-get update -y \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=7860 \
@@ -38,8 +53,8 @@ ENV NODE_ENV=production \
 
 # .next/standalone already contains server.js, static assets and public/.
 COPY --from=builder /app/.next/standalone ./
-# Full node_modules so the realtime relay (socket.io) and tsx are available.
-COPY --from=builder /app/node_modules ./node_modules
+# Merges into the traced node_modules the standalone output already contains.
+COPY --from=rt /rt/node_modules ./node_modules
 COPY --from=builder /app/mini-services ./mini-services
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/prisma ./prisma
