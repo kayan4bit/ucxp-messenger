@@ -5175,6 +5175,52 @@ html[data-theme='paper'] {
   --shadow-modal: 0 24px 64px rgba(15, 33, 63, 0.25);
 }
 
+/* SILK — the PAPER group lead. BUGFIX (live audit): the 'silk' id existed
+   in the 40-skin registry (and is the picker's DEFAULT_THEME_ID) but had NO
+   [data-theme] block — selecting it silently rendered :root fallback tokens
+   ("theme doesn't work"). Full light-silk token set, palette from the
+   registry swatch: #F6F8FB backdrop · #192333 ink · white surfaces ·
+   #2F7DF6 blue accent. */
+html[data-theme='silk'] {
+  color-scheme: light;
+  --ink: #192333;
+  --body: rgba(25, 35, 51, 0.85);
+  --muted: rgba(25, 35, 51, 0.6);
+  --faint: rgba(25, 35, 51, 0.42);
+  --blue: #2f7df6;
+  --blue-press: #1e63d0;
+  --on-accent: #ffffff;
+  --green: #1f8a5f;
+  --red: #e44854;
+  --green-bright: #25a675;
+  --panel: rgba(255, 255, 255, 0.84);
+  --panel-border: rgba(25, 35, 51, 0.13);
+  --card: rgba(255, 255, 255, 0.74);
+  --card-strong: rgba(255, 255, 255, 0.95);
+  --nav-bg: rgba(255, 255, 255, 0.42);
+  --field: rgba(255, 255, 255, 0.6);
+  --solid: #ffffff;
+  --ink-chip: #dde3ec;
+  --bubble-out: rgba(207, 226, 252, 1);
+  --bubble-in: rgba(255, 255, 255, 0.94);
+  --tile: rgba(25, 35, 51, 0.12);
+  --track: rgba(25, 35, 51, 0.1);
+  --track-off: rgba(25, 35, 51, 0.18);
+  --divider: rgba(25, 35, 51, 0.1);
+  --divider-strong: rgba(25, 35, 51, 0.18);
+  --edge-soft: rgba(25, 35, 51, 0.07);
+  --edge: rgba(25, 35, 51, 0.13);
+  --edge-bright: rgba(255, 255, 255, 0.75);
+  --hover: rgba(25, 35, 51, 0.06);
+  --scroll: rgba(25, 35, 51, 0.22);
+  --backdrop: #f6f8fb;
+  --scrim: rgba(96, 116, 146, 0.22);
+  --wallpaper-filter: none;
+  --shadow-card: 0 8px 28px rgba(24, 46, 82, 0.1);
+  --shadow-float: 0 16px 44px rgba(24, 46, 82, 0.16);
+  --shadow-modal: 0 24px 64px rgba(15, 33, 63, 0.22);
+}
+
 html[data-theme='bone'] {
   color-scheme: light;
   --ink: #1A1915;

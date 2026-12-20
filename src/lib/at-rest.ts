@@ -18,7 +18,45 @@ import { join } from 'path'
 // ─────────────────────────────────────────────────────────────
 
 const KEY_PATH = join(process.cwd(), 'db', '.machine-key')
+// ── EXTERNAL KEY MIRROR (redeploy durability) ────────────────
+// The durability snapshots sealed with this key are mirrored OUTSIDE the
+// workspace (ucxp-vault/) so accounts survive a total workspace wipe. But a
+// seal is only as durable as its key: if the workspace (and db/.machine-key)
+// is replaced by a redeploy, the mirror would be unreadable ciphertext.
+// The key is therefore mirrored next to the vault and AUTO-RESTORED if the
+// local copy ever disappears. Same 0600 treatment; best-effort everywhere.
+const EXTERNAL_DIR =
+  process.env.UCXP_EXTERNAL_VAULT || join(process.cwd(), '..', 'ucxp-vault')
+const EXTERNAL_KEY_PATH = join(EXTERNAL_DIR, '.machine-key')
 const PREFIX = 'enc1'
+
+function mirrorKeyExternally(hex: string): void {
+  try {
+    mkdirSync(EXTERNAL_DIR, { recursive: true })
+    writeFileSync(EXTERNAL_KEY_PATH, hex + '\n', { mode: 0o600 })
+  } catch {
+    /* best-effort — mirror write must never break the server */
+  }
+}
+
+/** Restore db/.machine-key from the external mirror (returns success). */
+function restoreKeyFromExternal(): boolean {
+  try {
+    if (!existsSync(EXTERNAL_KEY_PATH)) return false
+    const hex = readFileSync(EXTERNAL_KEY_PATH, 'utf8').trim()
+    if (Buffer.from(hex, 'hex').length !== 32) return false
+    mkdirSync(join(process.cwd(), 'db'), { recursive: true })
+    writeFileSync(KEY_PATH, hex + '\n', { mode: 0o600 })
+    try {
+      chmodSync(KEY_PATH, 0o600)
+    } catch {
+      /* best-effort */
+    }
+    return true
+  } catch {
+    return false
+  }
+}
 
 let cachedKey: Buffer | null = null
 
@@ -26,7 +64,15 @@ function machineKey(): Buffer {
   if (cachedKey) return cachedKey
   mkdirSync(join(process.cwd(), 'db'), { recursive: true })
   if (!existsSync(KEY_PATH)) {
-    writeFileSync(KEY_PATH, randomBytes(32).toString('hex') + '\n', { mode: 0o600 })
+    // REDEPLOY RESILIENCE: the workspace key is gone (fresh deploy after a
+    // wipe) but the external vault mirror holds the original — restore it so
+    // every sealed durability snapshot stays readable. Only generate a NEW
+    // key when no external copy exists either (first boot ever).
+    if (!restoreKeyFromExternal()) {
+      const hex = randomBytes(32).toString('hex') + '\n'
+      writeFileSync(KEY_PATH, hex, { mode: 0o600 })
+      mirrorKeyExternally(hex.trim())
+    }
     try {
       chmodSync(KEY_PATH, 0o600)
     } catch {
