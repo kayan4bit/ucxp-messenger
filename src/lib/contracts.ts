@@ -192,6 +192,10 @@ export interface ConversationDTO {
   /** userIds holding a wrapped room key for the current keyVersion (key healing). */
   keyHolders: string[]
   keyVersion: number
+  /** userId → ConversationMember.role (OWNER | ADMIN | MEMBER). Optional so
+   *  older cached clients keep parsing; group governance UI reads it with a
+   *  members[0]-is-creator fallback. */
+  memberRoles?: Record<string, string>
   /** Server-side membership-change counter — a NEW value means the roster
    *  changed and remaining members must rotate the room session. */
   keyEpoch: number

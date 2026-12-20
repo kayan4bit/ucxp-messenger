@@ -9,6 +9,7 @@ import type { Dict } from './en'
 export const nl: Dict = {
   // ── common buttons / states ──
   'common.save': 'Opslaan',
+  'common.you': 'Jij',
   'common.cancel': 'Annuleren',
   'common.close': 'Sluiten',
   'common.panelCrash': 'Dit paneel ondervond een onverwachte fout',

@@ -9,6 +9,7 @@ import type { Dict } from './en'
 export const tr: Dict = {
   // ── common buttons / states ──
   'common.save': 'Kaydet',
+  'common.you': 'Sen',
   'common.cancel': 'İptal',
   'common.close': 'Kapat',
   'common.panelCrash': 'Bu panel beklenmeyen bir hatayla karşılaştı',

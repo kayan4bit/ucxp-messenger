@@ -2885,6 +2885,9 @@ async function healGroupKeys(set: SetState, get: GetState): Promise<void> {
     if (conv.type !== 'GROUP') continue
     const holders = new Set(conv.keyHolders ?? [])
     const need = conv.members.filter((m) => m.id !== me.id && !holders.has(m.id))
+    console.warn(
+      `[KEY-HEAL] ${conv.name}: members=${conv.members.length} holders=${[...holders].length} need=${need.map((n) => n.username ?? n.id.slice(0, 6)).join(',') || 'none'}`,
+    )
     if (need.length === 0) continue
     try {
       // Resolve the current room key: local cache first, then unwrap the
@@ -3103,8 +3106,18 @@ async function resolveRoomEntry(
     // key, so the room converges instead of dead-locking. Older members
     // adopt it as soon as their conversation list sees the new version.
     if (!entry) {
+      // SPLIT-BRAIN FIX (group crypto): the version used to be
+      // `Math.max(conv.keyVersion, 0) + 1` — computed from the STALE list
+      // snapshot. If another member posted the SAME version number already
+      // (e.g. they rotated to v2 while my list still said v1), I re-issued
+      // my own v2 with a different key: no member ever adopts it, because
+      // adoption requires a STRICTLY greater keyVersion. Every future
+      // message stays undecryptable for one side forever. The version must
+      // dominate EVERYTHING on the server right now: the rows I just
+      // fetched + the list snapshot.
+      const maxRow = keys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
+      const version = Math.max(maxRow, conv.keyVersion, 0) + 1
       const groupKey = e2ee.generateGroupKey()
-      const version = Math.max(conv.keyVersion, 0) + 1
       const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
       for (const member of conv.members) {
         try {

@@ -11,6 +11,7 @@
 export const en = {
   // ── common buttons / states ──
   'common.save': 'Save',
+  'common.you': 'You',
   'common.cancel': 'Cancel',
   'common.close': 'Close',
   'common.panelCrash': 'This panel hit an unexpected error',

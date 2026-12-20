@@ -165,6 +165,38 @@ export async function POST(req: NextRequest) {
       results.push({ check: 'H8 SQLite integrity', status: 'fail', detail: String(e) })
     }
 
+    // H9 — OWNERLESS GROUPS: every GROUP conversation must have at least one
+    // OWNER (governance: add/kick members, rotate room keys). The community
+    // create route used to forget role='OWNER', leaving creator-less groups
+    // that NOBODY could govern — permanently stuck rosters. Heal: promote
+    // the earliest-joined member (the de-facto creator) to OWNER.
+    try {
+      const groups = await db.conversation.findMany({
+        where: { type: 'GROUP' },
+        select: { id: true, name: true },
+      })
+      let promoted = 0
+      for (const g of groups) {
+        const members = await db.conversationMember.findMany({
+          where: { conversationId: g.id },
+          orderBy: { joinedAt: 'asc' },
+          select: { id: true, role: true },
+        })
+        if (members.length === 0) continue
+        if (members.some((m) => m.role === 'OWNER')) continue
+        await db.conversationMember.update({ where: { id: members[0].id }, data: { role: 'OWNER' } })
+        promoted++
+      }
+      results.push({
+        check: 'H9 ownerless groups',
+        status: promoted > 0 ? 'healed' : 'ok',
+        detail: promoted > 0 ? `${promoted} group(s) got an OWNER (earliest member promoted)` : 'every group has an owner',
+        repaired: promoted,
+      })
+    } catch (e) {
+      results.push({ check: 'H9 ownerless groups', status: 'fail', detail: String(e) })
+    }
+
     const healed = results.filter((r) => r.status === 'healed')
     const failed = results.filter((r) => r.status === 'fail')
     if (healed.length > 0) {
