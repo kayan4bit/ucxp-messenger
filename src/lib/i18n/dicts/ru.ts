@@ -677,6 +677,8 @@ export const ru: Dict = {
   'chat.forwardTo': 'Переслать в…',
   'chat.sendInk': 'Секретные чернила',
   'chat.sendInkHint': 'Удерживайте для прочтения — скрыт до нажатия',
+  'chat.sendGif': 'GIF',
+  'chat.sendGifHint': 'Поиск в GIPHY → отправка через E2EE-конвейер изображений',
   'chat.sendBurn': 'Сжечь после прочтения',
   'chat.sendBurnHint': 'Исчезает в момент прочтения',
   'chat.sendCapsule': 'Капсула времени',

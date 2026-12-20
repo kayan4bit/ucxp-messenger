@@ -667,6 +667,8 @@ export const en = {
   'chat.forwardTo': 'Forward to…',
   'chat.sendInk': 'Secret ink',
   'chat.sendInkHint': 'Hold-to-reveal — hides the text until pressed',
+  'chat.sendGif': 'GIF',
+  'chat.sendGifHint': 'Search GIPHY → send through the E2EE image pipeline',
   'chat.sendBurn': 'Burn after read',
   'chat.sendBurnHint': 'Melts away the moment it is read',
   'chat.sendCapsule': 'Time capsule',

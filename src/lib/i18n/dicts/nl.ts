@@ -677,6 +677,8 @@ export const nl: Dict = {
   'chat.forwardTo': 'Doorsturen naar…',
   'chat.sendInk': 'Geheime inkt',
   'chat.sendInkHint': 'Vasthouden om te lezen — verborgen tot aangehouden',
+  'chat.sendGif': 'GIF',
+  'chat.sendGifHint': 'Zoek op GIPHY → via de E2EE-afbeeldingspijplijn',
   'chat.sendBurn': 'Verbranden na lezen',
   'chat.sendBurnHint': 'Verdwint zodra het gelezen is',
   'chat.sendCapsule': 'Tijdcapsule',

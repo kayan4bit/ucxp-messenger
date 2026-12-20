@@ -678,6 +678,8 @@ export const ar: Dict = {
   'chat.forwardTo': 'إعادة توجيه إلى…',
   'chat.sendInk': 'حبر سري',
   'chat.sendInkHint': 'اضغط مطولاً للقراءة — مخفي حتى ذلك الحين',
+  'chat.sendGif': 'صورة GIF',
+  'chat.sendGifHint': 'ابحث في GIPHY → أرسل عبر مسار الصور المشفّر',
   'chat.sendBurn': 'يحترق بعد القراءة',
   'chat.sendBurnHint': 'يختفي لحظة قراءته',
   'chat.sendCapsule': 'كبسولة زمنية',
