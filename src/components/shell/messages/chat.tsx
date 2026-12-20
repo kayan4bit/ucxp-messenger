@@ -38,6 +38,7 @@ import {
 } from 'lucide-react'
 import { useErkama } from '@/lib/store'
 import { toggleStar } from '@/lib/conv-prefs'
+import { useLightbox } from '@/lib/lightbox-store'
 import { useI18n } from '@/lib/i18n'
 import type { MessageDTO } from '@/lib/contracts'
 import { useCall } from '@/lib/calls'
@@ -113,9 +114,12 @@ function parseSealed(raw: string | null | undefined): Record<string, unknown> | 
 function ImageBubble({ m, caption }: { m: MessageDTO; caption: string }) {
   const loadMediaUrl = useErkama((s) => s.loadMediaUrl)
   const stripMeta = useErkama((s) => s.privacyClient.stripMetadata)
+  const openLightbox = useLightbox((s) => s.open)
   const [url, setUrl] = React.useState<string | null>(null)
   const [err, setErr] = React.useState(false)
   const { t } = useI18n()
+  const senderName =
+    useErkama.getState().users[m.senderId]?.displayName ?? m.sender?.displayName ?? null
 
   React.useEffect(() => {
     let dead = false
@@ -140,8 +144,22 @@ function ImageBubble({ m, caption }: { m: MessageDTO; caption: string }) {
     <div className="ucxp-msg-media" style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: m.senderId === useErkama.getState().me?.id ? 'flex-end' : 'flex-start', maxWidth: 590 }}>
       <figure className="ucxp-media" style={{ margin: 0 }}>
         {url ? (
-           
-          <img src={url} alt={caption || t('bubble.photo')} draggable={false} />
+          <button
+            type="button"
+            style={{ border: 0, padding: 0, background: 'none', cursor: 'zoom-in', display: 'block', borderRadius: 'inherit' }}
+            onClick={() =>
+              openLightbox({
+                url,
+                name: null,
+                caption: caption || null,
+                senderName,
+                sentAt: new Date(m.createdAt).toLocaleTimeString(),
+              })
+            }
+            aria-label={t('bubble.previewImage')}
+          >
+            <img src={url} alt={caption || t('bubble.photo')} draggable={false} style={{ display: 'block', maxWidth: '100%' }} />
+          </button>
         ) : (
           <div
             style={{
