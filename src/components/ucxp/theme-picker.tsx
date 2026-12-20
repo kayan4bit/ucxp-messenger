@@ -145,7 +145,7 @@ export function ThemePicker({ onClose }: { onClose: () => void }) {
                 type="button"
                 aria-pressed={active.mode === 'dark'}
                 data-pressed={active.mode === 'dark'}
-                onClick={() => select(getTheme(DEFAULT_THEME_ID))}
+                onClick={() => select(getTheme('silk-night'))}
                 title="Dark base (Silk Night)"
               >
                 <Moon className="size-4" aria-hidden="true" />

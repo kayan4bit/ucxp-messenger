@@ -60,6 +60,8 @@ export interface DurabilityReport {
   checkedUsers: number
   restoredFromLedger: string[]
   restoredFromDisk: string[]
+  /** Accounts rebuilt from the outside-of-workspace vault mirror (layer 3). */
+  restoredFromExternal?: number
   backfilled: string[]
   skippedDeleted: string[]
   /** Live rows purged because their ledger ends in DELETED (convergence). */
@@ -85,6 +87,19 @@ export interface DurabilityStatus {
 }
 
 const ACCOUNTS_DIR = path.join(process.cwd(), 'db', 'accounts')
+// ── EXTERNAL VAULT MIRROR (live-site redeploy durability) ────
+// The user demanded: "when a new user registers on the live site the user
+// gets its own encrypted JSON on the machine, STILL THERE AFTER REDEPLOY".
+// db/ lives INSIDE the workspace — a redeploy/reprovision of the workspace
+// can replace it wholesale, and only the ledger INSIDE the same SQLite file
+// would remember the accounts (which dies with the workspace too).
+// The mirror lives OUTSIDE the project directory (sibling of cwd, or the
+// UCXP_EXTERNAL_VAULT env override) and holds the SAME sealed snapshots.
+// Boot reconcile treats it as layer 3: even after a total workspace wipe
+// (DB + db/accounts/ gone), every account is rebuilt from the external
+// mirror exactly — username, password, keys, vault, settings.
+const EXTERNAL_VAULT_DIR =
+  process.env.UCXP_EXTERNAL_VAULT || path.join(process.cwd(), '..', 'ucxp-vault')
 const SYNC_THROTTLE_MS = 6 * 60 * 60 * 1000 // one SYNC per 6h per account (signals beyond that are no-ops)
 
 function chainHash(prevHash: string, kind: string, userId: string, payload: string): string {
@@ -174,7 +189,16 @@ async function writeDiskSnapshot(snap: AccountSnapshot): Promise<void> {
   // material, so the file body is sealed with the machine-local key
   // (db/.machine-key). Legacy plaintext files keep reading via openAtRest
   // passthrough and are re-sealed on their next SYNC.
-  await writeFile(accountFilePath(snap.id), sealAtRest(JSON.stringify(snap, null, 2)), 'utf8')
+  const body = sealAtRest(JSON.stringify(snap, null, 2))
+  await writeFile(accountFilePath(snap.id), body, 'utf8')
+  // EXTERNAL MIRROR — same sealed bytes, outside the workspace. Best-effort:
+  // mirror failure never breaks the request that triggered the signal.
+  try {
+    await mkdir(EXTERNAL_VAULT_DIR, { recursive: true })
+    await writeFile(path.join(EXTERNAL_VAULT_DIR, accountFilePath(snap.id).split('/').pop() ?? ''), body, 'utf8')
+  } catch (err) {
+    console.error('[DURABILITY] external mirror write failed:', err)
+  }
 }
 
 async function readDiskSnapshot(userId: string): Promise<AccountSnapshot | null> {
@@ -193,6 +217,16 @@ async function readDiskSnapshot(userId: string): Promise<AccountSnapshot | null>
 async function removeDiskSnapshot(userId: string): Promise<void> {
   try {
     await rm(accountFilePath(userId), { force: true })
+  } catch {
+    /* best-effort */
+  }
+  // Tombstones must reach the external mirror too — a DELETED account must
+  // not be resurrectable from the outside-of-workspace copy.
+  try {
+    await rm(
+      path.join(EXTERNAL_VAULT_DIR, accountFilePath(userId).split('/').pop() ?? ''),
+      { force: true },
+    )
   } catch {
     /* best-effort */
   }
@@ -423,6 +457,35 @@ export async function reconcileAccounts(): Promise<DurabilityReport> {
       }
     }
 
+    // 2.5) EXTERNAL VAULT MIRROR — layer 3 (survives a TOTAL workspace wipe:
+    // DB file AND db/accounts/ both gone). Same tombstone rules as layer 2.
+    let externalFiles: string[] = []
+    try {
+      externalFiles = (await readdir(EXTERNAL_VAULT_DIR)).filter((f) => f.endsWith('.snap'))
+    } catch {
+      /* no external mirror yet */
+    }
+    for (const f of externalFiles) {
+      try {
+        const raw = await readFile(path.join(EXTERNAL_VAULT_DIR, f), 'utf8')
+        const plain = openAtRest(raw)
+        if (!plain) continue
+        const snap = JSON.parse(plain) as AccountSnapshot
+        if (!validSnapshot(snap) || liveIds.has(snap.id)) continue
+        const latest = latestByUser.get(snap.id)
+        if (latest?.kind === 'DELETED') continue
+        await restoreFromSnapshot(snap)
+        report.restoredFromExternal = (report.restoredFromExternal ?? 0) + 1
+        report.restoredFromDisk.push(snap.id)
+        liveIds.add(snap.id)
+        console.warn(`[DURABILITY] restored ${snap.username ?? snap.id} from EXTERNAL vault mirror`)
+        // Heal the local layers that were wiped with the workspace.
+        await writeDiskSnapshot(snap)
+      } catch {
+        /* unreadable file — skip */
+      }
+    }
+
     // 3) Coverage for every live account.
     const allUsers = await db.user.findMany()
     for (const u of allUsers) {
@@ -478,6 +541,14 @@ export async function reconcileAccounts(): Promise<DurabilityReport> {
         report.snapshotsRefreshed++
       } else {
         report.snapshotsFresh++
+      }
+      // Coverage for the external mirror as well: every live account must
+      // have an outside-of-workspace copy (redeploy resilience).
+      try {
+        const extName = accountFilePath(u.id).split('/').pop() ?? ''
+        await readFile(path.join(EXTERNAL_VAULT_DIR, extName), 'utf8')
+      } catch {
+        await writeDiskSnapshot(buildSnapshot(u))
       }
     }
   } catch (err) {

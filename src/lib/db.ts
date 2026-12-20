@@ -1,8 +1,27 @@
+import { mkdirSync } from 'fs'
+import path from 'path'
 import { PrismaClient } from '@prisma/client'
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
   prismaHardened: boolean | undefined
+}
+
+// ── DEPLOY RESILIENCE (live-site fix) ────────────────────────
+// A fresh deployment host may not provide DATABASE_URL (the sandbox .env is
+// gitignored, and bare `next start`/standalone runs get nothing). Without a
+// URL the Prisma engine cannot even open a file and EVERY request 500s —
+// that was the "problem deploying the code" class of failure. Default to
+// <cwd>/db/custom.db and make sure the directory exists so SQLite can
+// create the file on first boot. An explicitly-set URL is always honoured.
+if (!process.env.DATABASE_URL) {
+  const dbDir = path.join(process.cwd(), 'db')
+  try {
+    mkdirSync(dbDir, { recursive: true })
+  } catch {
+    /* directory may already exist — non-fatal */
+  }
+  process.env.DATABASE_URL = `file:${dbDir}/custom.db`
 }
 
 function createClient(): PrismaClient {
