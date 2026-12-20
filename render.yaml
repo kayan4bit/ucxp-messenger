@@ -1,17 +1,31 @@
+# UCXP MESSENGER — Render
+# Free plan instances sleep after ~15 min idle and have NO persistent
+# disk; everything therefore runs statelessly (Postgres only).
+# Migrations are manual: `npx prisma migrate deploy` with DIRECT_URL.
 services:
   - type: web
     name: ucxp-messenger
     runtime: node
     plan: free
+    region: frankfurt
     buildCommand: npm ci && npx prisma generate && npm run build
     startCommand: npm start
-    healthCheckPath: /api
+    healthCheckPath: /api/health
+    autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
         sync: false
       - key: UCXP_SYNC_TOKEN
+        sync: false
+      - key: UCXP_AT_REST_KEY
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
         sync: false

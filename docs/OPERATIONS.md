@@ -110,3 +110,197 @@ bunx tsc --noEmit && bun run lint          # static gates
 - WebAuthn passkeys require a secure context + platform authenticator; the
   sandbox preview may not expose one (graceful degradation, TOTP is the primary
   2FA path).
+
+---
+
+## 7. Environment variables (exact names)
+
+Set these in the host dashboard / secret store. `.env.example` is the canonical
+list; never commit real values.
+
+| Name | Required | Scope | Notes |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | yes | server | Pooled (PgBouncer, port 6543). Add `?pgbouncer=true&connection_limit=1` for Prisma on small plans. |
+| `DIRECT_URL` | yes (migrations) | server | Direct connection (port 5432). Only `prisma migrate` uses it. |
+| `NEXT_PUBLIC_SUPABASE_URL` | optional | browser | Public project URL. Not a credential. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | optional | browser | Public publishable/anon key. Grants no table access (RLS denies by default). |
+| `SUPABASE_SERVICE_ROLE_KEY` | optional | **server only** | Only if Supabase Storage/admin API is enabled. Never `NEXT_PUBLIC_*`, never logged. |
+| `UCXP_SYNC_TOKEN` | yes for operator endpoints | server | Guards `/api/account/durability`, `/api/self-heal`, `/api/owner/*`. `openssl rand -hex 32`. |
+| `UCXP_AT_REST_KEY` | strongly recommended | server | AES-256-GCM key for TOTP secrets and team message bodies. Without it the key lives in `db/.machine-key` and dies with a diskless container. |
+| `UCXP_DISK_MIRROR` | optional | server | `1` enables `db/` recovery mirrors + boot hydration. Requires a persistent volume. |
+| `UCXP_UPLOAD_STORAGE` | optional | server | `disk` enables chunked disk uploads. Without it those routes return 503 and small media is stored in Postgres. |
+| `UCXP_VAPID_PUBLIC_KEY` / `UCXP_VAPID_PRIVATE_KEY` / `UCXP_VAPID_SUBJECT` | optional | server | Web push. |
+| `UCXP_ALLOWED_ORIGINS` | optional | server | Extra trusted origins for the same-origin guard. |
+| `NEXT_PUBLIC_REALTIME_URL` | optional | browser | socket.io relay (`mini-services/erkama-realtime`). |
+
+Where to set them:
+
+- **Render** — Service → Environment (or `render.yaml` `sync: false` entries).
+- **Railway** — Service → Variables.
+- **Vercel** — Project → Settings → Environment Variables (Production + Preview).
+- **Fly.io** — `fly secrets set NAME=value`.
+- **Docker / Coolify / Koyeb / HF Spaces** — container env vars / `.env` next to `docker-compose.yml`.
+
+## 8. Teams workspaces
+
+Routes:
+
+| Route | Purpose |
+| --- | --- |
+| `/team/signup` | create a workspace; creator becomes the single manager |
+| `/team/signin` | sign in with `username@team` |
+| `/team/console` | manager console: provision, approve, suspend, reset, remove, transfer, retention, audit |
+| `/team/chat` | member chat: channels, replies, self-destruct TTL, delete |
+
+API: `/api/team/auth/{signup,signin,signout,password}`, `/api/team/{me,members,members/[id],settings,transfer,audit}`,
+`/api/team/conversations`, `/api/team/conversations/[id]/{messages,messages/[messageId],read,members}`.
+
+Isolation and governance guarantees (each one is covered by a test):
+
+1. Team identities live in `TeamMember`, never in `User`; sessions are a separate
+   cookie (`ucxp_team_session`) and a separate table (`TeamSession`).
+2. Every query is scoped by `teamId` taken from the session, never from the request.
+3. Exactly one `MANAGER` per team — enforced by a partial unique index — and the
+   last manager cannot be deleted or demoted (guard trigger).
+4. Manager-only operations are refused twice: the API returns 403 and the
+   database RPC raises `insufficient_privilege`.
+5. Messages are member-scoped: non-members get 403/404 before any row is read, and
+   `senderId` always comes from the session, so a member cannot post as someone else.
+6. Team message bodies are sealed at rest (`sealAtRest`) and are **not** E2EE.
+
+## 9. Migration procedure (approval-gated)
+
+Migrations are versioned SQL under `prisma/migrations/`. **Never** use
+`prisma db push` and never edit production by hand.
+
+```bash
+# 1. Validate the schema and inspect what would change
+npm run db:validate
+npx prisma migrate status            # uses DIRECT_URL
+
+# 2. Apply to a disposable database first (never production)
+export DIRECT_URL='postgresql://.../preview'
+npx prisma migrate deploy
+
+# 3. Prove the policies with real PostgreSQL roles
+DATABASE_URL="$DIRECT_URL" npm run test:rls
+
+# 4. Review the exact SQL, then apply to production after approval
+psql "$DIRECT_URL" -f prisma/migrations/<name>/migration.sql
+# or, with approval: DIRECT_URL='postgresql://.../production' npx prisma migrate deploy
+
+# 5. Verify readiness on the deployed instance
+curl -fsS https://<host>/api/health | jq
+```
+
+Current migrations:
+
+| Migration | Effect |
+| --- | --- |
+| `20261220170000_postgresql_initial` | baseline PostgreSQL schema |
+| `20261220173500_public_api_lockdown` | revokes direct REST access (needs Supabase roles/`auth.uid()`) |
+| `20261220180000_teams_and_profiles` | `Profile` (Supabase identity bridge) + teams tables |
+| `20261220181000_rls_least_privilege` | RLS on every table, least-privilege grants, manager RPCs, guard triggers |
+
+On plain PostgreSQL, apply `scripts/local-supabase-shim.sql` first — it creates the
+`anon` / `authenticated` roles, `auth.uid()` / `auth.role()` stubs, and the
+Supabase-style table grants, so local RLS tests fail for the same reasons they
+would on Supabase.
+
+## 10. Multi-host deployment matrix
+
+| Host | Config | Build | Start | Migrations | Persistent disk |
+| --- | --- | --- | --- | --- | --- |
+| Render | `render.yaml` | `npm ci && npx prisma generate && npm run build` | `npm start` | manual (§9) | free plan: none |
+| Railway | `railway.toml` | same | `npm start` | manual | optional volume |
+| Vercel | `vercel.json` | `npx prisma generate && npm run build` | serverless | manual/CI | none |
+| Fly.io | `fly.toml` | `Dockerfile` | container | `fly ssh console -C "npx prisma migrate deploy"` | optional volume |
+| Docker / Coolify / Koyeb / HF Spaces | `Dockerfile`, `docker-compose.yml` | multi-stage | `node .next/standalone/server.js` | `docker compose run --rm app npx prisma migrate deploy` | optional volume |
+
+Notes:
+
+- `output: 'standalone'` is enabled; the Docker image ships `.next/standalone` plus
+  static assets and runs as a non-root user.
+- Health probe for every host: `GET /api/health` (200/503). Dockerfile, compose,
+  `fly.toml` and `render.yaml` all point at it.
+- The realtime relay (`mini-services/erkama-realtime`) is an **optional separate
+  process**; the app works without it (the team chat polls with a single,
+  properly disposed interval). No public realtime channels are created.
+- Free tiers sleep (Render ~15 min, Fly `auto_stop_machines`, Railway idle) and
+  cold-start in seconds. Data is unaffected because it lives in PostgreSQL.
+
+## 11. Free-tier limits and storage behaviour
+
+| Concern | Behaviour |
+| --- | --- |
+| Ephemeral disk | No SQLite, no `db/` mirror, no local uploads by default. A restart cannot lose accounts or messages. |
+| Large uploads | `/api/media/init|chunk|finalize` return 503 unless `UCXP_UPLOAD_STORAGE=disk` on a volume-backed host. |
+| Small media | Stored inline in PostgreSQL (encrypted), so it survives redeploys. |
+| At-rest key | Must be provided as `UCXP_AT_REST_KEY` on diskless hosts, otherwise sealed values become unreadable after a restart. |
+| Connection limits | Use the pooler (6543) at runtime; the direct URL (5432) is only for migrations. |
+
+## 12. Test evidence (what was actually run)
+
+Environment: local PostgreSQL 16 (`postgres:16-alpine`) with the Supabase shim,
+then the production build served by `node .next/standalone/server.js`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Prisma schema | `npm run db:validate` | valid |
+| Migrations (fresh DB) | `npx prisma migrate deploy` | 4/4 applied |
+| RLS / authorization | `npm run test:rls` | **39 passed, 0 failed** |
+| HTTP end-to-end | `npm run test:e2e` | **75 passed, 0 failed** |
+| Typecheck | `npx tsc --noEmit` | clean |
+| Production build | `npm run build` | success (standalone) |
+| Lint (changed files) | `npx eslint <changed paths>` | clean |
+| Lint (whole repo) | `npm run lint` | **66 pre-existing errors** in legacy components (`src/components/shell/*`, `src/components/ucxp/*`, `src/hooks/use-mobile.ts`) — none in files touched here |
+| Secret scan | `git grep` for keys/URIs/refs | no Supabase key, project ref, service-role key or credentialed URI in tracked files |
+
+Covered by `test:rls` (executed as the real `authenticated` role with a JWT `sub`):
+anon sees nothing; manager sees only their team; non-manager cannot read another
+team, cannot forge a sender, cannot change settings, cannot call manager RPCs;
+stranger sees nothing; password hashes and team session tokens are not selectable;
+profiles are self-only; every personal chat table is invisible; single-manager
+index/trigger hold; manager RPC works; RLS is enabled on every public table.
+
+Covered by `test:e2e`: health; team signup; provision → INVITED; invited sign-in
+403; approve; member sign-in; wrong password 401; member denied roster/provision/
+settings/transfer; manager cannot suspend or delete themselves; channel creation;
+non-member read 403; manager adds member; member cannot add participants; member
+posting with `senderId` spoofing is stored as themselves; TTL message + 5 s floor;
+cross-team read/write/manage all 404; consumer registration; two-user isolation;
+outsider read/write 404; reply sender identity; session listing; account deletion
+kills the session and the login; team sign-out revokes the session; suspended
+member cannot sign in; public pages render; `/app` → `/chat`.
+
+**Not run / not proven here:** anything against the live Supabase project or the
+live URL (no database password or hosting credentials were provided), Realtime
+channel authorization (no Realtime usage is enabled), WebRTC/socket race fixes
+(not modified in this change), and independent security review.
+
+## 13. Remaining manual steps and blockers
+
+1. **Database credentials are still missing.** Only a template with
+   `[YOUR-DATABASE-PASSWORD]` was supplied. Provide `DATABASE_URL` (pooler, 6543)
+   and `DIRECT_URL` (direct, 5432) through the host's secret store, then run §9.
+2. **Nothing was applied to the linked Supabase project.** The migrations above
+   are ready; applying them needs explicit approval plus the credentials.
+3. **Identity bridge decision (blocker for Supabase Auth linking).** Consumer
+   accounts use a username + scrypt password and a password-sealed E2EE vault, and
+   the schema has no email column. Supabase Auth requires an email or phone
+   identifier, so existing users cannot be migrated into `auth.users` without
+   either (a) collecting a real email at next sign-in, (b) generating a synthetic
+   address (rejected — it would be fake identity data), or (c) keeping the current
+   auth and using `Profile.authUid` only for accounts that opt in later. `Profile`
+   exists with a nullable unique `authUid` and no trigger; nothing is linked until
+   a verified decision is made. No mapping was invented.
+4. **Deployment not performed.** No Render/Railway/Vercel/Fly token is available in
+   this environment, and the live host must be pointed at the Supabase database
+   first. Once credentials exist: set the env names from §7, deploy, then run
+   `curl -fsS https://ucxpmessenger.space-z.ai/api/health`.
+5. **Pre-existing hardcoded fallback key:** `src/app/api/media/gifs/route.ts` has a
+   public Giphy demo key as a fallback. It predates this change and was left alone;
+   move it to `GIF_GIPHY_KEY` and rotate it.
+6. **Whole-repo lint debt:** 66 errors from the React Compiler rules in legacy
+   components. Fixing them is a separate, larger change; changed files are clean.
+

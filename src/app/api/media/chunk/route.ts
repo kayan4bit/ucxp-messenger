@@ -19,6 +19,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireUser, HttpError, errorResponse, checkRate } from '@/lib/auth'
 import { appendFileSync } from 'fs'
 import { db } from '@/lib/db'
+import { uploadStorageMode, DISK_UPLOAD_DISABLED_MESSAGE } from '@/lib/storage-mode'
 
 const UPLOAD_DIR = `${process.cwd()}/db/uploads`
 const MAX_CHUNK = 8 * 1024 * 1024 // 8 MiB per request
@@ -28,6 +29,9 @@ const SIZE_BUDGET_SLACK = 1024 * 1024
 export async function POST(req: NextRequest) {
   try {
     const me = await requireUser(req)
+    if (uploadStorageMode() !== 'disk') {
+      throw new HttpError(503, DISK_UPLOAD_DISABLED_MESSAGE)
+    }
     if (!checkRate(`chunk:${me.id}`, 240, 60_000)) throw new HttpError(429, 'RATE LIMITED')
     const uploadId = req.nextUrl.searchParams.get('uploadId') ?? ''
     if (!/^[a-f0-9]{32}$/.test(uploadId)) throw new HttpError(400, 'INVALID UPLOAD ID')

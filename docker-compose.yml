@@ -5,8 +5,11 @@
 #
 # Then open:  http://<microserver-ip>:81
 #
-# App state is stored in Supabase PostgreSQL. The local ./db mount only keeps
-# encrypted recovery mirrors and large-upload files across container restarts.
+# App state is stored in Supabase PostgreSQL — nothing in the container is
+# authoritative. The ./db volume is OPTIONAL: it only holds the recovery
+# mirrors and large-upload blobs, and is only used when UCXP_DISK_MIRROR=1
+# and/or UCXP_UPLOAD_STORAGE=disk are set. Migrations are run manually:
+#   docker compose run --rm app npx prisma migrate deploy
 
 services:
   # ── Next.js app (web + API) ────────────────────────────────
@@ -18,6 +21,15 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set Supabase DATABASE_URL in .env}
       DIRECT_URL: ${DIRECT_URL:?set Supabase DIRECT_URL in .env}
       UCXP_SYNC_TOKEN: ${UCXP_SYNC_TOKEN:?set UCXP_SYNC_TOKEN in .env}
+      # Seals TOTP secrets + team message bodies. Without it the key lives in
+      # db/.machine-key and dies with the container on diskless hosts.
+      UCXP_AT_REST_KEY: ${UCXP_AT_REST_KEY:-}
+      # Stateless by default; opt in only on a host with a real volume.
+      UCXP_DISK_MIRROR: ${UCXP_DISK_MIRROR:-}
+      UCXP_UPLOAD_STORAGE: ${UCXP_UPLOAD_STORAGE:-}
+      # Browser-safe Supabase values (no secrets).
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
       # Web Push (optional — leave empty to skip push notifications)
       UCXP_VAPID_PUBLIC_KEY: ${UCXP_VAPID_PUBLIC_KEY:-}
       UCXP_VAPID_PRIVATE_KEY: ${UCXP_VAPID_PRIVATE_KEY:-}
@@ -27,10 +39,11 @@ services:
     ports:
       - "127.0.0.1:3000:3000"   # bound to loopback only — reach the app via the gateway below
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3000 && echo -e 'GET / HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q 'HTTP' <&3"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 25s
 
   # ── realtime relay (socket.io, calls & presence) ───────────
   realtime:
