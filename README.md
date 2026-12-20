@@ -38,11 +38,59 @@ cd mini-services/erkama-realtime && bun install && bun run dev   # :3005
 ## Supabase and deployment
 
 Supabase PostgreSQL is the source of truth for users, sessions, conversations,
-messages, and encrypted metadata. The public app URL and Supabase publishable
-key are not database credentials; the server needs the private PostgreSQL
-connection strings. Render and Railway deployment definitions are included.
-See [docs/OPERATIONS.md](docs/OPERATIONS.md) for setup, migrations, and free-tier
-storage limits.
+messages, team workspaces and encrypted metadata. Nothing authoritative lives on
+a container filesystem, so a redeploy cannot erase accounts or chats.
+
+The Supabase **project URL and publishable key are not database credentials** —
+they are browser-safe values. The server needs the private PostgreSQL connection
+strings from Supabase → Project Settings → Database:
+
+| Variable | Purpose | Port |
+| --- | --- | --- |
+| `DATABASE_URL` | pooled runtime queries (PgBouncer / transaction pooler) | 6543 |
+| `DIRECT_URL` | migrations only (`prisma migrate`) | 5432 |
+| `NEXT_PUBLIC_SUPABASE_URL` | browser-safe project URL | — |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser-safe publishable key | — |
+| `UCXP_SYNC_TOKEN` | operator-only endpoints | — |
+| `UCXP_AT_REST_KEY` | seals TOTP secrets + team message bodies | — |
+
+`.env.example` lists every name with its purpose. Readiness is exposed at
+`GET /api/health` (200 = app + database + schema ready, 503 = degraded).
+
+Deployment definitions: `render.yaml`, `railway.toml`, `vercel.json`,
+`fly.toml`, `Dockerfile`, `docker-compose.yml`. No platform runs migrations
+automatically — see [docs/OPERATIONS.md](docs/OPERATIONS.md) §9.
+
+## Teams workspaces (`username@team`)
+
+Teams are a **separate identity universe** from consumer accounts:
+
+- members sign in as `alex@acme` at `/team/signin` (or create a workspace at `/team/signup`);
+- each workspace has exactly **one manager** — the creator. Only that manager can
+  provision, approve, suspend, reset credentials for or remove members, add people
+  to channels, change retention settings, or transfer ownership (`/team/console`);
+- enforcement exists twice: the Next.js API checks the manager role, and PostgreSQL
+  policies plus `SECURITY DEFINER` RPCs refuse non-managers independently;
+- team message bodies are sealed at rest with the deployment key but are **not
+  end-to-end encrypted** (a manager-governed workspace needs retention and removal
+  to be enforceable). Consumer DMs keep their client-side E2EE.
+
+Data isolation is structural: separate tables, separate session cookie
+(`ucxp_team_session`), every query scoped by the session's `teamId`, and RLS on
+every exposed table denying `anon`/`authenticated` direct access to personal data.
+
+## Tests
+
+```bash
+npm run db:validate        # prisma schema validation
+npm run test:rls           # 39 assertions executed as the `authenticated` role
+npm run test:e2e           # 75 HTTP assertions against a running server
+```
+
+`test:rls` needs `DATABASE_URL` pointing at a migrated database; on plain
+PostgreSQL apply `scripts/local-supabase-shim.sql` first (it creates the `anon` /
+`authenticated` roles, `auth.uid()`, and the Supabase-style table grants so RLS —
+not a missing GRANT — decides every row). `test:e2e` needs `BASE_URL`.
 
 ## About binary assets
 
@@ -57,8 +105,11 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 ## Data & privacy model
 
 - `db/` recovery mirrors and upload files are **never** version-controlled.
-- Postgres stores the canonical app records; recovery mirrors and large-upload
-  files still require persistent disk or an external object-storage service.
+- Postgres stores the canonical app records. The app is **stateless by default**:
+  disk mirrors and disk-backed chunked uploads are opt-in (`UCXP_DISK_MIRROR=1`,
+  `UCXP_UPLOAD_STORAGE=disk`) and only make sense on a host with a real volume.
+  Without them, `/api/media/init|chunk|finalize` return 503 and small encrypted
+  media is stored in Postgres.
 - A fresh install starts with an empty database; accounts are created from the app itself.
 - Passwords are unrecoverable by design: scrypt + PBKDF2-sealed vault. Forgotten password means the E2EE identity is re-provisioned — old ciphertexts then legitimately no longer decrypt.
 
@@ -71,7 +122,7 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | [docs/PRIVACY-SYSTEM.md](docs/PRIVACY-SYSTEM.md) | privacy engine |
 | [docs/DATABASE.md](docs/DATABASE.md) | storage model |
 | [docs/API.md](docs/API.md) | API surface |
-| [docs/OPERATIONS.md](docs/OPERATIONS.md) | ops & scripts |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | env vars, migrations, multi-host deploys, teams, test evidence |
 | [docs/APK-BUILD.md](docs/APK-BUILD.md) | Android packaging |
 
 ## Author

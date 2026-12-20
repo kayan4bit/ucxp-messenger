@@ -1,0 +1,145 @@
+// ─────────────────────────────────────────────────────────────
+// TEAMS — shared DTOs (client + server). No server-only imports so
+// client components can consume the same shapes the API returns.
+// Credential columns (passwordHash, authUid, token) are never part
+// of any DTO.
+// ─────────────────────────────────────────────────────────────
+
+export interface TeamMemberDTO {
+  id: string
+  username: string
+  /** Full login handle: `alex@acme`. */
+  handle: string
+  displayName: string
+  role: 'MANAGER' | 'MEMBER'
+  status: 'INVITED' | 'ACTIVE' | 'SUSPENDED'
+  mustChangePassword: boolean
+  createdAt: string
+  lastLoginAt: string | null
+}
+
+export interface TeamDTO {
+  id: string
+  slug: string
+  name: string
+  status: string
+  messageRetentionDays: number
+  requireMemberApproval: boolean
+  allowMemberChannelCreate: boolean
+  maxMembers: number
+  defaultMessageTtlSeconds: number
+  createdAt: string
+}
+
+export interface TeamConversationDTO {
+  id: string
+  name: string
+  topic: string | null
+  kind: string
+  archived: boolean
+  memberCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface TeamConversationSummaryDTO extends TeamConversationDTO {
+  unread: number
+}
+
+export interface TeamMessageDTO {
+  id: string
+  conversationId: string
+  senderId: string
+  senderName: string
+  senderHandle: string | null
+  kind: string
+  body: string
+  replyToId: string | null
+  ttlSeconds: number | null
+  expiresAt: string | null
+  createdAt: string
+}
+
+interface TeamRow {
+  id: string
+  slug: string
+  name: string
+  status: string
+  messageRetentionDays: number
+  requireMemberApproval: boolean
+  allowMemberChannelCreate: boolean
+  maxMembers: number
+  defaultMessageTtlSeconds: number
+  createdAt: Date
+}
+
+interface TeamMemberRow {
+  id: string
+  username: string
+  displayName: string
+  role: string
+  status: string
+  mustChangePassword: boolean
+  createdAt: Date
+  lastLoginAt: Date | null
+}
+
+interface TeamConversationRow {
+  id: string
+  name: string
+  topic: string | null
+  kind: string
+  archived: boolean
+  createdAt: Date
+  updatedAt: Date
+}
+
+export function toTeamDTO(team: TeamRow): TeamDTO {
+  return {
+    id: team.id,
+    slug: team.slug,
+    name: team.name,
+    status: team.status,
+    messageRetentionDays: team.messageRetentionDays,
+    requireMemberApproval: team.requireMemberApproval,
+    allowMemberChannelCreate: team.allowMemberChannelCreate,
+    maxMembers: team.maxMembers,
+    defaultMessageTtlSeconds: team.defaultMessageTtlSeconds,
+    createdAt: team.createdAt.toISOString(),
+  }
+}
+
+export function toTeamMemberDTO(member: TeamMemberRow, slug: string): TeamMemberDTO {
+  return {
+    id: member.id,
+    username: member.username,
+    handle: `${member.username}@${slug}`,
+    displayName: member.displayName,
+    role: member.role === 'MANAGER' ? 'MANAGER' : 'MEMBER',
+    status:
+      member.status === 'ACTIVE'
+        ? 'ACTIVE'
+        : member.status === 'SUSPENDED'
+          ? 'SUSPENDED'
+          : 'INVITED',
+    mustChangePassword: member.mustChangePassword,
+    createdAt: member.createdAt.toISOString(),
+    lastLoginAt: member.lastLoginAt ? member.lastLoginAt.toISOString() : null,
+  }
+}
+
+export function toTeamConversationDTO(
+  conversation: TeamConversationRow,
+  memberCount: number,
+): TeamConversationDTO {
+  return {
+    id: conversation.id,
+    name: conversation.name,
+    topic: conversation.topic,
+    kind: conversation.kind,
+    archived: conversation.archived,
+    memberCount,
+    createdAt: conversation.createdAt.toISOString(),
+    updatedAt: conversation.updatedAt.toISOString(),
+  }
+}

@@ -1,0 +1,241 @@
+/* ─────────────────────────────────────────────────────────────
+   Public landing page — 3D scroll stage.
+   All motion is transform/opacity only (GPU compositing) and is
+   disabled entirely under prefers-reduced-motion.
+   ───────────────────────────────────────────────────────────── */
+
+.page {
+  --ink: #18232f;
+  --body: #3c445e;
+  --muted: #667284;
+  --blue: #0078fc;
+  --red: #d71921;
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 600px at 12% -10%, rgba(0, 120, 252, 0.16), transparent 60%),
+    radial-gradient(900px 500px at 90% 8%, rgba(215, 25, 33, 0.1), transparent 62%),
+    linear-gradient(180deg, #f8fafd 0%, #eef3fa 45%, #f7f9fc 100%);
+  color: var(--ink);
+  overflow-x: clip;
+}
+
+/* ── 3D stage ─────────────────────────────────────────────── */
+.stage {
+  perspective: 1400px;
+  perspective-origin: 50% 40%;
+}
+
+.tilt {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 90ms linear;
+}
+
+.heroPhone {
+  position: relative;
+  width: min(340px, 78vw);
+  aspect-ratio: 9 / 18.4;
+  border-radius: 42px;
+  background: linear-gradient(160deg, #ffffff 0%, #f2f6fc 100%);
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.9) inset,
+    0 40px 80px -24px rgba(20, 45, 90, 0.42),
+    0 0 0 1px rgba(24, 35, 47, 0.08);
+  padding: 14px;
+  transform-style: preserve-3d;
+}
+
+.phoneNotch {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  translate: -50% 0;
+  width: 96px;
+  height: 22px;
+  border-radius: 0 0 14px 14px;
+  background: #18232f;
+  opacity: 0.9;
+}
+
+.phoneScreen {
+  height: 100%;
+  border-radius: 30px;
+  background: linear-gradient(180deg, #eef4fc, #ffffff 40%);
+  padding: 34px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.mockRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 18px -10px rgba(20, 45, 90, 0.45);
+}
+
+.mockAvatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: linear-gradient(140deg, #18232f, #0078fc);
+  flex: none;
+}
+
+.mockLine {
+  height: 7px;
+  border-radius: 4px;
+  background: #dfe8f4;
+}
+
+.mockBubbleOut {
+  align-self: flex-end;
+  max-width: 78%;
+  padding: 9px 12px;
+  border-radius: 16px 16px 5px 16px;
+  background: linear-gradient(135deg, #0078fc, #2f9bff);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 10px 22px -12px rgba(0, 120, 252, 0.9);
+}
+
+.mockBubbleIn {
+  align-self: flex-start;
+  max-width: 82%;
+  padding: 9px 12px;
+  border-radius: 16px 16px 16px 5px;
+  background: #fff;
+  color: #3c445e;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 8px 20px -14px rgba(20, 45, 90, 0.6);
+}
+
+.mockComposer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 22px -14px rgba(20, 45, 90, 0.6);
+  font-size: 10px;
+  color: #94a0b2;
+  font-weight: 700;
+}
+
+.floatCard {
+  position: absolute;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 22px 50px -26px rgba(20, 45, 90, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.7) inset;
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+  transform: translateZ(70px);
+}
+
+.card3d {
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 30px 60px -34px rgba(20, 45, 90, 0.55), 0 0 0 1px rgba(24, 35, 47, 0.06);
+  padding: 22px;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.card3d:hover {
+  box-shadow: 0 40px 70px -30px rgba(20, 45, 90, 0.6), 0 0 0 1px rgba(0, 120, 252, 0.25);
+}
+
+.parallaxLayer {
+  will-change: transform;
+  transition: transform 80ms linear;
+}
+
+.glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(48px);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.consoleMock {
+  border-radius: 20px;
+  background: #0f1a26;
+  color: #cfe0f2;
+  padding: 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.7;
+  box-shadow: 0 34px 70px -30px rgba(10, 25, 45, 0.7);
+  overflow: hidden;
+}
+
+.consoleHead {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.consoleDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2b3b4d;
+}
+
+.consoleOk {
+  color: #57d9a3;
+}
+
+.consoleWarn {
+  color: #ffd166;
+}
+
+.consoleMuted {
+  color: #6c8299;
+}
+
+/* ── reveal on scroll ─────────────────────────────────────── */
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition: opacity 620ms ease, transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.revealIn {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── reduced motion: no transforms, everything visible ────── */
+@media (prefers-reduced-motion: reduce) {
+  .tilt,
+  .parallaxLayer,
+  .heroPhone,
+  .card3d,
+  .floatCard {
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .glow {
+    display: none;
+  }
+}
