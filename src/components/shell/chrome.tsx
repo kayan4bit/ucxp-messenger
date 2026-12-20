@@ -230,6 +230,78 @@ export function TileAvatar({
   )
 }
 
+/* ── GROUP COMPOSITE AVATAR (WhatsApp-style) ── 2×2 grid of initial-tiles
+ * for up to 4 members: 1 = single, 2 = two halves, 3 = one top + two
+ * bottom, 4 = quadrant. Each tile is tinted by that member's accent and
+ * shows their initials; the round container is clipped to a circle. */
+function initialsOf(name: string | null | undefined): string {
+  const n = (name ?? '').trim()
+  if (!n) return '?'
+  return n
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('')
+}
+
+export function GroupAvatar({
+  members,
+  size = 44,
+  className = '',
+}: {
+  members: Array<Pick<PublicUser, 'displayName' | 'accent'>>
+  size?: number
+  className?: string
+}) {
+  const tiles = members.slice(0, 4)
+  const count = tiles.length
+  // grid template per member count (3 = first tile spans the top row)
+  const gridStyle: React.CSSProperties =
+    count <= 1
+      ? { gridTemplateColumns: '1fr', gridTemplateRows: '1fr' }
+      : count === 2
+        ? { gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr' }
+        : { gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr' }
+  // bigger type for composites with fewer tiles
+  const fontScale = count <= 1 ? 0.36 : count === 2 ? 0.3 : 0.24
+  const fontSize = Math.max(9, Math.round(size * fontScale))
+  if (count === 0) {
+    return (
+      <span
+        className={`ucxp-group-avatar ${className}`}
+        style={{ ...gridStyle, width: size, height: size }}
+        aria-hidden
+      >
+        <span className="ucxp-ga-tile" style={{ fontSize, background: 'var(--tile)' }}>
+          ?
+        </span>
+      </span>
+    )
+  }
+  return (
+    <span
+      className={`ucxp-group-avatar ${className}`}
+      style={{ ...gridStyle, width: size, height: size, fontSize }}
+      role="img"
+      aria-label={members.map((m) => m.displayName).join(', ')}
+    >
+      {tiles.map((m, i) => (
+        <span
+          key={m.displayName + i}
+          className="ucxp-ga-tile"
+          style={{
+            fontSize,
+            background: tintFor(m.accent),
+            ...(count === 3 && i === 0 ? { gridColumn: '1 / span 2' } : null),
+          }}
+        >
+          {initialsOf(m.displayName)}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 /* ═══════════════════════ controls ═══════════════════════ */
 
 export function Toggle({

@@ -12,7 +12,7 @@ import { Archive, ArchiveRestore, BellOff, BellRing, MoreVertical, Pencil, Pin, 
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import type { ConversationDTO } from '@/lib/contracts'
-import { Avatar, TileAvatar } from '../chrome'
+import { Avatar, GroupAvatar } from '../chrome'
 import { toggleArchived, toggleMuted, togglePinned } from '@/lib/conv-prefs'
 
 export type ListFilter = 'all' | 'unread' | 'groups' | 'archived' | 'saved'
@@ -95,6 +95,7 @@ export default function ConversationList({
   const threads = useErkama((s) => s.threads)
   const users = useErkama((s) => s.users)
   const presence = useErkama((s) => s.presence)
+  const typing = useErkama((s) => s.typing)
   const me = useErkama((s) => s.me)
   const openConversation = useErkama((s) => s.openConversation)
   const convPrefs = useErkama((s) => s.convPrefs)
@@ -217,6 +218,7 @@ export default function ConversationList({
                   ? presence[c.members.find((m) => m.id !== me?.id)?.id ?? ''] === true
                   : false
               }
+              isTyping={Object.keys(typing[c.id] ?? {}).length > 0}
               onOpen={() => void openConversation(c.id)}
               t={t}
             />
@@ -233,6 +235,7 @@ function ConversationRow({
   plaintext,
   senderName,
   online,
+  isTyping,
   pinned,
   muted,
   archived,
@@ -247,6 +250,7 @@ function ConversationRow({
   plaintext: string | null
   senderName: string
   online: boolean
+  isTyping: boolean
   pinned: boolean
   muted: boolean
   archived: boolean
@@ -293,9 +297,9 @@ function ConversationRow({
       aria-current={active ? 'true' : undefined}
     >
       {conv.type === 'DIRECT' ? (
-        <Avatar user={other} size={44} online={online} />
+        <Avatar user={other} size={48} online={online} />
       ) : (
-        <TileAvatar kind={conv.isPublic ? 'community' : 'group'} size={44} />
+        <GroupAvatar members={conv.members.filter((m) => m.id !== me?.id)} size={48} />
       )}
       <span className="ucxp-row-main">
         <span className="ucxp-row-line1">
@@ -309,9 +313,13 @@ function ConversationRow({
           </span>
         </span>
         <span className="ucxp-row-line2">
-          <span className="ucxp-row-preview">
-            {prefix}
-            {preview}
+          <span className={`ucxp-row-preview${isTyping ? ' is-typing' : ''}`}>
+            {isTyping ? t('common.typing') : (
+              <>
+                {prefix}
+                {preview}
+              </>
+            )}
           </span>
           {conv.unread > 0 ? <span className="ucxp-row-badge">{conv.unread}</span> : null}
         </span>
