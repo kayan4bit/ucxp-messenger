@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import { DegradedBanner } from '@/components/shell/degraded-banner'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -75,6 +76,7 @@ export default function RootLayout({
             </span>
           </div>
         </noscript>
+        <DegradedBanner />
         {children}
       </body>
     </html>

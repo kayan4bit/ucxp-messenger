@@ -489,3 +489,243 @@
     transform: rotateX(9deg) rotateY(-13deg);
   }
 }
+
+/* ═════════════════════════════════════════════════════════════
+   TEAM DOOR — deliberately a different product surface.
+
+   Personal sign-in is light, airy and blue: a messenger you join.
+   Teams is ink, violet and monospaced: a workspace you are issued
+   into. Same components, different world — nobody should confuse
+   the two doors, or hand a personal password to a team form.
+   ═════════════════════════════════════════════════════════════ */
+
+.page[data-kind='team'] {
+  background:
+    radial-gradient(900px 520px at 8% -6%, rgba(124, 92, 255, 0.34), transparent 62%),
+    radial-gradient(760px 460px at 92% 4%, rgba(34, 211, 238, 0.16), transparent 60%),
+    radial-gradient(700px 700px at 50% 120%, rgba(124, 92, 255, 0.14), transparent 65%),
+    linear-gradient(180deg, #070b14 0%, #0a1020 48%, #060a12 100%);
+  color: #e8ecf7;
+}
+
+.page[data-kind='team']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(124, 92, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(124, 92, 255, 0.09) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(80% 70% at 50% 0%, #000 10%, transparent 85%);
+  opacity: 0.85;
+}
+
+.page[data-kind='team'] .grain {
+  background-image: radial-gradient(rgba(168, 156, 255, 0.16) 1px, transparent 1px);
+  opacity: 0.35;
+}
+
+.page[data-kind='team'] .mark {
+  border-radius: 10px;
+  background: linear-gradient(150deg, #8b6cff, #4c2fd6);
+  box-shadow: 0 12px 26px -14px rgba(124, 92, 255, 0.95);
+}
+
+.page[data-kind='team'] .wordmark,
+.page[data-kind='team'] .asideTitle {
+  color: #f4f6ff;
+}
+
+.page[data-kind='team'] .brandTag {
+  background: rgba(124, 92, 255, 0.16);
+  border: 1px solid rgba(124, 92, 255, 0.42);
+  color: #c3b4ff;
+  letter-spacing: 0.22em;
+}
+
+.page[data-kind='team'] .asideTitle {
+  font-size: clamp(30px, 3.4vw, 44px);
+  letter-spacing: -0.035em;
+}
+
+.page[data-kind='team'] .asideLead {
+  color: #a6b0c9;
+}
+
+.page[data-kind='team'] .pointIcon {
+  background: rgba(124, 92, 255, 0.14);
+  border: 1px solid rgba(124, 92, 255, 0.32);
+  color: #b3a2ff;
+}
+
+.page[data-kind='team'] .pointName {
+  color: #eef1fb;
+}
+
+.page[data-kind='team'] .pointDesc {
+  color: #8e99b4;
+}
+
+/* the mock becomes a workspace window, not a chat bubble */
+.page[data-kind='team'] .mockCard {
+  background: linear-gradient(180deg, rgba(20, 27, 48, 0.96), rgba(12, 17, 32, 0.96));
+  border: 1px solid rgba(124, 92, 255, 0.26);
+  box-shadow: 0 30px 60px -40px rgba(0, 0, 0, 0.95);
+}
+
+.page[data-kind='team'] .mockDot {
+  background: #ff5f57;
+}
+
+.page[data-kind='team'] .mockDotAlt {
+  background: #febc2e;
+}
+
+.page[data-kind='team'] .mockLine,
+.page[data-kind='team'] .mockLineShort {
+  background: rgba(168, 156, 255, 0.22);
+}
+
+.page[data-kind='team'] .mockTag {
+  background: rgba(124, 92, 255, 0.18);
+  border-color: rgba(124, 92, 255, 0.4);
+  color: #c9bcff;
+}
+
+.page[data-kind='team'] .mockBubble {
+  background: linear-gradient(150deg, #8b6cff, #5a37e0);
+  color: #fff;
+}
+
+.page[data-kind='team'] .mockChip {
+  background: #0d1425;
+  border: 1px solid rgba(124, 92, 255, 0.34);
+  color: #b3a2ff;
+}
+
+.page[data-kind='team'] .credit {
+  color: #55607a;
+}
+
+/* ── the card ─────────────────────────────────────────────── */
+.page[data-kind='team'] .card {
+  background: linear-gradient(180deg, rgba(19, 26, 45, 0.97), rgba(11, 16, 30, 0.97));
+  border: 1px solid rgba(124, 92, 255, 0.22);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 50px 90px -50px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(124, 92, 255, 0.08);
+  color: #e8ecf7;
+}
+
+.page[data-kind='team'] .back {
+  color: #8e99b4;
+}
+
+.page[data-kind='team'] .back:hover {
+  color: #c9bcff;
+}
+
+.page[data-kind='team'] .cardTitle {
+  color: #f6f8ff;
+  letter-spacing: -0.03em;
+}
+
+.page[data-kind='team'] .cardSub {
+  color: #98a3bd;
+}
+
+.page[data-kind='team'] .cardFooter {
+  border-top-color: rgba(124, 92, 255, 0.16);
+}
+
+.page[data-kind='team'] .fieldLabel {
+  color: #8e99b4;
+  letter-spacing: 0.14em;
+}
+
+.page[data-kind='team'] .fieldHint {
+  color: #6f7a95;
+}
+
+.page[data-kind='team'] .input {
+  background: rgba(8, 12, 22, 0.9);
+  border-color: rgba(124, 92, 255, 0.22);
+  color: #eef1fb;
+}
+
+.page[data-kind='team'] .input::placeholder {
+  color: #55607a;
+}
+
+.page[data-kind='team'] .input:focus {
+  border-color: #8b6cff;
+  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.2);
+}
+
+.page[data-kind='team'] .submit {
+  background: linear-gradient(150deg, #8b6cff, #5a37e0);
+  box-shadow: 0 20px 40px -22px rgba(124, 92, 255, 0.95);
+}
+
+.page[data-kind='team'] .alert {
+  background: rgba(255, 92, 92, 0.1);
+  border-color: rgba(255, 120, 120, 0.32);
+  color: #ffb4b4;
+}
+
+.page[data-kind='team'] .note {
+  color: #8e99b4;
+}
+
+/* ── motion: one slow drift, killed by reduced-motion ─────── */
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-kind='team'] .mockWrap {
+    animation: teamFloat 9s ease-in-out infinite;
+  }
+  .page[data-kind='team'] .shell {
+    animation: teamRise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes teamFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(0.5deg);
+  }
+}
+
+@keyframes teamRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Links inside the team card must stay in the team palette — the shared
+   stylesheet hard-codes the messenger blue. */
+.page[data-kind='team'] .cardSub a,
+.page[data-kind='team'] .cardFooter a {
+  color: #b3a2ff;
+}
+
+.page[data-kind='team'] .cardSub a:hover,
+.page[data-kind='team'] .cardFooter a:hover {
+  color: #d6ccff;
+}
+
+.page[data-kind='team'] .card input[type='checkbox'] {
+  accent-color: #8b6cff;
+}
+
+.page[data-kind='team'] .cardFooter {
+  gap: 14px;
+}

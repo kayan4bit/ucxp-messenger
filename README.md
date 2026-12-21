@@ -12,6 +12,36 @@ pinned: false
 
 Messenger with client-side message encryption, real-time chat, encrypted calls and privacy controls — wrapped in a liquid-glass UI. This repository has not received an independent security audit and does not claim Signal-equivalent security.
 
+## Demo
+
+https://github.com/kayan4bit/ucxp-messenger/blob/main/docs/demo/ucxp-demo.mp4
+
+[![Watch the demo](docs/demo/ucxp-demo-poster.jpg)](docs/demo/ucxp-demo.mp4)
+
+A real recording of the running app — landing page, the personal door, the separate team door, a
+manager creating a workspace in the console, and an encrypted message being sent. The same clip is
+served on the marketing site at `/demo/ucxp-demo.mp4`.
+
+## Screens
+
+Every screen below is captured from the running build (1280×800 desktop, 390×844 mobile). The full
+set lives in [`docs/screenshots/`](docs/screenshots).
+
+| | |
+|---|---|
+| ![Landing](docs/screenshots/01-landing.jpg) | ![Personal sign-in](docs/screenshots/05-signin-personal.jpg) |
+| **Landing** — 3D hero, depth parallax, live session state | **Personal door** — light, blue, `username` + password |
+| ![Team sign-in](docs/screenshots/07-signin-team.jpg) | ![Team manager console](docs/screenshots/13-team-console.jpg) |
+| **Team door** — ink and violet, `username@team` | **Manager console** — one manager provisions every member |
+| ![Chat](docs/screenshots/09-chat-messages.jpg) | ![Mobile](docs/screenshots/20-mobile-landing.jpg) |
+| **Chat** — member-scoped, encrypted, ephemeral | **Mobile** — 390px, same app, no layout breaks |
+| ![About](docs/screenshots/02-about.jpg) | ![Privacy](docs/screenshots/03-privacy.jpg) |
+| **About** | **Privacy policy** |
+
+Two doors, two products: the personal surface is light and blue, the team surface is ink and
+violet with `username@team` handles and a single manager. They never share a form, a cookie or a
+row.
+
 ## Features
 
 - **Client-side encryption** — the client implements key agreement, per-conversation ratcheting, authenticated ciphertexts and a password-sealed key vault. Review `docs/ENCRYPTION.md`; this is not a claim of independent verification or Signal equivalence.
@@ -21,7 +51,7 @@ Messenger with client-side message encryption, real-time chat, encrypted calls a
 - **Media** — chunked encrypted uploads, shared-media galleries, GIF search, push notifications (VAPID).
 - **Six languages** — English, Nederlands, Deutsch, Türkçe, العربية, Русский.
 - **Installable PWA** — offline shell, background alerts.
-- **One design system** — the public site and every sign-in / sign-up / gate screen share `src/components/marketing/auth-shell.tsx` (blue `#0078fc` accent, layered gradient background, ink typography). New visitors start on the `silk` theme so the app matches the landing page; the theme picker still offers all 31 themes.
+- **Two doors, one component** — `src/components/marketing/auth-shell.tsx` renders both sign-in surfaces from the same logic, but `data-kind="team"` switches it to a deliberately different identity: ink `#070b14`, violet `#8b6cff`, grid lines, workspace-window mock and `username@team` handles. Personal stays light and blue. New visitors start on the `silk` theme; the theme picker still offers all 31 themes.
 
 ## Stack
 

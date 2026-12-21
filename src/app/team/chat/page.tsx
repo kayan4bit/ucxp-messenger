@@ -217,15 +217,15 @@ export default function TeamChatPage() {
 
   if (loading) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#f7f9fc]">
-        <p className="text-[13px] font-bold text-[#667284]">Loading team workspace…</p>
+      <div className="grid min-h-dvh place-items-center bg-[#0b1020]">
+        <p className="text-[13px] font-bold text-[#98a3bd]">Loading team workspace…</p>
       </div>
     )
   }
 
   if (!team || !me) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#f7f9fc] px-5">
+      <div className="grid min-h-dvh place-items-center bg-[#0b1020] px-5">
         <div className="w-full max-w-sm space-y-3">
           {error && <Alert tone="error">{error}</Alert>}
           <Link href="/team/signin" className={buttonPrimary}>
@@ -242,7 +242,7 @@ export default function TeamChatPage() {
         <div className="space-y-3">
           <Card title="Channels" subtitle={`${team.name} · ${team.slug}`}>
             {conversations.length === 0 ? (
-              <p className="text-[12.5px] text-[#94a0b2]">No channels yet.</p>
+              <p className="text-[12.5px] text-[#6f7a95]">No channels yet.</p>
             ) : (
               <ul className="space-y-1">
                 {conversations.map((conversation) => (
@@ -252,13 +252,13 @@ export default function TeamChatPage() {
                       onClick={() => setActiveId(conversation.id)}
                       className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-bold transition ${
                         conversation.id === activeId
-                          ? 'bg-[#18232f] text-white'
-                          : 'text-[#3c445e] hover:bg-black/5'
+                          ? 'bg-[#8b6cff] text-white'
+                          : 'text-[#a6b0c9] hover:bg-black/5'
                       }`}
                     >
                       <span className="truncate">#{conversation.name}</span>
                       {conversation.unread > 0 && conversation.id !== activeId && (
-                        <span className="rounded-full bg-[#0078fc] px-1.5 text-[10px] font-black text-white">
+                        <span className="rounded-full bg-[#8b6cff] px-1.5 text-[10px] font-black text-white">
                           {conversation.unread}
                         </span>
                       )}
@@ -291,7 +291,7 @@ export default function TeamChatPage() {
                   .filter((member) => member.status === 'ACTIVE' && member.id !== me.id)
                   .map((member) => (
                     <li key={member.id} className="flex items-center justify-between gap-2 text-[12.5px]">
-                      <span className="truncate font-semibold text-[#3c445e]">{member.handle}</span>
+                      <span className="truncate font-semibold text-[#a6b0c9]">{member.handle}</span>
                       <button
                         type="button"
                         className={buttonGhost}
@@ -317,7 +317,7 @@ export default function TeamChatPage() {
           {notice && <Alert tone="ok">{notice}</Alert>}
 
           {!activeId ? (
-            <p className="mt-3 text-[13px] text-[#94a0b2]">
+            <p className="mt-3 text-[13px] text-[#6f7a95]">
               No channel selected.{' '}
               {me.role === 'MANAGER'
                 ? 'Create one on the left.'
@@ -325,9 +325,9 @@ export default function TeamChatPage() {
             </p>
           ) : (
             <>
-              <div className="mt-3 h-[42vh] space-y-2.5 overflow-y-auto rounded-xl bg-white p-3 ring-1 ring-black/5">
+              <div className="mt-3 h-[42vh] space-y-2.5 overflow-y-auto rounded-xl bg-[#0f1524] p-3 ring-1 ring-black/5">
                 {messages.length === 0 ? (
-                  <p className="text-[12.5px] text-[#94a0b2]">No messages yet — say hello.</p>
+                  <p className="text-[12.5px] text-[#6f7a95]">No messages yet — say hello.</p>
                 ) : (
                   messages.map((message) => {
                     const mine = message.senderId === me.id
@@ -339,18 +339,18 @@ export default function TeamChatPage() {
                       <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                         <div
                           className={`max-w-[78%] rounded-2xl px-3 py-2 text-[13px] shadow-sm ${
-                            mine ? 'bg-[#0078fc] text-white' : 'bg-white text-[#18232f]'
+                            mine ? 'bg-[#8b6cff] text-white' : 'bg-[#0f1524] text-[#eef1fb]'
                           } ${pending ? 'opacity-70' : ''}`}
                         >
                           {!mine && (
-                            <p className="mb-0.5 text-[10.5px] font-black uppercase tracking-[0.08em] text-[#0078fc]">
+                            <p className="mb-0.5 text-[10.5px] font-black uppercase tracking-[0.08em] text-[#b3a2ff]">
                               {message.senderName}
                             </p>
                           )}
                           {replyTarget && (
                             <p
                               className={`mb-1 truncate border-l-2 pl-2 text-[11px] ${
-                                mine ? 'border-white/50 text-white/80' : 'border-[#0078fc] text-[#667284]'
+                                mine ? 'border-white/50 text-white/80' : 'border-[#0078fc] text-[#98a3bd]'
                               }`}
                             >
                               {replyTarget.senderName}: {replyTarget.body}
@@ -359,7 +359,7 @@ export default function TeamChatPage() {
                           <p className="whitespace-pre-wrap break-words">{message.body}</p>
                           <div
                             className={`mt-1 flex items-center gap-2 text-[10px] ${
-                              mine ? 'text-white/70' : 'text-[#94a0b2]'
+                              mine ? 'text-white/70' : 'text-[#6f7a95]'
                             }`}
                           >
                             <span>{new Date(message.createdAt).toLocaleTimeString()}</span>
@@ -391,7 +391,7 @@ export default function TeamChatPage() {
 
               <div className="mt-3 space-y-2">
                 {replyTo && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0078fc]/8 px-3 py-1.5 text-[11.5px] font-semibold text-[#0060c8]">
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-[#8b6cff]/8 px-3 py-1.5 text-[11.5px] font-semibold text-[#0060c8]">
                     <span className="truncate">
                       Replying to {replyTo.senderName}: {replyTo.body}
                     </span>
@@ -402,7 +402,7 @@ export default function TeamChatPage() {
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   <select
-                    className="rounded-xl border border-black/10 bg-white px-2.5 py-2 text-[12px] font-bold text-[#3c445e]"
+                    className="rounded-xl border border-black/10 bg-[#0f1524] px-2.5 py-2 text-[12px] font-bold text-[#a6b0c9]"
                     value={ttl}
                     onChange={(event) => setTtl(event.target.value)}
                     aria-label="Self-destruct timer"

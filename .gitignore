@@ -100,3 +100,6 @@ db/custom.db-wal
 
 # Local e2e verification artifacts (regenerate with the Playwright harness)
 screenshots/
+
+# …but the curated, documented screen set ships with the repo
+!docs/screenshots/

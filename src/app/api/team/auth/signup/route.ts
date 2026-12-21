@@ -16,7 +16,7 @@ import {
   hashPassword,
   rateKeyFromRequest,
 } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { db, assertDatabaseConfigured } from '@/lib/db'
 import {
   TEAM_SLUG_RE,
   TEAM_USERNAME_RE,
@@ -33,6 +33,7 @@ const PASSWORD_MAX = 128
 
 export async function POST(req: NextRequest) {
   try {
+    assertDatabaseConfigured()
     assertSameOrigin(req)
     if (!checkRate(`team-signup:${rateKeyFromRequest(req)}`, 10, 60 * 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')

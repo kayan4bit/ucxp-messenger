@@ -41,9 +41,10 @@ function createClient(): PrismaClient {
   // The adapter is therefore the DEFAULT on every runtime (it is also the only
   // option on Workers/edge). UCXP_PG_ADAPTER=0 restores the native engine.
   if (process.env.UCXP_PG_ADAPTER !== '0') {
-    if (!rawUrl) {
-      throw new Error('[DATABASE] DATABASE_URL must be set when the pg adapter is enabled')
-    }
+    // No URL: hand back a client that throws on the first query rather than at
+    // import. Import-time throws take down the whole route bundle, which turns a
+    // missing secret into an opaque platform 412 instead of a readable 503.
+    if (!rawUrl) return new PrismaClient(base)
     const max = Number(process.env.DATABASE_CONNECTION_LIMIT ?? (process.env.VERCEL ? 1 : 10))
     return new PrismaClient({
       ...base,
@@ -56,10 +57,38 @@ function createClient(): PrismaClient {
   )
 }
 
-export const db = globalForPrisma.prisma ?? createClient()
+function client(): PrismaClient {
+  if (!globalForPrisma.prisma) globalForPrisma.prisma = createClient()
+  return globalForPrisma.prisma
+}
 
-// Reuse one Prisma client across Next.js route bundles and hot reloads.
-globalForPrisma.prisma = db
+/** 503 for every data route when the deployment has no database URL.
+ *  Callers translate this through `errorResponse`, so the client gets a
+ *  readable reason instead of a bare 500 INTERNAL ERROR. */
+export class DatabaseUnavailable extends Error {
+  readonly status = 503
+  constructor() {
+    super('DATABASE UNAVAILABLE — this deployment has no database configured')
+  }
+}
+
+export function assertDatabaseConfigured(): void {
+  if (!isDatabaseConfigured()) throw new DatabaseUnavailable()
+}
+
+/** True when a PostgreSQL URL is configured for this process. */
+export function isDatabaseConfigured(): boolean {
+  return /^postgres(ql)?:\/\//.test(process.env.DATABASE_URL ?? '')
+}
+
+/** Reuse one Prisma client across Next.js route bundles and hot reloads. */
+export const db: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const target = client()
+    const value = Reflect.get(target as object, prop, target)
+    return typeof value === 'function' ? value.bind(target) : value
+  },
+})
 
 /** Connect and verify PostgreSQL before boot hooks or API queries run.
  *  Bounded retries: PgBouncer/supavisor cold accepts and VM network warm-up
@@ -69,8 +98,12 @@ globalForPrisma.prisma = db
 export function ensureDatabaseReady(): Promise<void> {
   if (!globalForPrisma.prismaReady) {
     globalForPrisma.prismaReady = (async () => {
-      if (!process.env.DATABASE_URL) {
-        throw new Error('[DATABASE] DATABASE_URL must point to the Supabase PostgreSQL database')
+      if (!isDatabaseConfigured()) {
+        console.error(
+          '[DATABASE] DATABASE_URL is missing or not a postgresql:// URL — booting in degraded mode. ' +
+            'Public pages stay up; every database-backed route answers 503 until it is set.',
+        )
+        return
       }
       const attempts = 4
       let lastErr: unknown
@@ -84,7 +117,14 @@ export function ensureDatabaseReady(): Promise<void> {
           if (i < attempts) await new Promise((r) => setTimeout(r, 750 * i))
         }
       }
-      throw lastErr
+      // Unreachable is also a degraded state, not a reason to kill the boot:
+      // a dead container answers the platform's 412 and hides the cause. The
+      // reason goes to the log, /api/health reports 503, and data routes fail
+      // closed per request.
+      console.error(
+        '[DATABASE] connection failed after retries — booting in degraded mode:',
+        lastErr instanceof Error ? lastErr.name : 'UnknownError',
+      )
     })()
   }
   return globalForPrisma.prismaReady

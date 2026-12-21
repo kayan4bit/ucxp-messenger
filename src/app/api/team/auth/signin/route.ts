@@ -15,7 +15,7 @@ import {
   rateKeyFromRequest,
   verifyPassword,
 } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { db, assertDatabaseConfigured } from '@/lib/db'
 import {
   TEAM_LOCKOUT_MS,
   TEAM_LOCKOUT_THRESHOLD,
@@ -35,6 +35,7 @@ function getDummyHash(): string {
 
 export async function POST(req: NextRequest) {
   try {
+    assertDatabaseConfigured()
     assertSameOrigin(req)
     if (!checkRate(`team-login-ip:${rateKeyFromRequest(req)}`, 30, 15 * 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')

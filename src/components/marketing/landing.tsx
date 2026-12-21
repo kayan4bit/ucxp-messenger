@@ -11,6 +11,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import Link from 'next/link'
+import { DemoSection } from '@/components/marketing/demo-section'
+import { GallerySection } from '@/components/marketing/gallery-section'
 import { useEffect, useRef, useState } from 'react'
 import ThemesShowcase from '@/components/marketing/themes-showcase'
 import { SiteFooter, SiteHeader } from '@/components/marketing/site-chrome'
@@ -195,7 +197,7 @@ export default function Landing() {
               </span>
             </span>
             <Link
-              href="/chat"
+              href="/signin"
               className="rounded-xl bg-[#0078fc] px-4 py-2 text-[13px] font-bold text-white hover:bg-[#0068dc]"
             >
               Continue to your chats →
@@ -230,8 +232,8 @@ export default function Landing() {
               </p>
 
               <div className="mt-7 grid max-w-md grid-cols-2 gap-2.5 [&>a]:w-full [&>a]:justify-center">
-                <CtaButton href="/chat">Sign up</CtaButton>
-                <CtaButton href="/chat" tone="ghost">
+                <CtaButton href="/signup">Sign up</CtaButton>
+                <CtaButton href="/signin" tone="ghost">
                   Sign in
                 </CtaButton>
                 <CtaButton href="/team/signup" tone="team">
@@ -327,6 +329,10 @@ export default function Landing() {
             </div>
           </div>
         </section>
+
+        <DemoSection />
+
+        <GallerySection />
 
         {/* ── FEATURES ─────────────────────────────────────── */}
         <section id="features" className="mx-auto w-full max-w-6xl px-5 py-16">
@@ -592,7 +598,7 @@ export default function Landing() {
             </p>
             <div className="relative mt-7 flex flex-wrap justify-center gap-3">
               <Link
-                href="/chat"
+                href="/signup"
                 className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#18232f] transition hover:bg-white/90"
               >
                 Create a personal account

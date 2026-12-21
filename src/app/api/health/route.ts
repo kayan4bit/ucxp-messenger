@@ -10,7 +10,7 @@
 // strings, no versions of internal services, no error messages.
 // ─────────────────────────────────────────────────────────────
 import { NextResponse } from 'next/server'
-import { db } from '@/lib/db'
+import { db, isDatabaseConfigured } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -22,6 +22,7 @@ export async function GET() {
     schema: 'error',
   }
   let ready = false
+  const configured = isDatabaseConfigured()
   try {
     await db.$queryRaw`SELECT 1`
     checks.database = 'ok'
@@ -43,6 +44,11 @@ export async function GET() {
   const body = {
     status: ready ? 'ok' : 'degraded',
     checks,
+    // Names only, never values: this endpoint is public.
+    config: {
+      database: configured ? 'configured' : 'unconfigured',
+      directUrl: process.env.DIRECT_URL ? 'configured' : 'unconfigured',
+    },
     storage: {
       // Tells operators whether this instance expects a persistent disk.
       diskMirror: process.env.UCXP_DISK_MIRROR === '1' ? 'enabled' : 'disabled',

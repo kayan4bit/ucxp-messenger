@@ -19,7 +19,7 @@ import { appendKeyTransparency } from '@/lib/auth'
 import { signalAccount } from '@/lib/account-durability'
 import { writeUserFile, writeMailboxFile } from '@/lib/entity-store'
 import { ensureProfile } from '@/lib/profile'
-import { db } from '@/lib/db'
+import { db, assertDatabaseConfigured } from '@/lib/db'
 
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/
 
@@ -44,6 +44,7 @@ function canonPublicJWK(v: { kty: string; crv: string; x: string; y: string }): 
 
 export async function POST(req: NextRequest) {
   try {
+    assertDatabaseConfigured()
     assertSameOrigin(req)
     // SECURITY (audit S-6): body-size guard BEFORE parsing (login parity) —
     // registration bodies are tiny; anything bigger — or missing/

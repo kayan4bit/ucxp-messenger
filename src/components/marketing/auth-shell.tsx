@@ -14,7 +14,17 @@ import s from './auth.module.css'
 
 export type AuthKind = 'personal' | 'team'
 
-const COPY: Record<AuthKind, { label: string; title: string; lead: string; points: Array<[string, string]> }> = {
+const COPY: Record<
+  AuthKind,
+  {
+    label: string
+    title: string
+    lead: string
+    points: Array<[string, string]>
+    mockBubble: string
+    mockChip: string
+  }
+> = {
   personal: {
     label: 'Messenger',
     title: 'Your conversations stay yours.',
@@ -25,6 +35,8 @@ const COPY: Record<AuthKind, { label: string; title: string; lead: string; point
       ['Nothing on disk', 'Accounts and history live in PostgreSQL, not a container.'],
       ['Isolated by design', 'Personal and team identities never share a row.'],
     ],
+    mockBubble: 'Ciphertext only, always.',
+    mockChip: '0 plaintext',
   },
   team: {
     label: 'Teams',
@@ -36,6 +48,8 @@ const COPY: Record<AuthKind, { label: string; title: string; lead: string; point
       ['Single-manager control', 'Only the manager provisions, resets and removes.'],
       ['Strict isolation', 'No cross-reads between teams or personal accounts.'],
     ],
+    mockBubble: 'acme · #ops · 4 members',
+    mockChip: 'manager: alex',
   },
 }
 
@@ -60,7 +74,7 @@ export function AuthShell({
   const icons = [ShieldCheck, KeyRound, Users]
 
   return (
-    <main className={s.page}>
+    <main className={s.page} data-kind={kind}>
       <div className={s.grain} aria-hidden />
       <div className={s.shell}>
         <aside className={s.aside}>
@@ -103,9 +117,9 @@ export function AuthShell({
                 <span className={s.mockDotAlt} />
                 <span className={s.mockLineShort} />
               </span>
-              <span className={s.mockBubble}>Ciphertext only, always.</span>
+              <span className={s.mockBubble}>{copy.mockBubble}</span>
             </div>
-            <span className={s.mockChip}>0 plaintext</span>
+            <span className={s.mockChip}>{copy.mockChip}</span>
           </div>
 
           <p className={s.credit}>UCXP PROJECT × GHOST PROJECT — Kayan Erkama</p>
