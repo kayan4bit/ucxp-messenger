@@ -249,8 +249,8 @@ export default function Landing() {
                   ['0 disk', 'dependencies'],
                 ].map(([big, small]) => (
                   <div key={big}>
-                    <dt className="text-lg font-extrabold tracking-tight text-[#18232f]">{big}</dt>
-                    <dd className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#94a0b2]">
+                    <dt className="text-base font-extrabold tracking-tight text-[#18232f] sm:text-lg">{big}</dt>
+                    <dd className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#94a0b2] sm:text-[11px] sm:tracking-[0.12em]">
                       {small}
                     </dd>
                   </div>
