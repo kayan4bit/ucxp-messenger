@@ -11,6 +11,10 @@
   --blue: #0078fc;
   --red: #d71921;
   min-height: 100dvh;
+  /* sticky footer: the footer carries mt-auto and sticks to the viewport
+     bottom even when the content is shorter than one screen. */
+  display: flex;
+  flex-direction: column;
   background:
     radial-gradient(1200px 600px at 12% -10%, rgba(0, 120, 252, 0.16), transparent 60%),
     radial-gradient(900px 500px at 90% 8%, rgba(215, 25, 33, 0.1), transparent 62%),

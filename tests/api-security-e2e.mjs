@@ -15,6 +15,8 @@
 // Creates throwaway accounts tagged with a run id; safe to re-run.
 // ─────────────────────────────────────────────────────────────
 import crypto from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import pg from 'pg'
 
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:7860'
@@ -35,13 +37,33 @@ function check(name, ok, detail = '') {
 }
 
 async function db() {
+  const raw = process.env.DIRECT_URL ?? process.env.DATABASE_URL
+  const url = new URL(raw)
+  const host = url.hostname
+  const isSupabase =
+    host.endsWith('.pooler.supabase.com') ||
+    host.endsWith('.supabase.co') ||
+    host.endsWith('.supabase.com')
+  // pg-connection-string discards an explicit ssl object when a
+  // connectionString is present, and treats sslmode=require as verify-full —
+  // so pass explicit pool params with the bundled public Supabase CA.
+  let ssl = /sslmode=disable/.test(raw) ? false : { rejectUnauthorized: false }
+  if (isSupabase) {
+    try {
+      const ca = readFileSync(path.join(process.cwd(), 'certs', 'supabase-ca-2021.pem'), 'utf8')
+      ssl = { ca, rejectUnauthorized: true }
+    } catch {
+      /* keep the non-verifying fallback */
+    }
+  }
   const client = new pg.Client({
-    connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL,
-    // Supabase requires TLS; a plain local PostgreSQL (the documented shim
-    // path) usually has none — honour sslmode=disable in the URL.
-    ssl: /sslmode=disable/.test(process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? '')
-      ? false
-      : { rejectUnauthorized: false },
+    host,
+    port: Number(url.port || 5432),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    database: decodeURIComponent(url.pathname.replace(/^\//, '') || 'postgres'),
+    ssl,
+    connectionTimeoutMillis: 15_000,
   })
   await client.connect()
   return client

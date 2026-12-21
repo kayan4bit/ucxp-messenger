@@ -14,6 +14,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import ThemesShowcase from '@/components/marketing/themes-showcase'
 import { SiteFooter, SiteHeader } from '@/components/marketing/site-chrome'
+import { LiveNetworkStrip } from '@/components/marketing/live-network'
 import s from '@/components/marketing/landing.module.css'
 
 /** Stroke icons — always render, unlike emoji glyphs in headless/older fonts. */
@@ -204,7 +205,7 @@ export default function Landing() {
         </div>
       )}
 
-      <main id="main">
+      <main id="main" className="flex-1">
         {/* ── HERO ─────────────────────────────────────────── */}
         <section ref={stageRef} className={`${s.stage} relative mx-auto w-full max-w-6xl px-5 pb-16 pt-6 sm:pt-10`}>
           <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
@@ -256,6 +257,9 @@ export default function Landing() {
                   </div>
                 ))}
               </dl>
+
+              {/* LIVE NETWORK — aggregate, public traction signals (investor view). */}
+              <LiveNetworkStrip />
             </div>
 
             <div className="relative flex justify-center lg:justify-end">

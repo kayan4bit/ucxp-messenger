@@ -12,9 +12,50 @@
 // (and, on plain PostgreSQL, scripts/local-supabase-shim.sql first).
 // ─────────────────────────────────────────────────────────────
 import { PrismaClient } from '@prisma/client'
+import { PrismaPg } from '@prisma/adapter-pg'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { randomUUID } from 'crypto'
 
-const prisma = new PrismaClient()
+// Same connection strategy as the production runtime (src/lib/db.ts):
+// the pg driver adapter, explicit pool params (a connectionString would
+// discard the ssl object), and the bundled public Supabase CA. The native
+// query engine behind the Supabase poolers is both ~5x slower and observed
+// to answer P1001 intermittently during pooler cold-accepts.
+function buildPrisma() {
+  const raw = process.env.DATABASE_URL
+  if (!raw) throw new Error('DATABASE_URL is required for the RLS suite')
+  const url = new URL(raw)
+  const host = url.hostname
+  const isSupabase =
+    host.endsWith('.pooler.supabase.com') ||
+    host.endsWith('.supabase.co') ||
+    host.endsWith('.supabase.com')
+  let ssl
+  if (isSupabase) {
+    try {
+      const ca = readFileSync(
+        path.join(process.cwd(), 'certs', 'supabase-ca-2021.pem'),
+        'utf8',
+      )
+      ssl = { ca, rejectUnauthorized: true }
+    } catch {
+      // no bundled CA in this checkout — fall back to whatever sslmode says
+    }
+  }
+  const adapter = new PrismaPg({
+    host,
+    port: Number(url.port || 5432),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    database: decodeURIComponent(url.pathname.replace(/^\//, '') || 'postgres'),
+    ssl,
+    connectionTimeoutMillis: 15_000,
+  })
+  return new PrismaClient({ adapter })
+}
+
+const prisma = buildPrisma()
 
 let passed = 0
 let failed = 0
@@ -412,8 +453,10 @@ async function run() {
   eq('RPC persisted the member cap', retention.maxMembers, 25)
 
   console.log('\n[10] RLS is enabled on every public table')
+  // relname is of type `name`; Prisma's driver adapters cannot deserialize
+  // that column type, so cast to text (pure harness concern, same rows).
   const unprotected = await prisma.$queryRawUnsafe(`
-    SELECT c.relname AS name
+    SELECT c.relname::text AS name
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r'
