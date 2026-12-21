@@ -1,0 +1,12 @@
+{
+  "name": "ucxp-remote-vault-relay",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "bun --hot index.ts",
+    "start": "bun index.ts"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
