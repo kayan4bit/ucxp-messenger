@@ -376,6 +376,7 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | [docs/API.md](docs/API.md) | API surface |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | env vars, migrations, multi-host deploys, teams, test evidence |
 | [docs/FREE-HOSTING.md](docs/FREE-HOSTING.md) | ten GitHub-deploy hosts, what each one costs you in constraints |
+| [docs/ZAI-DEPLOY-DIAGNOSIS.md](docs/ZAI-DEPLOY-DIAGNOSIS.md) | what the z.ai "problem deploying the code" page means and what to check |
 | [docs/media/ucxp-demo.mp4](docs/media/ucxp-demo.mp4) | 55 s recording of the full sign-up-to-reply flow |
 | [docs/APK-BUILD.md](docs/APK-BUILD.md) | Android packaging |
 

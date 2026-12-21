@@ -95,8 +95,15 @@ if [ -f "./next-service-dist/server.js" ]; then
 
     echo "🗄️  Database variables checked; migrations must be applied separately."
     
-    # 后台启动 Next.js
-    bun server.js &
+    # 后台启动 Next.js。standalone 的官方运行时是 Node：Prisma 的查询引擎与
+    # @prisma/adapter-pg 都按 Node 的模块解析加载。z.ai 镜像里 bun 与 node 都在，
+    # 优先用 node，只有 node 缺失时才退回 bun。
+    if command -v node >/dev/null 2>&1; then
+        node server.js &
+    else
+        echo "WARN: node not found — falling back to bun for the Next server" >&2
+        bun server.js &
+    fi
     NEXT_PID=$!
     pids="$NEXT_PID"
     
