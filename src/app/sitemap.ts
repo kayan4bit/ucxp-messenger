@@ -11,6 +11,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: 'https://ucxpmessenger.space-z.ai/about', lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
     { url: 'https://ucxpmessenger.space-z.ai/security', lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
     { url: 'https://ucxpmessenger.space-z.ai/status', lastModified: now, changeFrequency: 'daily', priority: 0.5 },
+    { url: 'https://ucxpmessenger.space-z.ai/investors', lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
+    { url: 'https://ucxpmessenger.space-z.ai/changelog', lastModified: now, changeFrequency: 'weekly', priority: 0.5 },
+    { url: 'https://ucxpmessenger.space-z.ai/press', lastModified: now, changeFrequency: 'monthly', priority: 0.4 },
     { url: 'https://ucxpmessenger.space-z.ai/terms', lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
     { url: 'https://ucxpmessenger.space-z.ai/privacy', lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
   ]

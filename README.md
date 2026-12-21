@@ -49,6 +49,10 @@ set lives in [`docs/screenshots/`](docs/screenshots).
 | **Team door at 390px** | **Personal door at 390px** |
 | ![System status](docs/screenshots/18-status.jpg) | ![Security model](docs/screenshots/19-security.jpg) |
 | **System status** (`/status`) — live probe, one row per real check | **Security model** (`/security`) — mechanisms and limits, stated plainly |
+| ![Investor briefing](docs/screenshots/23-investors.jpg) | ![Changelog](docs/screenshots/24-changelog.jpg) |
+| **Investor briefing** (`/investors`) — what is built, what is not, unit economics | **Changelog** (`/changelog`) — every change with the problem it removed |
+| ![Press kit](docs/screenshots/25-press.jpg) | ![Social card](docs/screenshots/01-landing.jpg) |
+| **Press & brand** (`/press`) — SVG marks, palette, usage rules | **Social card** — generated at `/opengraph-image` for link previews |
 
 Two doors, two products: the personal surface is light and blue, the team surface is ink and
 violet with `username@team` handles and a single manager. They never share a form, a cookie or a
@@ -65,6 +69,7 @@ row.
 - **Installable PWA** — offline shell, background alerts.
 - **Public operations surface** — `/status` renders the same `/api/health` probe every host uses for readiness, one row per check (process, PostgreSQL round-trip, schema, pooled and direct URLs, attachment storage), refreshing every 30s. A green build is not evidence that the database answers; this page is.
 - **Security model page** — `/security` documents both encryption regimes (client-side E2EE for personal DMs, sealed-at-rest manager-governed team channels), scrypt parameters, session lifetimes and revocation, what metadata the server still sees, the database policies that back the claims, and the claims this project explicitly does *not* make.
+- **Investor and press surfaces** — `/investors` states what is built and verified, what is explicitly not true yet (no audit, no revenue, no telemetry), why the architecture is the moat and what a round would buy. `/press` ships the marks as SVG with palette, typography and usage rules. `/changelog` records each change with the problem it removed. Link previews use a generated 1200×630 card at `/opengraph-image`.
 - **Two doors, one component** — `src/components/marketing/auth-shell.tsx` renders both sign-in surfaces from the same logic, but `data-kind="team"` switches it to a deliberately different identity: ink `#070b14`, violet `#8b6cff`, grid lines, workspace-window mock and `username@team` handles. Personal stays light and blue. New visitors start on the `silk` theme; the theme picker still offers all 31 themes.
 
 ## Stack
@@ -90,6 +95,33 @@ Realtime service (WebRTC signaling + live events):
 cd mini-services/erkama-realtime && bun install && bun run dev   # :3005
 ```
 
+## One-click deploy on Render (zero touch)
+
+`render.yaml` is a complete Blueprint. In Render: **New → Blueprint → pick this
+repository → Apply**. Render then, with no further input:
+
+1. creates the PostgreSQL instance declared in the file,
+2. injects `DATABASE_URL` and `DIRECT_URL` from it (`fromDatabase`),
+3. generates a stable `UCXP_AT_REST_KEY` and `UCXP_SYNC_TOKEN` (`generateValue`),
+4. builds (`npm ci && prisma generate && npm run build`) and boots (`npm start`),
+5. applies the versioned migrations on first boot because `UCXP_AUTO_MIGRATE=1`,
+6. keeps the deploy in "starting" until `/api/health` answers 200 — which only
+   happens once the database round-trips **and** the expected tables exist.
+
+`UCXP_AUTO_MIGRATE=1` runs `prisma migrate deploy` from the entrypoint
+(`scripts/migrate-if-enabled.mjs`), never `db push`. It is idempotent: once the
+database is current it does nothing. It is opt-in precisely so that hosts with a
+real pre-deploy step can keep migrations out of the boot path
+(`preDeployCommand: npx prisma migrate deploy`).
+
+Verified locally end to end: fresh empty database → boot → migrations applied →
+`/api/health` `{status: ok, checks: {app: ok, database: ok, schema: ok}}`.
+
+Free-plan caveats, stated plainly: the service sleeps after ~15 idle minutes, the
+free PostgreSQL instance is time-limited and is deleted when it expires, and a
+512 MB instance may not finish a Next 16 production build. For anything meant to
+last, use a paid database or point `DATABASE_URL`/`DIRECT_URL` at Supabase.
+
 ## Supabase and deployment
 
 Supabase PostgreSQL is the source of truth for users, sessions, conversations,
@@ -105,6 +137,8 @@ strings from Supabase → Project Settings → Database:
 | `DATABASE_URL` | pooled runtime queries (PgBouncer / transaction pooler) | 6543 |
 | `DIRECT_URL` | migrations only (`prisma migrate`) | 5432 |
 | `NEXT_PUBLIC_SUPABASE_URL` | browser-safe project URL | — |
+| `UCXP_AT_REST_KEY` | stable seal key for TOTP secrets and vault snapshots | — |
+| `UCXP_AUTO_MIGRATE` | `1` applies versioned migrations at boot (zero-touch hosts) | — |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser-safe publishable key | — |
 | `UCXP_SYNC_TOKEN` | operator-only endpoints | — |
 | `UCXP_AT_REST_KEY` | seals TOTP secrets + team message bodies | — |

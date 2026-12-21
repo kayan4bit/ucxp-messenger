@@ -10,6 +10,7 @@
 // strings, no versions of internal services, no error messages.
 // ─────────────────────────────────────────────────────────────
 import { NextResponse } from 'next/server'
+import { atRestKeySource } from '@/lib/at-rest'
 import { db, isDatabaseConfigured } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
@@ -48,6 +49,8 @@ export async function GET() {
     config: {
       database: configured ? 'configured' : 'unconfigured',
       directUrl: process.env.DIRECT_URL ? 'configured' : 'unconfigured',
+      // 'disk' = sealed values die with the container. Set UCXP_AT_REST_KEY.
+      atRestKey: atRestKeySource() === 'env' ? 'configured' : 'ephemeral-disk',
     },
     storage: {
       // Tells operators whether this instance expects a persistent disk.
