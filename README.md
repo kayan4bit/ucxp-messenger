@@ -14,6 +14,14 @@ Messenger with client-side message encryption, real-time chat, encrypted calls a
 
 ## Demo
 
+Latest recording (55 s, 1280x720, no edits or cuts): sign up, the terms gate, a first encrypted
+conversation with a second real account, a live reply arriving over the relay, the team workspace
+door, and the status board.
+
+https://github.com/kayan4bit/ucxp-messenger/blob/main/docs/media/ucxp-demo.mp4
+
+Earlier walkthrough:
+
 https://github.com/kayan4bit/ucxp-messenger/blob/main/docs/demo/ucxp-demo.mp4
 
 [![Watch the demo](docs/demo/ucxp-demo-poster.jpg)](docs/demo/ucxp-demo.mp4)
@@ -273,6 +281,16 @@ so a new table starts with no client access at all. The application is unaffecte
 `tests/rls-policies.mjs` accepts either refusal (`42501`) or zero rows for the
 anonymous role, because after this migration the refusal is what happens.
 
+## Revoked client grants (`20261222090000_client_grants_lockdown`)
+
+The follow-up to the anon revoke. `authenticated` still held table-level grants on the nine personal
+tables, and both client roles could read Prisma's `_prisma_migrations` bookkeeping table. Every
+policy on those personal tables evaluates to `false`, so the grants were dead weight — one careless
+policy away from an exposure. The migration revokes them, enables RLS on the bookkeeping table, and
+revokes the schema default privileges so a new table starts closed. `tests/rls-policies.mjs` accepts
+a refusal or zero rows for the `authenticated` role on those tables, because refusal is what happens
+now.
+
 ## Tests
 
 ```bash
@@ -281,8 +299,16 @@ npm run test:rls           # 39 assertions executed as the `authenticated` role
 npm run test:e2e           # 75 HTTP assertions against a running server
 node tests/api-security-e2e.mjs   # 31 isolation / deletion / team / RLS checks
 node tests/debug-40.mjs           # 41 checks: routes, JSON contracts, assets, schema, RLS
+node tests/debug-80.mjs           # 97 checks: pages, auth lifecycle, isolation, teams, schema
 node tests/relay-auth-timeout.mjs # relay survives a hung auth endpoint
 ```
+
+`tests/debug-80.mjs` is the wide sweep: fourteen public pages, both gated surfaces, robots/sitemap/
+manifest/404, health and JSON-404 contracts, brand assets, security headers, the personal auth
+lifecycle, conversation and message isolation with ciphertext payloads, team-surface refusals for
+anonymous and personal callers, account deletion with re-authentication, and schema integrity
+(migration parity, RLS coverage, grant coverage, indexes, foreign keys). It needs a running server
+and a migrated database. Latest run: **97 passed, 0 failed**.
 
 `tests/api-security-e2e.mjs` needs `BASE_URL` plus the database URLs, and
 `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for the
@@ -349,6 +375,8 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | [docs/DATABASE.md](docs/DATABASE.md) | storage model |
 | [docs/API.md](docs/API.md) | API surface |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | env vars, migrations, multi-host deploys, teams, test evidence |
+| [docs/FREE-HOSTING.md](docs/FREE-HOSTING.md) | ten GitHub-deploy hosts, what each one costs you in constraints |
+| [docs/media/ucxp-demo.mp4](docs/media/ucxp-demo.mp4) | 55 s recording of the full sign-up-to-reply flow |
 | [docs/APK-BUILD.md](docs/APK-BUILD.md) | Android packaging |
 
 ## Author

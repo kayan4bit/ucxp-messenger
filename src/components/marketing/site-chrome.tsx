@@ -1,5 +1,7 @@
 import Link from 'next/link'
 import { OperationalPill } from '@/components/marketing/live-network'
+import { Reveal } from '@/components/marketing/reveal'
+import { ScrollProgress } from '@/components/marketing/scroll-progress'
 
 // ─────────────────────────────────────────────────────────────
 // PUBLIC SITE CHROME — shared by the landing page and the legal
@@ -9,6 +11,7 @@ import { OperationalPill } from '@/components/marketing/live-network'
 export function SiteHeader() {
   return (
     <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-5">
+      <ScrollProgress />
       <Link href="/" className="group flex items-center gap-2.5" aria-label="UCXP Messenger home">
         <span
           className="grid h-9 w-9 place-items-center rounded-xl text-[15px] font-black text-white"
@@ -134,7 +137,7 @@ export function LegalLayout({
         <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
         <p className="mt-2 text-[13px] font-semibold text-[#94a0b2]">Last updated {updated}</p>
         <p className="mt-6 text-[15px] leading-relaxed text-[#3c445e]">{intro}</p>
-        <div className="mt-8 space-y-7">{children}</div>
+        <Reveal className="mt-8 space-y-7">{children}</Reveal>
       </main>
       <SiteFooter />
     </div>
