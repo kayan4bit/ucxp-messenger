@@ -32,13 +32,22 @@ export function TeamShell({
   }
 
   return (
-    <div className="min-h-dvh bg-[#f7f9fc] text-[#18232f]">
+    <div
+      className="min-h-dvh text-[#18232f]"
+      style={{
+        background:
+          'radial-gradient(1200px 600px at 12% -10%, rgba(0,120,252,0.16), transparent 60%), radial-gradient(900px 500px at 90% 8%, rgba(215,25,33,0.10), transparent 62%), linear-gradient(180deg,#f8fafd 0%,#eef3fa 45%,#f7f9fc 100%)',
+      }}
+    >
       <header className="border-b border-black/5 bg-white/80 backdrop-blur">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-5 py-4">
           <Link href="/" className="flex items-center gap-2.5" aria-label="UCXP home">
             <span
               className="grid h-8 w-8 place-items-center rounded-lg text-[13px] font-black text-white"
-              style={{ background: 'linear-gradient(140deg,#18232f,#0078fc)' }}
+              style={{
+                background: 'linear-gradient(150deg,#18232f 0%,#0f4c9c 55%,#0078fc 100%)',
+                boxShadow: '0 10px 22px -12px rgba(20,60,120,0.9)',
+              }}
               aria-hidden="true"
             >
               u

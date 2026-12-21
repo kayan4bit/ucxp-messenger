@@ -21,7 +21,7 @@ export function ThemeToggle() {
   const [mode, setMode] = React.useState<'light' | 'dark' | null>(null)
   React.useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      setMode(getTheme(document.documentElement.dataset.theme ?? 'nothing-red-inverse').mode)
+      setMode(getTheme(document.documentElement.dataset.theme ?? 'silk').mode)
     })
     return () => window.cancelAnimationFrame(frame)
   }, [])

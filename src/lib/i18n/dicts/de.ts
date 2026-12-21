@@ -85,6 +85,7 @@ export const de: Dict = {
   'beta.acceptance': 'Ich akzeptiere die Bedingungen und die Datenschutzerklärung',
   'beta.backToSite': 'Zurück zur Website',
   'beta.teamSignIn': 'Team-Anmeldung',
+  'beta.teamSignUp': 'Team-Registrierung',
   'beta.readTerms': 'Bedingungen lesen',
   'beta.readPrivacy': 'Datenschutz lesen',
   'beta.enter': 'Messenger betreten',

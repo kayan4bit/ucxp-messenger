@@ -22,7 +22,7 @@ export interface ThemeDef {
   blurb: string
 }
 
-export const DEFAULT_THEME_ID = 'nothing-red-inverse'
+export const DEFAULT_THEME_ID = 'silk'
 
 export const GROUP_ORDER = ['OLED CORE', 'AMOLED COLOR', 'PAPER', 'SPECIAL'] as const
 

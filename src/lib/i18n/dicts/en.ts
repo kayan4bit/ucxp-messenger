@@ -86,6 +86,7 @@ export const en = {
   'beta.acceptance': 'I ACCEPT THE TERMS & PRIVACY POLICY',
   'beta.backToSite': 'Back to site',
   'beta.teamSignIn': 'Team sign in',
+  'beta.teamSignUp': 'Team sign up',
   'beta.readTerms': 'READ TERMS',
   'beta.readPrivacy': 'READ PRIVACY',
   'beta.enter': 'ENTER MESSENGER',

@@ -85,6 +85,7 @@ export const nl: Dict = {
   'beta.acceptance': 'Ik accepteer de voorwaarden en het privacybeleid',
   'beta.backToSite': 'Terug naar site',
   'beta.teamSignIn': 'Team-inloggen',
+  'beta.teamSignUp': 'Team aanmelden',
   'beta.readTerms': 'Voorwaarden lezen',
   'beta.readPrivacy': 'Privacybeleid lezen',
   'beta.enter': 'Messenger betreden',

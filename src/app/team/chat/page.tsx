@@ -325,7 +325,7 @@ export default function TeamChatPage() {
             </p>
           ) : (
             <>
-              <div className="mt-3 h-[46vh] space-y-2.5 overflow-y-auto rounded-xl bg-[#f7f9fc] p-3">
+              <div className="mt-3 h-[42vh] space-y-2.5 overflow-y-auto rounded-xl bg-white p-3 ring-1 ring-black/5">
                 {messages.length === 0 ? (
                   <p className="text-[12.5px] text-[#94a0b2]">No messages yet — say hello.</p>
                 ) : (

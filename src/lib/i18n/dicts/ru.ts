@@ -85,6 +85,7 @@ export const ru: Dict = {
   'beta.acceptance': 'Я принимаю условия и политику конфиденциальности',
   'beta.backToSite': 'Назад на сайт',
   'beta.teamSignIn': 'Вход для команд',
+  'beta.teamSignUp': 'Регистрация команды',
   'beta.readTerms': 'Читать условия',
   'beta.readPrivacy': 'Читать политику конфиденциальности',
   'beta.enter': 'Войти в мессенджер',
