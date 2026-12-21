@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireUser, logSecurityEvent, toPublicUser } from '@/lib/auth'
+import { requireUser, logSecurityEvent, toPublicUser, assertBoundedBody } from '@/lib/auth'
 import { db } from '@/lib/db'
 import type { BlockedUserDto } from '@/lib/privacy/contracts'
 
@@ -29,6 +29,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const me = await requireUser(req)
+    // block payloads are an id + a 200-char note; bound the parse.
+    assertBoundedBody(req, 8_192)
     const body = (await req.json()) as { userId?: string; note?: string }
     const target = body.userId
     if (!target || typeof target !== 'string') {

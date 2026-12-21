@@ -1,0 +1,15 @@
+import type { MetadataRoute } from 'next'
+
+// UCXP MESSENGER — sitemap for the public marketing surfaces.
+// App doors (/chat, /team/*) are intentionally excluded: they are
+// authenticated products, not crawlable content.
+export default function sitemap(): MetadataRoute.Sitemap {
+  const now = new Date()
+  return [
+    { url: 'https://ucxpmessenger.space-z.ai/', lastModified: now, changeFrequency: 'weekly', priority: 1 },
+    { url: 'https://ucxpmessenger.space-z.ai/why', lastModified: now, changeFrequency: 'monthly', priority: 0.9 },
+    { url: 'https://ucxpmessenger.space-z.ai/about', lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
+    { url: 'https://ucxpmessenger.space-z.ai/terms', lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
+    { url: 'https://ucxpmessenger.space-z.ai/privacy', lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
+  ]
+}

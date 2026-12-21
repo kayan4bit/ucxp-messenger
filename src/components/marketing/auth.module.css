@@ -489,3 +489,75 @@
     transform: rotateX(9deg) rotateY(-13deg);
   }
 }
+
+/* ── team door: a visibly different surface ─────────────────
+   Team workspaces are a separate identity universe, so their
+   sign-in/sign-up door looks separate too: a dark workspace
+   panel instead of the light personal-messenger aside. */
+.asideTeam {
+  position: relative;
+  border-radius: 26px;
+  padding: 28px 26px 22px;
+  background:
+    radial-gradient(620px 300px at 88% -8%, rgba(0, 120, 252, 0.28), transparent 58%),
+    linear-gradient(168deg, #111d31 0%, #16273f 52%, #0e1830 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 30px 60px -34px rgba(9, 20, 38, 0.75);
+  overflow: hidden;
+}
+
+.badgeTeam {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #b7d3ff;
+  background: rgba(0, 120, 252, 0.16);
+  border: 1px solid rgba(0, 120, 252, 0.35);
+}
+
+.asideTeam .brandTag {
+  color: #8fb3e8;
+}
+
+.asideTeam .asideTitle,
+.asideTeam .pointName {
+  color: #eef3fa;
+}
+
+.asideTeam .asideLead,
+.asideTeam .pointDesc {
+  color: #a8b8d0;
+}
+
+.asideTeam .pointIcon {
+  background: rgba(0, 120, 252, 0.18);
+  color: #9cc2ff;
+  border: 1px solid rgba(0, 120, 252, 0.3);
+}
+
+.asideTeam .credit {
+  color: #64809f;
+}
+
+.asideTeam .mockCard {
+  background: rgba(16, 29, 49, 0.92);
+  border-color: rgba(140, 178, 240, 0.18);
+  box-shadow: 0 22px 44px -26px rgba(4, 12, 26, 0.85);
+}
+
+.asideTeam .mockBubble {
+  color: #cfe0ff;
+}
+
+.asideTeam .mockChip {
+  background: rgba(0, 120, 252, 0.2);
+  color: #b7d3ff;
+  border-color: rgba(0, 120, 252, 0.4);
+}

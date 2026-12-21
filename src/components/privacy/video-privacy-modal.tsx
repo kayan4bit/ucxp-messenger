@@ -30,12 +30,22 @@ export function VideoPrivacyModal({ open, file, onDone }: VideoPrivacyModalProps
   const [error, setError] = React.useState('')
   const abortRef = React.useRef<AbortController | null>(null)
 
-  React.useEffect(() => {
+  // Reset when the modal closes — derived during render (the pattern the
+  // React compiler requires) instead of a setState-in-effect cascade.
+  // The abort() side effect itself stays in an effect below.
+  const [wasOpen, setWasOpen] = React.useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
     if (!open) {
       setProgress(null)
       setResult(null)
       setError('')
       setRunning(false)
+    }
+  }
+
+  React.useEffect(() => {
+    if (!open) {
       abortRef.current?.abort()
       abortRef.current = null
     }
