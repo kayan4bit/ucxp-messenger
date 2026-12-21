@@ -246,6 +246,18 @@ CREATE POLICY "team_conversation_select_member" ON public."TeamConversation"
 real PostgreSQL instance — including the two that catch a re-granted
 table-wide `SELECT` on `Profile`.
 
+## Revoked client grants (`20261221170000_revoke_anon_grants`)
+
+RLS already returned zero rows for `anon` on every table, but `anon` still held
+table-level grants on 28 of them. That is defence-in-depth debt: a single
+careless future policy turns a grant into an exposure. The migration revokes
+`ALL` from `anon` on every public table and from the schema's default privileges,
+so a new table starts with no client access at all. The application is unaffected
+— it never connects as `anon`; every query goes through the server role.
+
+`tests/rls-policies.mjs` accepts either refusal (`42501`) or zero rows for the
+anonymous role, because after this migration the refusal is what happens.
+
 ## Tests
 
 ```bash
@@ -253,6 +265,7 @@ npm run db:validate        # prisma schema validation
 npm run test:rls           # 39 assertions executed as the `authenticated` role
 npm run test:e2e           # 75 HTTP assertions against a running server
 node tests/api-security-e2e.mjs   # 31 isolation / deletion / team / RLS checks
+node tests/debug-40.mjs           # 41 checks: routes, JSON contracts, assets, schema, RLS
 node tests/relay-auth-timeout.mjs # relay survives a hung auth endpoint
 ```
 
@@ -265,6 +278,14 @@ recorded in [docs/SUPABASE-LIVE-VERIFICATION.md](docs/SUPABASE-LIVE-VERIFICATION
 PostgreSQL apply `scripts/local-supabase-shim.sql` first (it creates the `anon` /
 `authenticated` roles, `auth.uid()`, and the Supabase-style table grants so RLS —
 not a missing GRANT — decides every row). `test:e2e` needs `BASE_URL`.
+
+`tests/debug-40.mjs` is the broadest single check: it walks every public page,
+proves `/chat` and `/app` answer a 307 for an anonymous visitor, asserts the
+health contract, the JSON-404 contract, the brand assets and the generated social
+card, then reads the catalog — RLS on every table, a policy on every
+client-readable table, no client-readable `passwordHash`, the identity helpers
+behind the policies, and two execution-level probes (as `anon`, `Message` is
+refused; as `authenticated` without a claim, `Profile` matches nothing).
 
 Order matters on plain PostgreSQL: run the shim **before** the migrations so its
 `ALTER DEFAULT PRIVILEGES` covers every table the migrations create. Never grant
