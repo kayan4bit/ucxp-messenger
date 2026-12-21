@@ -84,6 +84,7 @@ export const tr: Dict = {
   'beta.acceptance': 'Koşulları ve gizlilik politikasını kabul ediyorum',
   'beta.backToSite': 'Siteye dön',
   'beta.teamSignIn': 'Ekip girişi',
+  'beta.teamSignUp': 'Takım kaydı',
   'beta.readTerms': 'Koşulları oku',
   'beta.readPrivacy': 'Gizliliği oku',
   'beta.enter': 'Messenger’a gir',

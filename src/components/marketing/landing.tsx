@@ -209,7 +209,7 @@ export default function Landing() {
         <section ref={stageRef} className={`${s.stage} relative mx-auto w-full max-w-6xl px-5 pb-16 pt-6 sm:pt-10`}>
           <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
             <div>
-              <p className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#0078fc] ring-1 ring-[#0078fc]/20">
+              <p className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#0078fc] ring-1 ring-[#0078fc]/20 sm:text-[11px] sm:tracking-[0.16em]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#0078fc]" aria-hidden="true" />
                 PostgreSQL-backed · zero-trust messaging
               </p>

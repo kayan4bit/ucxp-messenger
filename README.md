@@ -21,6 +21,7 @@ Messenger with client-side message encryption, real-time chat, encrypted calls a
 - **Media** — chunked encrypted uploads, shared-media galleries, GIF search, push notifications (VAPID).
 - **Six languages** — English, Nederlands, Deutsch, Türkçe, العربية, Русский.
 - **Installable PWA** — offline shell, background alerts.
+- **One design system** — the public site and every sign-in / sign-up / gate screen share `src/components/marketing/auth-shell.tsx` (blue `#0078fc` accent, layered gradient background, ink typography). New visitors start on the `silk` theme so the app matches the landing page; the theme picker still offers all 31 themes.
 
 ## Stack
 
@@ -161,6 +162,13 @@ recorded in [docs/SUPABASE-LIVE-VERIFICATION.md](docs/SUPABASE-LIVE-VERIFICATION
 PostgreSQL apply `scripts/local-supabase-shim.sql` first (it creates the `anon` /
 `authenticated` roles, `auth.uid()`, and the Supabase-style table grants so RLS —
 not a missing GRANT — decides every row). `test:e2e` needs `BASE_URL`.
+
+Order matters on plain PostgreSQL: run the shim **before** the migrations so its
+`ALTER DEFAULT PRIVILEGES` covers every table the migrations create. Never grant
+`SELECT` on `TeamMember` / `TeamSession` at table level afterwards — that
+re-exposes `passwordHash` / session token hashes and `test:rls` fails on
+`password hashes are not selectable by clients`. Those two tables use
+column-level grants (`20261220181000_rls_least_privilege`).
 
 ## About binary assets
 

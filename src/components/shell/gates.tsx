@@ -15,6 +15,14 @@ import { useI18n } from '@/lib/i18n'
 import { Avatar, Wallpaper, Slider, Toggle } from './chrome'
 import LinkQrPanel from './link-qr'
 import Link from 'next/link'
+import {
+  AuthAlert,
+  AuthField,
+  AuthShell,
+  AuthSubmit,
+  authInput,
+  authStyles,
+} from '@/components/marketing/auth-shell'
 
 
 /* ═══════════════════════ boot splash ═══════════════════════ */
@@ -171,21 +179,21 @@ export function SignIn({ notice }: { notice?: string }) {
   }
 
   return (
-    <main className="ucxp-gate">
-      <Wallpaper />
-      <div className="ucxp-gate-card ucxp-rise">
-        <div className="ucxp-gate-brand">
-          <span className="ucxp-wordmark-main" style={{ fontSize: 28 }}>
-            ucxp
-          </span>
-          <span className="ucxp-wordmark-sub">Messenger</span>
-        </div>
-
-        <h1 className="ucxp-gate-title">{greeting || t('brand.taglineSoft')}</h1>
-        <p className="ucxp-gate-sub">{t('gate.heroSubSoft')}</p>
-
+    <AuthShell
+      kind="personal"
+      title={greeting || t('brand.taglineSoft')}
+      subtitle={t('gate.heroSubSoft')}
+      footer={
+        <>
+          <Link href="/">{t('beta.backToSite')}</Link>
+          <Link href="/team/signin">{t('beta.teamSignIn')}</Link>
+          <Link href="/team/signup">{t('beta.teamSignUp')}</Link>
+        </>
+      }
+    >
+      <div className="ucxp-rise">
         {liveStats ? (
-          <p style={{ marginTop: 14, fontSize: 13, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <p style={{ marginTop: 4, fontSize: 13, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}>
             <span
               aria-hidden
               style={{
@@ -201,7 +209,7 @@ export function SignIn({ notice }: { notice?: string }) {
         ) : null}
 
         {notice && !noticeDismissed ? (
-          <div className="ucxp-gate-note is-error" role="alert" style={{ marginTop: 16 }}>
+          <AuthAlert>
             {notice}
             <button
               type="button"
@@ -211,7 +219,7 @@ export function SignIn({ notice }: { notice?: string }) {
             >
               ×
             </button>
-          </div>
+          </AuthAlert>
         ) : null}
 
         {/* mode segmented control */}
@@ -245,10 +253,9 @@ export function SignIn({ notice }: { notice?: string }) {
           <form onSubmit={onSubmit} noValidate className="ucxp-gate-form">
             {mode === 'register' ? (
               <>
-                <label className="ucxp-field">
-                  <span className="ucxp-field-label">{t('auth.displayName')}</span>
+                <AuthField label={t('auth.displayName')}>
                   <input
-                    className="ucxp-input"
+                    className={authInput}
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder={t('common.yourName')}
@@ -257,11 +264,10 @@ export function SignIn({ notice }: { notice?: string }) {
                     spellCheck={false}
                     disabled={busy}
                   />
-                </label>
-                <label className="ucxp-field">
-                  <span className="ucxp-field-label">{t('auth.handleOptional')}</span>
+                </AuthField>
+                <AuthField label={t('auth.handleOptional')}>
                   <input
-                    className="ucxp-input"
+                    className={authInput}
                     value={handle}
                     onChange={(e) => setHandle(e.target.value.toLowerCase())}
                     placeholder={t('auth.handlePlaceholder')}
@@ -270,15 +276,14 @@ export function SignIn({ notice }: { notice?: string }) {
                     spellCheck={false}
                     disabled={busy}
                   />
-                </label>
+                </AuthField>
               </>
             ) : null}
 
             {mode === 'signin' ? (
-              <label className="ucxp-field">
-                <span className="ucxp-field-label">{t('auth.username')}</span>
+              <AuthField label={t('auth.username')}>
                 <input
-                  className="ucxp-input"
+                  className={authInput}
                   value={handle}
                   onChange={(e) => setHandle(e.target.value.toLowerCase())}
                   placeholder={t('auth.handlePlaceholder')}
@@ -287,13 +292,12 @@ export function SignIn({ notice }: { notice?: string }) {
                   spellCheck={false}
                   disabled={busy}
                 />
-              </label>
+              </AuthField>
             ) : null}
 
-            <label className="ucxp-field">
-              <span className="ucxp-field-label">{t('auth.password')}</span>
+            <AuthField label={t('auth.password')}>
               <input
-                className="ucxp-input"
+                className={authInput}
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -301,7 +305,7 @@ export function SignIn({ notice }: { notice?: string }) {
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 disabled={busy}
               />
-            </label>
+            </AuthField>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 2 }}>
               <Toggle
@@ -319,13 +323,9 @@ export function SignIn({ notice }: { notice?: string }) {
               </div>
             </div>
 
-            {error ? (
-              <div className="ucxp-gate-note is-error" role="alert">
-                {error}
-              </div>
-            ) : null}
+            {error ? <AuthAlert>{error}</AuthAlert> : null}
 
-            <button type="submit" className="ucxp-cta" disabled={busy} style={{ marginTop: 4 }}>
+            <AuthSubmit busy={busy}>
               {busy
                 ? mode === 'register'
                   ? t('auth.generatingKeypair')
@@ -333,8 +333,7 @@ export function SignIn({ notice }: { notice?: string }) {
                 : mode === 'register'
                   ? t('auth.registerSubmit')
                   : t('auth.signInSubmit')}
-              <ArrowRight strokeWidth={2.2} />
-            </button>
+            </AuthSubmit>
 
             <p className="ucxp-gate-foot">
               <ShieldCheck
@@ -346,32 +345,8 @@ export function SignIn({ notice }: { notice?: string }) {
           </form>
         )}
 
-        {/* Without these two links a team user who lands on /chat has no
-            route to the workspace login, and nobody can get back to the site. */}
-        <div
-          style={{
-            display: 'flex',
-            gap: 18,
-            justifyContent: 'center',
-            alignItems: 'center',
-            marginTop: 18,
-            paddingTop: 15,
-            borderTop: '1px solid var(--divider)',
-            fontSize: 12.5,
-            fontWeight: 600,
-          }}
-        >
-          <Link href="/" style={{ color: 'var(--muted)' }}>
-            {t('beta.backToSite')}
-          </Link>
-          <Link href="/team/signin" style={{ color: 'var(--blue)' }}>
-            {t('beta.teamSignIn')}
-          </Link>
-        </div>
-
-        <p className="ucxp-maker">{t('brand.creditsSoft')}</p>
       </div>
-    </main>
+    </AuthShell>
   )
 }
 
@@ -407,37 +382,34 @@ export function VaultUnlock() {
   }
 
   return (
-    <main className="ucxp-gate">
-      <Wallpaper />
-      <div className="ucxp-gate-card ucxp-rise">
-        <div className="ucxp-gate-brand">
-          <span className="ucxp-wordmark-main" style={{ fontSize: 28 }}>
-            ucxp
-          </span>
-          <span className="ucxp-wordmark-sub">Messenger</span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 15, marginTop: 24 }}>
+    <AuthShell
+      kind="personal"
+      title={t('vault.lockedTitleSoft')}
+      subtitle={sealed ? t('vault.descriptionSoft') : t('vault.noBlob')}
+      footer={
+        <>
+          <Link href="/">{t('beta.backToSite')}</Link>
+          <Link href="/team/signin">{t('beta.teamSignIn')}</Link>
+        </>
+      }
+    >
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 15, marginTop: 18 }}>
           <Avatar user={me} size={54} />
           <div style={{ minWidth: 0 }}>
-            <h1 className="ucxp-gate-title" style={{ marginTop: 0, fontSize: 24 }}>
-              {t('vault.lockedTitleSoft')}
-            </h1>
-            <p style={{ fontSize: 14, color: 'var(--muted)', marginTop: 3 }} className="truncate">
+            <p style={{ fontSize: 14, fontWeight: 700, color: '#18232f' }} className="truncate">
               {me?.displayName}
               {me?.username ? ` · @${me.username}` : ''}
             </p>
+            <p style={{ fontSize: 12.5, color: '#667284', marginTop: 2 }}>Unlock to read history</p>
           </div>
         </div>
 
-        <p className="ucxp-gate-sub">{sealed ? t('vault.descriptionSoft') : t('vault.noBlob')}</p>
-
         {sealed ? (
-          <form onSubmit={onSubmit} noValidate className="ucxp-gate-form">
-            <label className="ucxp-field">
-              <span className="ucxp-field-label">{t('vault.password')}</span>
+          <form onSubmit={onSubmit} noValidate className="mt-5 space-y-4">
+            <AuthField label={t('vault.password')}>
               <input
-                className="ucxp-input"
+                className={authInput}
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -446,7 +418,7 @@ export function VaultUnlock() {
                 autoFocus
                 disabled={busy}
               />
-            </label>
+            </AuthField>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <Toggle
@@ -464,16 +436,11 @@ export function VaultUnlock() {
               </div>
             </div>
 
-            {error ? (
-              <div className="ucxp-gate-note is-error" role="alert">
-                {error}
-              </div>
-            ) : null}
+            {error ? <AuthAlert>{error}</AuthAlert> : null}
 
-            <button type="submit" className="ucxp-cta" disabled={busy || !password}>
+            <AuthSubmit busy={busy || !password}>
               {busy ? t('vault.derivingKey') : t('vault.unseal')}
-              <Lock strokeWidth={2.1} />
-            </button>
+            </AuthSubmit>
 
             <button
               type="button"
@@ -493,33 +460,8 @@ export function VaultUnlock() {
             </button>
           </form>
         ) : null}
-
-        {/* Without these two links a team user who lands on /chat has no
-            route to the workspace login, and nobody can get back to the site. */}
-        <div
-          style={{
-            display: 'flex',
-            gap: 18,
-            justifyContent: 'center',
-            alignItems: 'center',
-            marginTop: 18,
-            paddingTop: 15,
-            borderTop: '1px solid var(--divider)',
-            fontSize: 12.5,
-            fontWeight: 600,
-          }}
-        >
-          <Link href="/" style={{ color: 'var(--muted)' }}>
-            {t('beta.backToSite')}
-          </Link>
-          <Link href="/team/signin" style={{ color: 'var(--blue)' }}>
-            {t('beta.teamSignIn')}
-          </Link>
-        </div>
-
-        <p className="ucxp-maker">{t('brand.creditsSoft')}</p>
       </div>
-    </main>
+    </AuthShell>
   )
 }
 
@@ -545,150 +487,75 @@ export function BetaGate({
   const [accepted, setAccepted] = React.useState(false)
 
   return (
-    <main className="ucxp-gate">
-      <Wallpaper />
-      <div className="ucxp-gate-card ucxp-rise" style={{ maxWidth: 520 }}>
-        <div className="ucxp-gate-brand">
-          <span className="ucxp-wordmark-main" style={{ fontSize: 28 }}>
-            ucxp
-          </span>
-          <span className="ucxp-wordmark-sub">Messenger</span>
-        </div>
+    <AuthShell
+      kind="personal"
+      title={
+        <>
+          {t('gate.heroLine1')} {t('gate.heroLine2')}
+        </>
+      }
+      subtitle={t('gate.heroSubSoft')}
+      footer={
+        <>
+          <Link href="/">{t('beta.backToSite')}</Link>
+          <Link href="/team/signin">{t('beta.teamSignIn')}</Link>
+          <Link href="/team/signup">{t('beta.teamSignUp')}</Link>
+        </>
+      }
+    >
+      <ul className="mt-5 divide-y divide-black/8 rounded-2xl bg-[#f7f9fc] px-4 ring-1 ring-black/5">
+        {GATE_BULLET_KEYS.map((k) => (
+          <li key={k} className="flex items-start gap-3 py-3">
+            <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#0078fc]" />
+            <p className="text-[13px] leading-relaxed text-[#3c445e]">{t(k)}</p>
+          </li>
+        ))}
+      </ul>
 
-        <h1 className="ucxp-gate-title">
-          {t('gate.heroLine1')}
-          <br />
-          {t('gate.heroLine2')}
-        </h1>
-        <p className="ucxp-gate-sub">{t('gate.heroSubSoft')}</p>
-
-        <div className="ucxp-gate-list">
-          {GATE_BULLET_KEYS.map((k, i) => (
-            <div
-              key={k}
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 12,
-                padding: '13px 0',
-                borderBottom:
-                  i === GATE_BULLET_KEYS.length - 1 ? 'none' : '1px solid var(--divider)',
-              }}
-            >
-              <span
-                aria-hidden
-                style={{
-                  marginTop: 7.5,
-                  width: 7,
-                  height: 7,
-                  borderRadius: 999,
-                  background: 'var(--blue)',
-                  flexShrink: 0,
-                }}
-              />
-              <p style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--body)', margin: 0 }}>
-                {t(k)}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        {/* acceptance — clicking the label toggles too (the switch itself
-            handles its own clicks — no double-toggle) */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            marginTop: 20,
-            userSelect: 'none',
-          }}
+      {/* clicking the label toggles too (the switch handles its own clicks) */}
+      <div className="mt-5 flex items-center gap-3 select-none">
+        <Toggle on={accepted} onChange={setAccepted} label={t('beta.acceptance')} />
+        <span
+          onClick={() => setAccepted((v) => !v)}
+          className="cursor-pointer text-[13.5px] font-semibold text-[#18232f]"
         >
-          <Toggle on={accepted} onChange={setAccepted} label={t('beta.acceptance')} />
-          <span
-            onClick={() => setAccepted((v) => !v)}
-            style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)', cursor: 'pointer' }}
-          >
-            {t('beta.acceptance')}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          className="ucxp-cta"
-          disabled={!accepted}
-          onClick={onAccept}
-          style={{ marginTop: 18 }}
-        >
-          <Sparkles strokeWidth={2} />
-          {t('beta.enter')}
-        </button>
-
-        {onOpenTerms || onOpenPrivacy ? (
-          <div style={{ display: 'flex', gap: 18, justifyContent: 'center', marginTop: 14 }}>
-            {onOpenTerms ? (
-              <button
-                type="button"
-                onClick={onOpenTerms}
-                style={{
-                  background: 'none',
-                  border: 0,
-                  cursor: 'pointer',
-                  font: 'inherit',
-                  fontSize: 13.5,
-                  fontWeight: 600,
-                  color: 'var(--blue)',
-                }}
-              >
-                {t('beta.readTerms')}
-              </button>
-            ) : null}
-            {onOpenPrivacy ? (
-              <button
-                type="button"
-                onClick={onOpenPrivacy}
-                style={{
-                  background: 'none',
-                  border: 0,
-                  cursor: 'pointer',
-                  font: 'inherit',
-                  fontSize: 13.5,
-                  fontWeight: 600,
-                  color: 'var(--blue)',
-                }}
-              >
-                {t('beta.readPrivacy')}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* Without these two links a team user who lands on /chat has no
-            route to the workspace login, and nobody can get back to the site. */}
-        <div
-          style={{
-            display: 'flex',
-            gap: 18,
-            justifyContent: 'center',
-            alignItems: 'center',
-            marginTop: 18,
-            paddingTop: 15,
-            borderTop: '1px solid var(--divider)',
-            fontSize: 12.5,
-            fontWeight: 600,
-          }}
-        >
-          <Link href="/" style={{ color: 'var(--muted)' }}>
-            {t('beta.backToSite')}
-          </Link>
-          <Link href="/team/signin" style={{ color: 'var(--blue)' }}>
-            {t('beta.teamSignIn')}
-          </Link>
-        </div>
-
-        <p className="ucxp-maker">{t('brand.creditsSoft')}</p>
+          {t('beta.acceptance')}
+        </span>
       </div>
-    </main>
+
+      <button
+        type="button"
+        className={`${authStyles.submit} mt-4`}
+        disabled={!accepted}
+        onClick={onAccept}
+      >
+        <Sparkles strokeWidth={2} />
+        {t('beta.enter')}
+      </button>
+
+      {onOpenTerms || onOpenPrivacy ? (
+        <div className="mt-3 flex justify-center gap-5">
+          {onOpenTerms ? (
+            <button
+              type="button"
+              onClick={onOpenTerms}
+              className="cursor-pointer border-0 bg-transparent text-[12.5px] font-bold text-[#0078fc]"
+            >
+              {t('beta.readTerms')}
+            </button>
+          ) : null}
+          {onOpenPrivacy ? (
+            <button
+              type="button"
+              onClick={onOpenPrivacy}
+              className="cursor-pointer border-0 bg-transparent text-[12.5px] font-bold text-[#0078fc]"
+            >
+              {t('beta.readPrivacy')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </AuthShell>
   )
 }
 

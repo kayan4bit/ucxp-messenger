@@ -86,6 +86,7 @@ export const ar: Dict = {
   'beta.acceptance': 'أوافق على الشروط وسياسة الخصوصية',
   'beta.backToSite': 'العودة إلى الموقع',
   'beta.teamSignIn': 'تسجيل دخول الفريق',
+  'beta.teamSignUp': 'تسجيل الفريق',
   'beta.readTerms': 'اقرأ الشروط',
   'beta.readPrivacy': 'اقرأ الخصوصية',
   'beta.enter': 'الدخول إلى المراسِل',
