@@ -53,7 +53,9 @@ server.log
 # Skills directory
 /skills/
 # export kits (generated archives — do not commit)
-export/
+# Anchored: an unanchored `export/` also matched src/app/api/account/durability/export/,
+# so that API route was silently never committed and 404'd on every fresh deploy.
+/export/
 
 # ── security audit 6-c #16: runtime churn + QA artifacts ──
 tool-results/
