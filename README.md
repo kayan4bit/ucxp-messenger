@@ -252,6 +252,15 @@ CREATE POLICY "team_conversation_select_member" ON public."TeamConversation"
 real PostgreSQL instance — including the two that catch a re-granted
 table-wide `SELECT` on `Profile`.
 
+## One schema, one source of truth
+
+`prisma/migrations/` is the only place schema changes live. SQL dumps that
+appear elsewhere in the repository are not applied by any deploy and are not
+trusted; if a database was created from one, follow
+[docs/SUPABASE-BASELINE.md](docs/SUPABASE-BASELINE.md) to hand control back to
+Prisma with `migrate resolve --applied` (no data is touched), then confirm with
+`prisma migrate diff` that the schema and the database agree.
+
 ## Revoked client grants (`20261221170000_revoke_anon_grants`)
 
 RLS already returned zero rows for `anon` on every table, but `anon` still held
