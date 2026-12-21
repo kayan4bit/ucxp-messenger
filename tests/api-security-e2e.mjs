@@ -47,7 +47,10 @@ async function db() {
   // pg-connection-string discards an explicit ssl object when a
   // connectionString is present, and treats sslmode=require as verify-full —
   // so pass explicit pool params with the bundled public Supabase CA.
-  let ssl = /sslmode=disable/.test(raw) ? false : { rejectUnauthorized: false }
+  // A local Postgres has no TLS listener at all, so "no sslmode given" must
+  // not mean "force TLS" — that failed the suite against a throwaway database.
+  const isLocal = /(^|@|\/\/)(localhost|127\.0\.0\.1|::1)[:/]/.test(raw)
+  let ssl = /sslmode=disable/.test(raw) || isLocal ? false : { rejectUnauthorized: false }
   if (isSupabase) {
     try {
       const ca = readFileSync(path.join(process.cwd(), 'certs', 'supabase-ca-2021.pem'), 'utf8')
