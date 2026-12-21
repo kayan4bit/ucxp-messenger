@@ -6038,3 +6038,48 @@ html[data-theme='bloodmoon'] {
     max-width: 100%;
   }
 }
+
+/* ── Entrance motion ──────────────────────────────────────────
+   `.lg-pop` is applied by menus, dropdowns and freshly arrived
+   messages, but had no rule attached — the class was inert. Menus
+   get a short fade-and-lift; messages get a shallow 3D tilt so a
+   bubble lands instead of appearing. Both die under reduced motion.
+   ──────────────────────────────────────────────────────────── */
+@keyframes ucxp-pop-in-3d {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ucxp-msg-in-3d {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translate3d(0, 12px, -30px) rotateX(7deg) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lg-pop {
+  animation: ucxp-pop-in-3d 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lg-pop-msg {
+  transform-origin: 50% 100%;
+  animation: ucxp-msg-in-3d 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-pop,
+  .lg-pop-msg {
+    animation: none;
+  }
+}

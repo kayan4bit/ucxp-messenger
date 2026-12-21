@@ -132,6 +132,9 @@ list; never commit real values.
 | `UCXP_VAPID_PUBLIC_KEY` / `UCXP_VAPID_PRIVATE_KEY` / `UCXP_VAPID_SUBJECT` | optional | server | Web push. |
 | `UCXP_ALLOWED_ORIGINS` | optional | server | Extra trusted origins for the same-origin guard. |
 | `NEXT_PUBLIC_REALTIME_URL` | optional | browser | socket.io relay (`mini-services/erkama-realtime`). |
+| `UCXP_AI_BASE_URL` | optional | **server only** | OpenAI-compatible base URL (e.g. `https://api.openai.com/v1`). The AI drafting control stays hidden unless this **and** `UCXP_AI_API_KEY` are set. |
+| `UCXP_AI_API_KEY` | optional | **server only** | Provider key. Read only inside `/api/ai/assist`; never `NEXT_PUBLIC_*`, never returned to the client, never logged. |
+| `UCXP_AI_MODEL` | optional | server | Model name for drafting (default `gpt-4o-mini`). |
 
 Where to set them:
 
@@ -398,15 +401,20 @@ through the gateway, relay rejects an invalid session token).
 
 A 412 from `https://<space>.space-z.ai/` is the platform reporting that the
 container exited — the app never saw the request. Read the JSON body's `Logs`
-field first; the useful line is the last one. The guards in
-`.zscripts/start.sh` fail fast on purpose, because booting without a database
-is exactly how accounts and messages get lost:
+field first; the useful line is the last one.
+
+The container no longer exits when the database is unreachable: `start.sh`
+warns and the app boots in **degraded mode**, so the marketing pages load, the
+sign-in forms explain themselves, and `/api/health` names the failing check
+instead of the platform returning an empty 412. Degraded mode is a diagnostic
+state, not a supported production mode — accounts and chat need the database.
+The boot lines to look for:
 
 | Last log line | Meaning | Fix |
 | --- | --- | --- |
-| `ERROR: DATABASE_URL must be a PostgreSQL connection URL` | variable missing, empty, or still a `file:`/SQLite URL | set `DATABASE_URL` to the pooled Supabase URI (port 6543) |
-| `ERROR: DIRECT_URL must be configured for Prisma migrations` | migration URL missing | set `DIRECT_URL` to the 5432 URI |
-| `[DATABASE] DATABASE_URL must point to the Supabase PostgreSQL database` | variable present but the boot hook cannot connect | check the password, project ref, and that the database is not paused |
+| `WARN: DATABASE_URL is missing or is not a PostgreSQL URL` | variable missing, empty, or still a `file:`/SQLite URL | set `DATABASE_URL` to the pooled Supabase URI (port 6543) |
+| `WARN: DIRECT_URL is not set` | migration URL missing | set `DIRECT_URL` to the 5432 URI |
+| `[DATABASE] connection failed after retries — booting in degraded mode` | variable present but the boot hook cannot connect | check the password, project ref, and that the database is not paused |
 
 The password is never in this repository and never in the Space's build logs.
 Fetch it from the Supabase dashboard (Project Settings → Database) and paste it

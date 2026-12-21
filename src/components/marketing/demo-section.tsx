@@ -9,18 +9,19 @@
 // when motion is allowed; otherwise it waits for a click.
 // ─────────────────────────────────────────────────────────────
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 export function DemoSection() {
   const ref = useRef<HTMLVideoElement | null>(null)
-  const [playable, setPlayable] = useState(false)
 
+  // Autoplay is decided on the client and applied to the element directly:
+  // the server renders the accessible, user-controlled player, and motion
+  // is only added when the visitor has not asked for less of it.
   useEffect(() => {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    setPlayable(!reduce)
-    if (reduce) return
     const el = ref.current
     if (!el) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    el.removeAttribute('controls')
     const io = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) void el.play().catch(() => {})
@@ -73,8 +74,7 @@ export function DemoSection() {
             muted
             loop
             playsInline
-            controls={!playable}
-            autoPlay={playable}
+            controls
             preload="metadata"
             aria-label="Screen recording of UCXP Messenger: landing page, sign-in doors, team manager console and chat"
           />
