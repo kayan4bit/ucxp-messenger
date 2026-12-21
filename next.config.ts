@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Advertising the framework version helps only an attacker scanning for a
+  // known CVE; nothing in the product needs the header.
+  poweredByHeader: false,
   // Next 16 auto-generates its own AGENTS.md guidance on every dev boot,
   // overwriting the repository's hand-written AGENTS.md (build/test/gotcha
   // notes for agents). This repo owns that file — disable the generator.

@@ -418,11 +418,11 @@ async function run() {
     0,
   )
 
-  console.log('\n[7] personal chat tables stay server-only')
+  console.log('\n[7] personal chat tables stay server-only (no rows AND no grant)')
   for (const table of ['User', 'Session', 'Conversation', 'ConversationMember', 'Message', 'AccountLedger', 'SecurityEvent', 'MediaAsset', 'PrivacySetting']) {
     eq(
       `authenticated sees no ${table} rows`,
-      await as('authenticated', mgrClaims, (tx) => count(tx, `SELECT count(*)::int AS c FROM public."${table}"`)),
+      await deniedOrZero(() => as('authenticated', mgrClaims, (tx) => count(tx, `SELECT count(*)::int AS c FROM public."${table}"`))),
       0,
     )
   }
