@@ -21,7 +21,8 @@
     "preview:cf": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "start:app": "node .next/standalone/server.js",
-    "test:realtime": "node tests/realtime.mjs"
+    "test:realtime": "node tests/realtime.mjs",
+    "test:debug": "node tests/debug-40.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -94,6 +94,18 @@ async function count(tx, sql) {
   return Number(rows[0]?.c ?? 0)
 }
 
+// Since the anon grants were revoked, `anon` is refused at the privilege layer
+// rather than filtered to zero rows. Both outcomes mean "cannot read", and the
+// refusal is the stronger one, so accept either and never a positive count.
+async function deniedOrZero(run) {
+  try {
+    return await run()
+  } catch (err) {
+    if (/permission denied|42501/.test(String(err?.message ?? err))) return 0
+    throw err
+  }
+}
+
 /** Expect the statement to be rejected, optionally with a SQLSTATE or message. */
 async function expectError(name, fn, expected) {
   try {
@@ -246,9 +258,9 @@ async function run() {
   await seed()
 
   console.log('\n[1] anonymous role')
-  eq('anon sees no User rows', await as('anon', null, (tx) => count(tx, `SELECT count(*)::int AS c FROM public."User"`)), 0)
-  eq('anon sees no Team rows', await as('anon', null, (tx) => count(tx, `SELECT count(*)::int AS c FROM public."Team"`)), 0)
-  eq('anon sees no TeamMessage rows', await as('anon', null, (tx) => count(tx, `SELECT count(*)::int AS c FROM public."TeamMessage"`)), 0)
+  eq('anon sees no User rows', await deniedOrZero(() => as('anon', null, (tx) => count(tx, `SELECT count(*)::int AS c FROM public."User"`))), 0)
+  eq('anon sees no Team rows', await deniedOrZero(() => as('anon', null, (tx) => count(tx, `SELECT count(*)::int AS c FROM public."Team"`))), 0)
+  eq('anon sees no TeamMessage rows', await deniedOrZero(() => as('anon', null, (tx) => count(tx, `SELECT count(*)::int AS c FROM public."TeamMessage"`))), 0)
   await expectError(
     'anon cannot insert a team message',
     () =>
