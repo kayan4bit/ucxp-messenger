@@ -100,15 +100,28 @@ export const MagneticButton = React.forwardRef<
   const y = useMotionValue(0)
   const sx = useSpring(x, { stiffness: 300, damping: 17, mass: 0.5 })
   const sy = useSpring(y, { stiffness: 300, damping: 17, mass: 0.5 })
-  const [finePointer, setFinePointer] = React.useState(false)
-
-  React.useEffect(() => {
-    try {
-      setFinePointer(window.matchMedia('(pointer: fine)').matches)
-    } catch {
-      setFinePointer(false)
-    }
-  }, [])
+  // Read the pointer class through a store subscription instead of a
+  // setState-in-effect: the media query owns the truth, and hovering
+  // surfaces react to device changes (docked tablet, VM switch) live.
+  const finePointer = React.useSyncExternalStore(
+    React.useCallback((onChange: () => void) => {
+      try {
+        const mql = window.matchMedia('(pointer: fine)')
+        mql.addEventListener('change', onChange)
+        return () => mql.removeEventListener('change', onChange)
+      } catch {
+        return () => undefined
+      }
+    }, []),
+    React.useCallback(() => {
+      try {
+        return window.matchMedia('(pointer: fine)').matches
+      } catch {
+        return false
+      }
+    }, []),
+    () => false,
+  )
 
   React.useEffect(() => {
     if (!finePointer) return

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireUser, logSecurityEvent } from '@/lib/auth'
+import { requireUser, logSecurityEvent, assertBoundedBody } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { getOrCreatePrivacy } from '@/lib/privacy-server'
 import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs } from '@/lib/privacy/contracts'
@@ -35,6 +35,9 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   try {
     const me = await requireUser(req)
+    // privacy prefs are a few hundred bytes; reject oversized bodies before
+    // JSON.parse (uniform bound with every other body-reading route).
+    assertBoundedBody(req, 32_768)
     const body = (await req.json()) as {
       server?: Record<string, unknown>
       client?: Partial<ClientPrivacyPrefs>

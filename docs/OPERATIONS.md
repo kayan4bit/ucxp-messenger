@@ -85,12 +85,18 @@ run it manually. Never use `prisma db push` against production.
 ## 4. Verification harnesses (run before declaring anything done)
 
 ```bash
-bun scripts/privacy-enforcement-test.mjs   # 20/20 server privacy gates + TOTP RFC 6238
-bun scripts/real-accounts-test.mjs         # crypto proofs, API surface, relay E2E, 5GB pipeline
-bun scripts/verify-ratchet.mjs             # Megolm ratchet vectors (db/sync/verify-ratchet.mjs)
+bun scripts/audit-ratchet-test.mjs          # ratchet roundtrip + out-of-order vectors (in-order, late, no-key-loss)
 bunx tsc --noEmit && bun run lint          # static gates
 # isolated production build (deploy artifact proof) — see §1
 ```
+
+Environment-dependent harnesses — they run against pre-seeded identities on a
+populated deployment database and create no accounts themselves:
+`scripts/privacy-enforcement-test.mjs` needs `@ucxp` + `@kay`,
+`scripts/real-accounts-test.mjs` needs `@ghost` + `@kayan`. On a fresh database
+(with only throwaway accounts) they cannot run; use the always-runnable suites
+instead: `test:rls`, `test:e2e`, `tests/api-security-e2e.mjs`, `tests/realtime.mjs`,
+`tests/relay-auth-timeout.mjs`, `scripts/audit-ratchet-test.mjs`.
 
 ## 5. Backup / recovery
 
@@ -419,6 +425,21 @@ The boot lines to look for:
 The password is never in this repository and never in the Space's build logs.
 Fetch it from the Supabase dashboard (Project Settings → Database) and paste it
 into the Space's secret store, not into a commit, an issue, or a chat message.
+
+### Pooler TLS: `SELF_SIGNED_CERT_IN_CHAIN` against `*.pooler.supabase.com`
+
+The IPv4 transaction/session poolers present a certificate signed by the
+**Supabase Root 2021 CA** — a private root that Node's bundled trust store does
+not contain. With `sslmode=require` the pg driver / Prisma adapter verifies the
+presented chain, so the first database query fails with
+`Error opening a TLS connection: self-signed certificate in certificate chain`.
+This is a trust-store issue, not a MITM: port 443 traffic shows real public CAs,
+only the pooler's private root is missing. Fix — point `NODE_EXTRA_CA_CERTS` at
+Supabase's published CA bundle (`https://supabase.com/prod-ca-2021.crt`, or the
+chain captured from the pooler itself) in the host's environment settings; no
+code change is needed and `sslmode=require` semantics are preserved. Hosts whose
+base images already carry the CA (or direct `db.<ref>.supabase.co:5432`
+connections over IPv6) are unaffected.
 
 After the secrets are set, the deploy is only half done: migrations must run
 once against the same database (§9), and `/api/health` must report

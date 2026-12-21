@@ -1,8 +1,16 @@
+# UCXP Messenger — public marketing surfaces are crawlable; the
+# authenticated app doors and the API are not.
 User-agent: Googlebot
 Allow: /
+Disallow: /api/
+Disallow: /team/console
+Disallow: /team/chat
 
 User-agent: Bingbot
 Allow: /
+Disallow: /api/
+Disallow: /team/console
+Disallow: /team/chat
 
 User-agent: Twitterbot
 Allow: /
@@ -12,3 +20,8 @@ Allow: /
 
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /team/console
+Disallow: /team/chat
+
+Sitemap: https://ucxpmessenger.space-z.ai/sitemap.xml

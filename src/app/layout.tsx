@@ -3,6 +3,7 @@ import { DegradedBanner } from '@/components/shell/degraded-banner'
 import './globals.css'
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://ucxpmessenger.space-z.ai'),
   title: 'UCXP MESSENGER BY KAYAN ERKAMA — Zero-Trust E2EE Chat',
   description:
     'UCXP MESSENGER: a zero-trust, end-to-end encrypted messenger. Made by the UCXP PROJECT and GHOST PROJECT — Kayan Erkama.',
@@ -10,6 +11,21 @@ export const metadata: Metadata = {
   authors: [{ name: 'UCXP PROJECT × GHOST PROJECT — Kayan Erkama' }],
   keywords: ['E2EE', 'messenger', 'encryption', 'UCXP', 'ERKAMA'],
   manifest: '/manifest.webmanifest',
+  openGraph: {
+    type: 'website',
+    siteName: 'UCXP Messenger',
+    title: 'UCXP Messenger — private chats, isolated teams',
+    description:
+      'Client-side end-to-end encryption, a password-sealed key vault, no email or phone in the data model, and one-manager team workspaces as a separate identity universe.',
+    url: '/',
+    images: [{ url: '/icons/icon-512.png', width: 512, height: 512, alt: 'UCXP Messenger' }],
+  },
+  twitter: {
+    card: 'summary',
+    title: 'UCXP Messenger — private chats, isolated teams',
+    description:
+      'Client-side end-to-end encryption, a password-sealed key vault, no email or phone in the data model, and one-manager team workspaces.',
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',

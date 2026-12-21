@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { checkRate, errorResponse, HttpError } from '@/lib/auth'
+import { assertBoundedBody, checkRate, errorResponse, HttpError } from '@/lib/auth'
 // ─────────────────────────────────────────────────────────────
 // INTERNAL presence receiver (relay → app push).
 //
@@ -37,6 +37,9 @@ export async function POST(req: NextRequest) {
     if (!checkRate('internal-presence', 240, 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')
     }
+    // the relay pushes { online: number } — bound the parse even though the
+    // route is token-gated (uniform with every body-reading route).
+    assertBoundedBody(req, 4_096)
     const body = (await req.json().catch(() => null)) as { online?: number } | null
     const online = typeof body?.online === 'number' && Number.isFinite(body.online)
       ? Math.max(0, Math.min(1_000_000, Math.floor(body.online)))

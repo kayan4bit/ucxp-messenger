@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { OperationalPill } from '@/components/marketing/live-network'
 
 // ─────────────────────────────────────────────────────────────
 // PUBLIC SITE CHROME — shared by the landing page and the legal
@@ -34,6 +35,9 @@ export function SiteHeader() {
         <Link href="/#privacy" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Privacy
         </Link>
+        <Link href="/why" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          Why UCXP
+        </Link>
         <Link href="/about" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           About
         </Link>
@@ -59,7 +63,7 @@ export function SiteHeader() {
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-black/5 bg-white/60">
+    <footer className="mt-auto border-t border-black/5 bg-white/60">
       <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <p className="text-sm font-extrabold tracking-tight text-[#18232f]">ucxp.</p>
@@ -67,6 +71,7 @@ export function SiteFooter() {
             A zero-trust messenger and an isolated team workspace, backed by PostgreSQL.
             Built by Kayan Erkama.
           </p>
+          <OperationalPill />
         </div>
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94a0b2]">Messenger</p>
@@ -114,9 +119,9 @@ export function LegalLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="min-h-dvh bg-[#f7f9fc] text-[#18232f]">
+    <div className="flex min-h-dvh flex-col bg-[#f7f9fc] text-[#18232f]">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-3xl px-5 pb-20">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-5 pb-20">
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#0078fc]">Legal &amp; information</p>
         <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
         <p className="mt-2 text-[13px] font-semibold text-[#94a0b2]">Last updated {updated}</p>
