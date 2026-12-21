@@ -71,7 +71,11 @@ if [ -f "./next-service-dist/server.js" ]; then
     # 设置环境变量
     export NODE_ENV=production
     export PORT="${PORT:-3000}"
-    export HOSTNAME="${HOSTNAME:-0.0.0.0}"
+    # Next binds to $HOSTNAME. The shell already exports the container's own
+    # name, which makes it listen on that single interface and leaves Caddy's
+    # localhost:3000 upstream refused — the gateway then answers 502 and the
+    # platform calls the deploy failed. Pin it to every interface instead.
+    export HOSTNAME=0.0.0.0
     # Boot in degraded mode instead of exiting: a dead container answers 412
     # with no diagnosis, while a live one serves the marketing pages and
     # reports exactly which variable is missing at /api/health.
