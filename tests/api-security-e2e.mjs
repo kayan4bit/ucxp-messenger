@@ -37,7 +37,11 @@ function check(name, ok, detail = '') {
 async function db() {
   const client = new pg.Client({
     connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
+    // Supabase requires TLS; a plain local PostgreSQL (the documented shim
+    // path) usually has none — honour sslmode=disable in the URL.
+    ssl: /sslmode=disable/.test(process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? '')
+      ? false
+      : { rejectUnauthorized: false },
   })
   await client.connect()
   return client

@@ -7,6 +7,7 @@
 //
 // Requires port 3005 (the relay's gateway-contract port) to be free, so stop
 // the gateway/serve.mjs first. Takes ~25s.
+import { fileURLToPath } from 'node:url'
 import net from 'node:net'
 import { spawn } from 'node:child_process'
 import { io } from 'socket.io-client'
@@ -17,7 +18,7 @@ const hole = net.createServer((s) => sockets.push(s)) // accept, never reply
 await new Promise((r) => hole.listen(BLACKHOLE, '127.0.0.1', r))
 
 const relay = spawn('node', ['--import', 'tsx', 'mini-services/erkama-realtime/index.ts'], {
-  cwd: '/workspace/project/ucxp-messenger',
+  cwd: fileURLToPath(new URL('..', import.meta.url)), // repo root — was a hardcoded absolute path from another machine
   env: { ...process.env, UCXP_SOCKET_AUTH_URL: `http://127.0.0.1:${BLACKHOLE}/api/socket-auth` },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
