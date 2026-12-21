@@ -23,6 +23,27 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  // The standalone bundle is uploaded to single-port hosts, so its size is a
+  // deploy risk, not just an aesthetic one. Two things bloat it for no
+  // runtime benefit: Prisma ships WASM engines for every database dialect
+  // (we only ever speak PostgreSQL) and the tracer drags the repository's
+  // docs/tests into the image. Dropping both halves the artifact.
+  outputFileTracingExcludes: {
+    "*": [
+      "docs/**",
+      "tests/**",
+      "agent-ctx/**",
+      "mini-services/**",
+      "worklog.md",
+      "AUDIT_PROGRESS.md",
+      "HANDOFF-PROMPT.md",
+      "DEPLOY-HP-MICROSERVER.md",
+      "node_modules/@prisma/client/runtime/query_engine_bg.sqlite*",
+      "node_modules/@prisma/client/runtime/query_engine_bg.mysql*",
+      "node_modules/@prisma/client/runtime/query_engine_bg.sqlserver*",
+      "node_modules/@prisma/client/runtime/query_engine_bg.cockroachdb*",
+    ],
+  },
   reactStrictMode: false,
   // ── SECURITY HEADERS (hardening pass) ─────────────────────
   // applied to every route including /api — defense in depth on top of the
