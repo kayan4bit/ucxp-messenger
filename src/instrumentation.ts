@@ -8,11 +8,13 @@ export async function register(): Promise<void> {
   await ensureDatabaseReady()
 
   // Deploys apply versioned Prisma migrations before starting the web process.
+  // A missing schema is reported by /api/health (503, schema: error) rather than
+  // killing the process: a dead container hides the reason behind a platform 412.
   try {
     await db.$queryRaw`SELECT "id" FROM "User" LIMIT 0`
   } catch {
-    throw new Error(
-      '[DATABASE] PostgreSQL is reachable but the schema is missing. Run `npx prisma migrate deploy` before starting the app.',
+    console.error(
+      '[DATABASE] schema check failed — run `npx prisma migrate deploy`. Public pages stay up; data routes will 503.',
     )
   }
 

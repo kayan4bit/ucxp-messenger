@@ -89,14 +89,14 @@ function useGreeting(): string {
   return greeting
 }
 
-export function SignIn({ notice }: { notice?: string }) {
+export function SignIn({ notice, initialMode }: { notice?: string; initialMode?: Mode }) {
   const login = useErkama((s) => s.login)
   const register = useErkama((s) => s.register)
   const pushToast = useErkama((s) => s.pushToast)
   const liveStats = useErkama((s) => s.liveStats)
   const { t } = useI18n()
 
-  const [mode, setMode] = React.useState<Mode>('signin')
+  const [mode, setMode] = React.useState<Mode>(initialMode ?? 'signin')
   const [password, setPassword] = React.useState('')
   const [displayName, setDisplayName] = React.useState('')
   const [handle, setHandle] = React.useState('')

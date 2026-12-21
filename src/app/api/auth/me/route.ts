@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { assertDatabaseConfigured } from '@/lib/db'
 import { requireUser, readToken, toPublicUser, toSettings, errorResponse, ensureOwnerActive } from '@/lib/auth'
 import { AuthPayload } from '@/lib/contracts'
 
 export async function GET(req: NextRequest) {
   try {
+    assertDatabaseConfigured()
     // OWNER IMMUNITY: a stale/poisoned BANNED status can never reach the
     // owner's client — the row is restored to ACTIVE before serialization.
     const user = await ensureOwnerActive(await requireUser(req))

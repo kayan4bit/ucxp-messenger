@@ -47,7 +47,7 @@ export function SiteHeader() {
           Sign in for Teams
         </Link>
         <Link
-          href="/chat"
+          href="/signin"
           className="rounded-xl bg-[#18232f] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#243447]"
         >
           Sign in
@@ -71,8 +71,8 @@ export function SiteFooter() {
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94a0b2]">Messenger</p>
           <ul className="mt-3 space-y-2 text-[13px] font-semibold text-[#3c445e]">
-            <li><Link className="hover:text-[#0078fc]" href="/chat">Sign in</Link></li>
-            <li><Link className="hover:text-[#0078fc]" href="/chat">Create an account</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/signin">Sign in</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/signup">Create an account</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/#features">Features</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/#themes">Themes</Link></li>
           </ul>

@@ -20,7 +20,7 @@ import {
 } from '@/lib/auth'
 import { LoginBody, AuthPayload } from '@/lib/contracts'
 import { signalAccount } from '@/lib/account-durability'
-import { db } from '@/lib/db'
+import { db, assertDatabaseConfigured } from '@/lib/db'
 import { scryptSync } from 'crypto'
 import { issueTotpLoginToken } from '@/lib/totp'
 import { pushSecurityAlert } from '@/lib/push'
@@ -43,6 +43,7 @@ const DUMMY_HASH = `scrypt2$32768$8$1$ucxpdummy$${scryptSync('ucxp-anti-enum', '
 
 export async function POST(req: NextRequest) {
   try {
+    assertDatabaseConfigured()
     assertSameOrigin(req)
     // SECURITY (audit M-1): per-IP budget FIRST, before ANY body parsing —
     // an unauthenticated flood of oversized JSON used to reach req.json()

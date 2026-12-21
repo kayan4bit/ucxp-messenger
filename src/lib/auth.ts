@@ -1,7 +1,7 @@
 import 'server-only'
 import { NextRequest, NextResponse } from 'next/server'
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'crypto'
-import { db } from '@/lib/db'
+import { db, DatabaseUnavailable } from '@/lib/db'
 import {
   SESSION_COOKIE,
   parseSettings,
@@ -366,6 +366,11 @@ export async function requireUser(req: NextRequest): Promise<User> {
 
 export function errorResponse(err: unknown): NextResponse {
   if (err instanceof HttpError) {
+    return NextResponse.json({ error: err.message }, { status: err.status })
+  }
+  // Degraded deployments: no DATABASE_URL at all. Say so plainly instead of
+  // letting a driver error surface as an opaque 500.
+  if (err instanceof DatabaseUnavailable) {
     return NextResponse.json({ error: err.message }, { status: err.status })
   }
   // Unique-constraint races (audit L-4): a concurrent signup/username PATCH

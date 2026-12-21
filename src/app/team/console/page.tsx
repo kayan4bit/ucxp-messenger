@@ -101,15 +101,15 @@ export default function TeamConsolePage() {
 
   if (loading) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#f7f9fc]">
-        <p className="text-[13px] font-bold text-[#667284]">Loading manager console…</p>
+      <div className="grid min-h-dvh place-items-center bg-[#0b1020]">
+        <p className="text-[13px] font-bold text-[#98a3bd]">Loading manager console…</p>
       </div>
     )
   }
 
   if (!team || !me) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#f7f9fc] px-5">
+      <div className="grid min-h-dvh place-items-center bg-[#0b1020] px-5">
         <div className="w-full max-w-sm space-y-3">
           {error && <Alert tone="error">{error}</Alert>}
           <Link href="/team/signin" className={buttonPrimary}>
@@ -198,7 +198,7 @@ export default function TeamConsolePage() {
               />
             </Field>
             <div className="flex items-end gap-3">
-              <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#3c445e]">
+              <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#a6b0c9]">
                 <input
                   type="checkbox"
                   checked={activateNow}
@@ -213,7 +213,7 @@ export default function TeamConsolePage() {
             </div>
           </form>
           {team.requireMemberApproval && !activateNow && (
-            <p className="mt-3 text-[12px] font-semibold text-[#94a0b2]">
+            <p className="mt-3 text-[12px] font-semibold text-[#6f7a95]">
               Approval is required: the new member stays INVITED until you approve them below.
             </p>
           )}
@@ -226,7 +226,7 @@ export default function TeamConsolePage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-left text-[13px]">
               <thead>
-                <tr className="text-[10.5px] uppercase tracking-[0.12em] text-[#94a0b2]">
+                <tr className="text-[10.5px] uppercase tracking-[0.12em] text-[#6f7a95]">
                   <th className="pb-2">Handle</th>
                   <th className="pb-2">Name</th>
                   <th className="pb-2">Role</th>
@@ -238,14 +238,14 @@ export default function TeamConsolePage() {
               <tbody className="divide-y divide-black/5">
                 {members.map((member) => (
                   <tr key={member.id} className="align-middle">
-                    <td className="py-2.5 font-bold text-[#18232f]">{member.handle}</td>
-                    <td className="py-2.5 text-[#3c445e]">{member.displayName}</td>
+                    <td className="py-2.5 font-bold text-[#eef1fb]">{member.handle}</td>
+                    <td className="py-2.5 text-[#a6b0c9]">{member.displayName}</td>
                     <td className="py-2.5">
                       <span
                         className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-black ${
                           member.role === 'MANAGER'
-                            ? 'bg-[#0078fc]/12 text-[#0078fc]'
-                            : 'bg-black/5 text-[#667284]'
+                            ? 'bg-[#8b6cff]/12 text-[#b3a2ff]'
+                            : 'bg-black/5 text-[#98a3bd]'
                         }`}
                       >
                         {member.role}
@@ -264,7 +264,7 @@ export default function TeamConsolePage() {
                         {member.status}
                       </span>
                     </td>
-                    <td className="py-2.5 text-[#667284]">
+                    <td className="py-2.5 text-[#98a3bd]">
                       {member.lastLoginAt ? new Date(member.lastLoginAt).toLocaleString() : '—'}
                     </td>
                     <td className="py-2.5">
@@ -425,7 +425,7 @@ export default function TeamConsolePage() {
                   />
                 </Field>
               </div>
-              <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#3c445e]">
+              <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#a6b0c9]">
                 <input
                   type="checkbox"
                   checked={requireApproval}
@@ -434,7 +434,7 @@ export default function TeamConsolePage() {
                 />
                 New members need my approval before they can sign in
               </label>
-              <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#3c445e]">
+              <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#a6b0c9]">
                 <input
                   type="checkbox"
                   checked={allowChannels}
@@ -451,14 +451,14 @@ export default function TeamConsolePage() {
 
           <Card title="Audit trail" subtitle="Manager-visible only.">
             {events.length === 0 ? (
-              <p className="text-[12.5px] text-[#94a0b2]">No events yet.</p>
+              <p className="text-[12.5px] text-[#6f7a95]">No events yet.</p>
             ) : (
               <ul className="max-h-72 space-y-2 overflow-y-auto text-[12.5px]">
                 {events.map((event) => (
                   <li key={event.id} className="flex gap-2 border-b border-black/5 pb-2 last:border-0">
-                    <span className="font-black text-[#0078fc]">{event.action}</span>
-                    <span className="text-[#667284]">{event.detail}</span>
-                    <span className="ml-auto shrink-0 text-[11px] text-[#94a0b2]">
+                    <span className="font-black text-[#b3a2ff]">{event.action}</span>
+                    <span className="text-[#98a3bd]">{event.detail}</span>
+                    <span className="ml-auto shrink-0 text-[11px] text-[#6f7a95]">
                       {new Date(event.createdAt).toLocaleString()}
                     </span>
                   </li>
