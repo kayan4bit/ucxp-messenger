@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { PrismaClient, Prisma } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
+import { SUPABASE_CA } from '@/lib/supabase-ca'
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
@@ -7,24 +10,85 @@ const globalForPrisma = globalThis as unknown as {
 }
 
 /**
- * The pooler URL ships with `connection_limit=1`, which serialises every query
- * in the process: a page that needs 20 round trips then takes 20 x ~100ms of
- * pooler latency, and concurrent users queue behind each other. Serverless
- * hosts must stay at 1 (many instances, one shared pooler); long-running
- * containers get a real pool. Override with DATABASE_CONNECTION_LIMIT.
+ * Some hosts (sandbox scaffolds, CI images) export a placeholder DATABASE_URL
+ * such as `file:/...` into the process environment before Next.js starts.
+ * Next loads `.env` AFTER process.env and never overrides existing variables,
+ * so the placeholder silently wins and the app then tries to open a TCP
+ * connection to `localhost:5432` (or dies in the boot guard) instead of using
+ * the real credentials that sit right there in `.env`. The boot guard then
+ * kills the container — observed live as a z.ai Space answering 412.
+ *
+ * This runs once at module init: when DATABASE_URL is absent or not a
+ * PostgreSQL URL, the project-root `.env` supplies DATABASE_URL and any
+ * server variable that is not already set. Real values in the process
+ * environment always win, so platform secret stores stay authoritative.
  */
-function runtimeDatabaseUrl(raw: string): string {
+function ensurePostgresDatabaseUrl(): void {
+  if (process.env.DATABASE_URL && /^postgres(ql)?:\/\//.test(process.env.DATABASE_URL)) return
   try {
-    const url = new URL(raw)
-    const fallback = process.env.VERCEL ? '1' : '10'
-    url.searchParams.set(
-      'connection_limit',
-      process.env.DATABASE_CONNECTION_LIMIT ?? fallback,
-    )
-    if (!url.searchParams.has('pool_timeout')) url.searchParams.set('pool_timeout', '20')
-    return url.toString()
+    const envFile = readFileSync(path.join(process.cwd(), '.env'), 'utf8')
+    const vars = ['DATABASE_URL', 'DIRECT_URL', 'UCXP_AT_REST_KEY', 'UCXP_SYNC_TOKEN', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY']
+    for (const name of vars) {
+      const match = envFile.match(new RegExp(`^${name}=(.*)$`, 'm'))
+      if (!match) continue
+      const value = match[1].trim()
+      if (!value) continue
+      if (name === 'DATABASE_URL' || !process.env[name]) process.env[name] = value
+    }
   } catch {
-    return raw
+    // No readable .env — leave the environment untouched; the guards below
+    // fail loudly with the original value.
+  }
+}
+ensurePostgresDatabaseUrl()
+
+
+/**
+ * The Supabase poolers (Supavisor, ports 5432/6543) present a certificate
+ * chain rooted at the private "Supabase Root 2021 CA", which Node's bundled
+ * trust store does not contain. pg >= 8.11 additionally treats
+ * `sslmode=require` in a connection string as strict verify-full, so the
+ * first pool connection fails with SELF_SIGNED_CERT_IN_CHAIN unless the CA
+ * is supplied. NODE_EXTRA_CA_CERTS only helps when set before the process
+ * boots, which hosts cannot always guarantee — so we pass the public CA
+ * bundle explicitly. Returns undefined for non-Supabase hosts.
+ */
+function supabaseSsl(rawUrl: string): { ca: string; rejectUnauthorized: true } | undefined {
+  try {
+    const host = new URL(rawUrl).hostname
+    const isSupabase =
+      host.endsWith('.pooler.supabase.com') ||
+      host.endsWith('.supabase.co') ||
+      host.endsWith('.supabase.com')
+    return isSupabase ? { ca: SUPABASE_CA, rejectUnauthorized: true } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * pg-connection-string discards an explicitly-passed `ssl` object whenever a
+ * `connectionString` is present (a sslmode in the string also wins over it),
+ * so the adapter path parses the URL itself and passes explicit pool params.
+ * The native-engine fallback keeps the full URL untouched and follows libpq
+ * semantics (require = encrypt, no CA check).
+ */
+function runtimePoolConfig(raw: string): {
+  host: string
+  port: number
+  user: string
+  password: string
+  database: string
+  ssl?: { ca: string; rejectUnauthorized: true }
+} {
+  const url = new URL(raw)
+  return {
+    host: url.hostname,
+    port: Number(url.port || 5432),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    database: decodeURIComponent(url.pathname.replace(/^\//, '') || 'postgres'),
+    ssl: supabaseSsl(raw),
   }
 }
 
@@ -48,7 +112,7 @@ function createClient(): PrismaClient {
     return new PrismaClient({
       ...base,
       adapter: new PrismaPg({
-        connectionString: runtimeDatabaseUrl(rawUrl),
+        ...runtimePoolConfig(rawUrl),
         max,
         // Pool hardening. node-postgres defaults connectionTimeoutMillis to 0 —
         // wait FOREVER — so one silently-dead pooler socket (network blip, NAT
@@ -66,7 +130,7 @@ function createClient(): PrismaClient {
   }
 
   return new PrismaClient(
-    rawUrl ? { ...base, datasources: { db: { url: runtimeDatabaseUrl(rawUrl) } } } : base,
+    rawUrl ? { ...base, datasources: { db: { url: rawUrl } } } : base,
   )
 }
 
@@ -79,26 +143,42 @@ globalForPrisma.prisma = db
  *  Bounded retries: PgBouncer/supavisor cold accepts and VM network warm-up
  *  can transiently refuse the very first connection — that must not abort a
  *  whole deployment boot (an instrumentation failure kills the process).
- *  The final error is rethrown so real misconfiguration still fails loudly. */
+ *  Free-tier Supabase projects also PAUSE when idle and take 30–90s to resume,
+ *  which is longer than a fixed small attempt budget, so the loop is
+ *  deadline-based (default 90s, DATABASE_BOOT_DEADLINE_MS overrides) instead
+ *  of attempt-based. It still fails loudly afterwards so real
+ *  misconfiguration is visible, and the cached promise is reset so a
+ *  long-running process can retry later instead of being poisoned forever. */
 export function ensureDatabaseReady(): Promise<void> {
   if (!globalForPrisma.prismaReady) {
     globalForPrisma.prismaReady = (async () => {
       if (!process.env.DATABASE_URL) {
         throw new Error('[DATABASE] DATABASE_URL must point to the Supabase PostgreSQL database')
       }
-      const attempts = 4
+      const deadlineMs = Number(process.env.DATABASE_BOOT_DEADLINE_MS ?? 90_000)
+      const started = Date.now()
       let lastErr: unknown
-      for (let i = 1; i <= attempts; i++) {
+      let attempt = 0
+      while (Date.now() - started < deadlineMs) {
+        attempt++
         try {
           await db.$connect()
           await db.$queryRaw`SELECT 1`
           return
         } catch (err) {
           lastErr = err
-          if (i < attempts) await new Promise((r) => setTimeout(r, 750 * i))
+          const elapsed = Date.now() - started
+          const backoff = Math.min(750 * attempt, 8_000)
+          // A hanging connect must not eat the whole deadline in one wait.
+          if (elapsed + backoff >= deadlineMs) break
+          await new Promise((r) => setTimeout(r, backoff))
         }
       }
-      throw lastErr
+      // Allow a later caller (health probe, restart hook) to try again.
+      globalForPrisma.prismaReady = undefined
+      throw lastErr instanceof Error
+        ? lastErr
+        : new Error(`[DATABASE] unreachable after ${attempt} attempts within ${deadlineMs}ms`)
     })()
   }
   return globalForPrisma.prismaReady
