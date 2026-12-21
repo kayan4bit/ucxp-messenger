@@ -85,12 +85,18 @@ run it manually. Never use `prisma db push` against production.
 ## 4. Verification harnesses (run before declaring anything done)
 
 ```bash
-bun scripts/privacy-enforcement-test.mjs   # 20/20 server privacy gates + TOTP RFC 6238
-bun scripts/real-accounts-test.mjs         # crypto proofs, API surface, relay E2E, 5GB pipeline
-bun scripts/verify-ratchet.mjs             # Megolm ratchet vectors (db/sync/verify-ratchet.mjs)
+bun scripts/audit-ratchet-test.mjs          # ratchet roundtrip + out-of-order vectors (in-order, late, no-key-loss)
 bunx tsc --noEmit && bun run lint          # static gates
 # isolated production build (deploy artifact proof) — see §1
 ```
+
+Environment-dependent harnesses — they run against pre-seeded identities on a
+populated deployment database and create no accounts themselves:
+`scripts/privacy-enforcement-test.mjs` needs `@ucxp` + `@kay`,
+`scripts/real-accounts-test.mjs` needs `@ghost` + `@kayan`. On a fresh database
+(with only throwaway accounts) they cannot run; use the always-runnable suites
+instead: `test:rls`, `test:e2e`, `tests/api-security-e2e.mjs`, `tests/realtime.mjs`,
+`tests/relay-auth-timeout.mjs`, `scripts/audit-ratchet-test.mjs`.
 
 ## 5. Backup / recovery
 
