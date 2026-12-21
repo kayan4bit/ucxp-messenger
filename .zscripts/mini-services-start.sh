@@ -81,8 +81,13 @@ main() {
         service_name=$(basename "$file" .js | sed 's/mini-service-//')
         echo "▶️  启动服务: $service_name..."
         
-        # 使用 bun 运行服务（后台运行）
-        bun "$file" &
+        # 使用 node 运行服务（后台运行）；node 缺失时才退回 bun。
+        # 与 Next 服务器保持一致：erkama-realtime 也是 Node 项目。
+        if command -v node >/dev/null 2>&1; then
+            node "$file" &
+        else
+            bun "$file" &
+        fi
         pid=$!
         if [ -z "$pids" ]; then
             pids="$pid"
