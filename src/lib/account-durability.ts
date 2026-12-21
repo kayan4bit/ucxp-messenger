@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { sealAtRest, openAtRest } from '@/lib/at-rest'
 import { hashPassword, serializedAppend } from '@/lib/auth'
 import { diskMirrorEnabled } from '@/lib/storage-mode'
+import { relayAccountSignal } from '@/lib/remote-vault'
 import type { User } from '@prisma/client'
 
 // ─────────────────────────────────────────────────────────────
@@ -323,12 +324,20 @@ export async function signalAccount(
         const hash = chainHash('GENESIS', 'DELETED', user.id, 'null')
         await db.accountLedger.update({ where: { id: keep.id }, data: { prevHash: 'GENESIS', hash } })
       }
+      // REMOTE VAULT RELAY — tombstones must reach the operator machine too:
+      // a deleted account must not be resurrectable from the remote copy
+      // (same GDPR policy as removeDiskSnapshot's external-mirror purge).
+      relayAccountSignal('DELETED', null, user.id, user.username)
       return
     }
     const snap = buildSnapshot(user)
     const payload = JSON.stringify(snap)
     await appendLedger(user.id, user.username, kind, payload)
     await writeDiskSnapshot(snap)
+    // REMOTE VAULT RELAY — push the sealed snapshot to the operator machine
+    // (UCXP_REMOTE_VAULT_URL). Fire-and-forget: relay outages never slow
+    // registration or break durability here.
+    relayAccountSignal(kind, snap, user.id, user.username)
   } catch (err) {
     // Durability must never break the request that triggered it.
     console.error('[DURABILITY] signal failed:', err)
@@ -372,7 +381,7 @@ export async function restoreFromSnapshot(snap: AccountSnapshot): Promise<User> 
   return user
 }
 
-function validSnapshot(snap: AccountSnapshot | null): snap is AccountSnapshot {
+export function validSnapshot(snap: AccountSnapshot | null): snap is AccountSnapshot {
   // Accept BOTH password-hash formats: legacy 'scrypt$salt$hash' and the
   // parameter-encoded 'scrypt2$N$r$p$salt$hash' issued since the S-1
   // hardening. Filtering on the legacy prefix alone silently skipped
