@@ -44,7 +44,7 @@ set lives in [`docs/screenshots/`](docs/screenshots).
 | ![Terms](docs/screenshots/04-terms.jpg) | ![Why UCXP](docs/screenshots/17-why-ucxp.jpg) |
 | **Terms of service** — the same wording the gate makes you accept | **Why UCXP** — the honest comparison, trade-offs included |
 | ![Chat with messages](docs/screenshots/09-chat-messages.jpg) | ![Screens gallery](docs/screenshots/16-screens-gallery.jpg) |
-| **A conversation** — reply threads, reactions, self-destruct timers | **Gallery** — the product tour, on the landing page |
+| **A conversation** — ciphertext bubble, delivery state, per-chat controls | **Gallery** — the product tour, on the landing page |
 | ![Mobile team door](docs/screenshots/22-mobile-signin-team.jpg) | ![Mobile personal door](docs/screenshots/21-mobile-signin-personal.jpg) |
 | **Team door at 390px** | **Personal door at 390px** |
 
@@ -182,6 +182,31 @@ Teams are a **separate identity universe** from consumer accounts:
 Data isolation is structural: separate tables, separate session cookie
 (`ucxp_team_session`), every query scoped by the session's `teamId`, and RLS on
 every exposed table denying `anon`/`authenticated` direct access to personal data.
+
+The database is not asked to trust the API. Membership is answered by a
+`SECURITY DEFINER` function and every policy is written against it, so a leaked
+anon key still returns nothing:
+
+```sql
+CREATE OR REPLACE FUNCTION public.ucxp_is_conversation_member(p_conversation_id text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public."TeamConversationMember" cm
+    JOIN public."TeamMember" m ON m."id" = cm."memberId"
+    WHERE cm."conversationId" = p_conversation_id
+      AND m."authUid" = public.ucxp_auth_uid()::text
+      AND m."status" = 'ACTIVE'
+  )
+$$;
+
+CREATE POLICY "team_conversation_select_member" ON public."TeamConversation"
+  FOR SELECT TO authenticated USING (public.ucxp_is_conversation_member("id"));
+```
+
+`tests/rls-policies.mjs` runs 39 assertions as the `authenticated` role against a
+real PostgreSQL instance — including the two that catch a re-granted
+table-wide `SELECT` on `Profile`.
 
 ## Tests
 
