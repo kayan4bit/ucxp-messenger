@@ -99,7 +99,11 @@ interface SocketUserData {
 
 // ── Server setup ────────────────────────────────────────────
 
-const PORT = 3005 // hardcoded by gateway contract — do NOT use env
+// The client contract pins the URL marker at 3005 (?XTransformPort=3005), but
+// where the relay BINDS is configurable: on hosts where 3005 is already taken
+// the gateway forwards marker 3005 to a different local port. Default is and
+// stays 3005, so every standard deployment is unchanged.
+const PORT = Number(process.env.UCXP_REALTIME_PORT || 3005)
 // Overridable so the relay can be pointed at the web app on another host/port
 // (multi-host deploys, and the auth-timeout regression test).
 const AUTH_API_URL =

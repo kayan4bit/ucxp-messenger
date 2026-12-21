@@ -26,6 +26,11 @@ import path from 'node:path'
 const PORT = Number(process.env.PORT || 7860)
 const HOST = process.env.HOST || '0.0.0.0'
 const APP_PORT = Number(process.env.UCXP_APP_PORT || 3000)
+// The realtime *marker* is the value browsers and tests put in the URL
+// (?XTransformPort=3005) — it is part of the client contract and stays 3005.
+// The realtime *bind port* is where the relay actually listens; both default
+// to 3005 and only diverge on hosts where 3005 is already taken.
+const REALTIME_MARKER = Number(process.env.UCXP_REALTIME_MARKER || 3005)
 const REALTIME_PORT = Number(process.env.UCXP_REALTIME_PORT || 3005)
 const APP_HOST = '127.0.0.1'
 
@@ -131,9 +136,9 @@ function targetPortFor(req) {
   const queryAt = raw.indexOf('?')
   if (queryAt !== -1) {
     const params = new URLSearchParams(raw.slice(queryAt + 1))
-    if (params.get('XTransformPort') === String(REALTIME_PORT)) return REALTIME_PORT
+    if (params.get('XTransformPort') === String(REALTIME_MARKER)) return REALTIME_PORT
   }
-  if (String(req.headers['x-transform-port'] || '') === String(REALTIME_PORT)) return REALTIME_PORT
+  if (String(req.headers['x-transform-port'] || '') === String(REALTIME_MARKER)) return REALTIME_PORT
   return APP_PORT
 }
 

@@ -412,6 +412,21 @@ The password is never in this repository and never in the Space's build logs.
 Fetch it from the Supabase dashboard (Project Settings → Database) and paste it
 into the Space's secret store, not into a commit, an issue, or a chat message.
 
+### Pooler TLS: `SELF_SIGNED_CERT_IN_CHAIN` against `*.pooler.supabase.com`
+
+The IPv4 transaction/session poolers present a certificate signed by the
+**Supabase Root 2021 CA** — a private root that Node's bundled trust store does
+not contain. With `sslmode=require` the pg driver / Prisma adapter verifies the
+presented chain, so the first database query fails with
+`Error opening a TLS connection: self-signed certificate in certificate chain`.
+This is a trust-store issue, not a MITM: port 443 traffic shows real public CAs,
+only the pooler's private root is missing. Fix — point `NODE_EXTRA_CA_CERTS` at
+Supabase's published CA bundle (`https://supabase.com/prod-ca-2021.crt`, or the
+chain captured from the pooler itself) in the host's environment settings; no
+code change is needed and `sslmode=require` semantics are preserved. Hosts whose
+base images already carry the CA (or direct `db.<ref>.supabase.co:5432`
+connections over IPv6) are unaffected.
+
 After the secrets are set, the deploy is only half done: migrations must run
 once against the same database (§9), and `/api/health` must report
 `status: "ok"` with `database` and `schema` both `ok`. A 503 with
