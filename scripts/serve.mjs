@@ -17,7 +17,7 @@
 // `/?XTransformPort=3005`, exactly as it did behind the Caddy gateway.
 // ─────────────────────────────────────────────────────────────
 
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
@@ -43,6 +43,17 @@ const standalone = [
 ].find((candidate) => existsSync(candidate))
 const realtimeEntry = path.join(root, 'mini-services', 'erkama-realtime', 'index.ts')
 const tsxBin = path.join(root, 'node_modules', '.bin', 'tsx')
+
+// Zero-touch migrations (UCXP_AUTO_MIGRATE=1) run here, in the entrypoint,
+// because the standalone server cannot see the Prisma CLI: only the repo root
+// that launched this script has node_modules. Runs before the app binds.
+if (process.env.UCXP_AUTO_MIGRATE === '1') {
+  const migrate = path.join(root, 'scripts', 'migrate-if-enabled.mjs')
+  if (existsSync(migrate)) {
+    const res = spawnSync(process.execPath, [migrate], { stdio: 'inherit', env: process.env })
+    if (res.status !== 0) log('migration step exited non-zero — continuing; /api/health reports the schema state')
+  }
+}
 
 const children = []
 

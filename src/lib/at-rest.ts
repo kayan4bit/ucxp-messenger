@@ -76,6 +76,17 @@ function envKey(): Buffer | null {
   return createHash('sha256').update(raw, 'utf8').digest()
 }
 
+/**
+ * Where the seal key comes from. 'disk' means the key is generated into
+ * db/.machine-key, which an ephemeral host loses on every redeploy — every
+ * value sealed with it (remote vault snapshots, TOTP secrets, durability
+ * snapshots) becomes unreadable. Surfaced by /api/health so the failure is
+ * visible before it happens instead of after.
+ */
+export function atRestKeySource(): 'env' | 'disk' {
+  return envKey() ? 'env' : 'disk'
+}
+
 function machineKey(): Buffer {
   if (cachedKey) return cachedKey
   const fromEnv = envKey()

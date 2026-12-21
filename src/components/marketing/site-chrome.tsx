@@ -41,6 +41,9 @@ export function SiteHeader() {
         <Link href="/about" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           About
         </Link>
+        <Link href="/investors" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          Investors
+        </Link>
       </nav>
 
       <div className="flex items-center gap-2">
@@ -98,6 +101,9 @@ export function SiteFooter() {
             <li><Link className="hover:text-[#0078fc]" href="/terms">Terms of Service</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/security">Security model</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/status">System status</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/changelog">Changelog</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/press">Press &amp; brand</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/investors">Investors</Link></li>
           </ul>
         </div>
       </div>

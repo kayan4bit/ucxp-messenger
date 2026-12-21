@@ -1,31 +1,90 @@
-# UCXP MESSENGER — Render
-# Free plan instances sleep after ~15 min idle and have NO persistent
-# disk; everything therefore runs statelessly (Postgres only).
-# Migrations are manual: `npx prisma migrate deploy` with DIRECT_URL.
+# UCXP MESSENGER — Render Blueprint (zero-touch)
+#
+# Deploy with: Render Dashboard → New → Blueprint → pick this repository.
+# Render then, without any further input from you:
+#
+#   1. creates the PostgreSQL instance below,
+#   2. injects DATABASE_URL / DIRECT_URL from it into the web service,
+#   3. generates a stable UCXP_AT_REST_KEY and UCXP_SYNC_TOKEN,
+#   4. builds, boots, and applies the versioned Prisma migrations on first
+#      boot (UCXP_AUTO_MIGRATE=1 → `prisma migrate deploy`, never `db push`),
+#   5. passes the /api/health readiness check only once the database answers
+#      and the schema exists.
+#
+# Honest caveats about the free plan:
+#   • Free web services sleep after ~15 minutes idle; the first request after
+#     that takes a few seconds to wake. Upgrade to `starter` to remove it.
+#   • Free PostgreSQL is time-limited and is deleted when it expires, taking
+#     the data with it. For anything you intend to keep, upgrade the database
+#     or point DATABASE_URL/DIRECT_URL at Supabase (see README).
+#   • A free instance has 512 MB RAM; a Next 16 production build can be tight.
+#     If the build is killed for memory, switch the service plan to `starter`.
+#
+# Everything here is stateless: no disk, no volume, no local files. Accounts
+# and messages live in PostgreSQL only.
+
+databases:
+  - name: ucxp-postgres
+    databaseName: ucxp
+    user: ucxp
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+
 services:
   - type: web
     name: ucxp-messenger
     runtime: node
     plan: free
     region: frankfurt
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /api/health
     buildCommand: npm ci && npx prisma generate && npm run build
     startCommand: npm start
-    healthCheckPath: /api/health
-    autoDeploy: true
+    # On paid plans you can move the migration out of the boot path:
+    #   preDeployCommand: npx prisma migrate deploy
+    # Free instances do not support pre-deploy commands, which is exactly why
+    # UCXP_AUTO_MIGRATE exists below.
     envVars:
       - key: NODE_ENV
         value: production
       - key: NEXT_TELEMETRY_DISABLED
         value: "1"
+
+      # ── database, wired from the instance above ──
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: ucxp-postgres
+          property: connectionString
       - key: DIRECT_URL
-        sync: false
-      - key: UCXP_SYNC_TOKEN
-        sync: false
+        fromDatabase:
+          name: ucxp-postgres
+          property: connectionString
+      # Apply versioned migrations on boot (idempotent; no-op once current).
+      - key: UCXP_AUTO_MIGRATE
+        value: "1"
+
+      # ── generated once, stable for the life of the service ──
+      # Losing this key makes every sealed value unreadable (TOTP secrets,
+      # remote vault snapshots), so it must never be rotated casually.
       - key: UCXP_AT_REST_KEY
-        sync: false
+        generateValue: true
+      # Operator-only endpoints (/api/account/durability, /api/self-heal).
+      - key: UCXP_SYNC_TOKEN
+        generateValue: true
+
+      # ── optional: browser-safe Supabase client ──
+      # Only the publishable key belongs here. Never a service-role key.
       - key: NEXT_PUBLIC_SUPABASE_URL
         sync: false
       - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+
+      # ── optional: push notifications ──
+      - key: UCXP_VAPID_PUBLIC_KEY
+        sync: false
+      - key: UCXP_VAPID_PRIVATE_KEY
+        sync: false
+      - key: UCXP_VAPID_SUBJECT
         sync: false

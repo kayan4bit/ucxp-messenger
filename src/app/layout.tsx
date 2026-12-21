@@ -3,7 +3,9 @@ import { DegradedBanner } from '@/components/shell/degraded-banner'
 import './globals.css'
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://ucxpmessenger.space-z.ai'),
+  // Hosts differ (Space, Render, Railway, self-hosted), and canonical/OG URLs
+  // must follow the host that is actually serving. UCXP_PUBLIC_ORIGIN wins.
+  metadataBase: new URL(process.env.UCXP_PUBLIC_ORIGIN || 'https://ucxpmessenger.space-z.ai'),
   title: 'UCXP MESSENGER BY KAYAN ERKAMA — Zero-Trust E2EE Chat',
   description:
     'UCXP MESSENGER: a zero-trust, end-to-end encrypted messenger. Made by the UCXP PROJECT and GHOST PROJECT — Kayan Erkama.',

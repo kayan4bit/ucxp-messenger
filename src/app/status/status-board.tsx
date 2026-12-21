@@ -98,6 +98,16 @@ function rowsFrom(payload: HealthPayload | null): Row[] {
       tone: toneFor(config.directUrl),
     },
     {
+      id: 'atrest',
+      label: 'Seal key (UCXP_AT_REST_KEY)',
+      what:
+        config.atRestKey === 'ephemeral-disk'
+          ? 'The key is generated into the container filesystem. On a host without a persistent disk, everything sealed with it becomes unreadable after a redeploy.'
+          : 'Sealed values (TOTP secrets, vault snapshots) use a key supplied by the environment, so a redeploy cannot orphan them.',
+      value: config.atRestKey === 'ephemeral-disk' ? 'ephemeral-disk' : (config.atRestKey ?? 'unknown'),
+      tone: config.atRestKey === 'ephemeral-disk' ? 'warn' : toneFor(config.atRestKey),
+    },
+    {
       id: 'uploads',
       label: 'Attachment storage',
       what:
