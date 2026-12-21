@@ -39,6 +39,14 @@ set lives in [`docs/screenshots/`](docs/screenshots).
 | **Mobile** — 390px, same app, no layout breaks | **Demo section** — the recording, on the landing page |
 | ![About](docs/screenshots/02-about.jpg) | ![Privacy](docs/screenshots/03-privacy.jpg) |
 | **About** | **Privacy policy** |
+| ![Personal sign-up](docs/screenshots/06-signup-personal.jpg) | ![Team sign-up](docs/screenshots/08-signup-team.jpg) |
+| **Personal sign-up** — one form, no email field anywhere | **Team sign-up** — the creator becomes the workspace's single manager |
+| ![Terms](docs/screenshots/04-terms.jpg) | ![Why UCXP](docs/screenshots/17-why-ucxp.jpg) |
+| **Terms of service** — the same wording the gate makes you accept | **Why UCXP** — the honest comparison, trade-offs included |
+| ![Chat with messages](docs/screenshots/09-chat-messages.jpg) | ![Screens gallery](docs/screenshots/16-screens-gallery.jpg) |
+| **A conversation** — reply threads, reactions, self-destruct timers | **Gallery** — the product tour, on the landing page |
+| ![Mobile team door](docs/screenshots/22-mobile-signin-team.jpg) | ![Mobile personal door](docs/screenshots/21-mobile-signin-personal.jpg) |
+| **Team door at 390px** | **Personal door at 390px** |
 
 Two doors, two products: the personal surface is light and blue, the team surface is ink and
 violet with `username@team` handles and a single manager. They never share a form, a cookie or a

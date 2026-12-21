@@ -148,4 +148,13 @@ echo "💡 按 Ctrl+C 停止所有服务"
 echo ""
 
 # Caddy 作为主进程运行
-exec caddy run --config Caddyfile --adapter caddyfile
+if command -v caddy >/dev/null 2>&1; then
+    exec caddy run --config Caddyfile --adapter caddyfile
+fi
+
+# No gateway binary in the image: serve Next directly rather than exiting.
+# A container that execs a missing binary dies instantly, and the platform
+# reports that as a failed deploy with no further detail. Binding Next to the
+# gateway port keeps the space answering on the port the platform probes.
+echo "WARN: caddy not found — serving Next directly on port ${PORT:-3000}" >&2
+wait $NEXT_PID
