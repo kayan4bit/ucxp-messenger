@@ -18,6 +18,7 @@ import { db } from '@/lib/db'
 import { requireUser, HttpError, errorResponse, logSecurityEvent, assertBoundedBody } from '@/lib/auth'
 import { AddMemberBody, AddMemberResponse, RemoveMemberBody, RemoveMemberResponse } from '@/lib/contracts'
 import { writeGroupFile, purgeGroupFile } from '@/lib/entity-store'
+import { revokeRealtimeMembership } from '@/lib/realtime-revoke'
 import { isBlockedPair, getOrCreatePrivacy, audienceAllows } from '@/lib/privacy-server'
 
 async function getConversation(conversationId: string) {
@@ -200,6 +201,11 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const leavingUserId = targetUserId ?? me.id
     await db.conversationMember.deleteMany({ where: { conversationId: id, userId: leavingUserId } })
     await db.conversationKey.deleteMany({ where: { conversationId: id, forUserId: leavingUserId } })
+
+    // The row is gone, but the member's socket is still in the conversation
+    // room — and a socket in the room passes the relay's membership check.
+    // Evict now; the relay's TTL re-check is only the fallback.
+    await revokeRealtimeMembership(leavingUserId, id)
 
     const remaining = await db.conversationMember.count({ where: { conversationId: id } })
     if (remaining === 0) {

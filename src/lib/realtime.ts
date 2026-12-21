@@ -18,6 +18,7 @@ import type {
   CallStatePayload,
   GlyphPattern,
   GlyphPayload,
+  ConvRevokedPayload,
   MessageDTO,
   MessageNewPayload,
   PresencePayload,
@@ -39,6 +40,7 @@ export interface RealtimeHandlers {
   onPresence?: (data: PresencePayload) => void
   onVerified?: (data: VerifiedPayload) => void
   onGlyph?: (data: GlyphPayload) => void
+  onConversationRevoked?: (data: ConvRevokedPayload) => void
   onConnectChange?: (connected: boolean) => void
 }
 
@@ -122,6 +124,9 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
   s.on('erk:presence', (d) => handlers.onPresence?.(d))
   s.on('erk:verified', (d) => handlers.onVerified?.(d))
   s.on('erk:glyph', (d) => handlers.onGlyph?.(d))
+  // Server-side membership revocation: the relay has already removed this
+  // socket from the room, so the client must drop the thread immediately.
+  s.on('erk:conv:revoked', (d) => handlers.onConversationRevoked?.(d))
 
   // ── Call event fan-in → calls.ts registry ──
   s.on('erk:call:ring', (d) => callHandlers?.onCallRing?.(d))

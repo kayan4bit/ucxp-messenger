@@ -112,6 +112,13 @@ const AUTH_API_URL =
 // seconds to answer the FIRST /api/socket-auth after the app boots, and a
 // tighter window dropped otherwise-valid sockets.
 const AUTH_TIMEOUT_MS = 25_000 // complete 'erk:auth' within 25s or get dropped
+// How long a socket's room membership may be trusted without re-asking the
+// API. The room fast-path in isMember() is what made revocation invisible: a
+// kicked member still held conv:<id> in socket.rooms, so the check returned
+// early and refreshMembership() — the only thing that LEAVES revoked rooms —
+// never ran. Re-verification is now time-bounded, so a removal the app failed
+// to announce still lands within this window.
+const MEMBERSHIP_TTL_MS = Number(process.env.UCXP_MEMBERSHIP_TTL_MS || 20_000)
 
 // ── LIVE USER COUNTER push (relay → app) ─────────────────
 // engine.io owns this port with path '/' (plain HTTP cannot be served
@@ -423,6 +430,9 @@ io.on('connection', (socket: Socket) => {
   const userData = (): SocketUserData | null =>
     authed ? (socket.data as SocketUserData) : null
 
+  /** When this socket last re-verified membership against the API. */
+  let lastMembershipAt = Date.now()
+
   /** Re-fetch membership from the API (picks up brand-new conversations). */
   const refreshMembership = async (): Promise<SocketUserData | null> => {
     const user = userData()
@@ -458,12 +468,15 @@ io.on('connection', (socket: Socket) => {
   /** Authenticated AND a member of the conversation (auto-refreshes stale membership). */
   const isMember = async (conversationId: unknown): Promise<string | null> => {
     if (typeof conversationId !== 'string' || !authed) return null
-    // Fast-path on the ACTUAL socket rooms, not the auth-time snapshot array:
-    // refreshMembership now leaves revoked rooms, so socket.rooms reflects
-    // reality — a kicked member's sends are denied on their very next message
-    // instead of until the next snapshot miss or reconnect.
-    if (socket.rooms.has(`conv:${conversationId}`)) return conversationId
+    // Fast-path on the ACTUAL socket rooms, but only while the answer is fresh.
+    // Without the TTL this returned early forever after a removal, because a
+    // kicked socket keeps its room until refreshMembership() leaves it — and
+    // that only ran when the socket was NOT in the room. Time-bounding the
+    // trust makes every send re-check membership at least once per window.
+    const fresh = Date.now() - lastMembershipAt < MEMBERSHIP_TTL_MS
+    if (fresh && socket.rooms.has(`conv:${conversationId}`)) return conversationId
     const refreshed = await refreshMembership()
+    lastMembershipAt = Date.now()
     return refreshed?.conversationIds.includes(conversationId) ? conversationId : null
   }
 
@@ -1037,6 +1050,63 @@ io.engine.on('connection_error', (err) => {
 
 // ── Listen (port hardcoded per gateway contract) ────────────
 
+// ── Internal control plane: instant membership revocation ───
+// engine.io owns PORT and answers every request on it, so this gets its own
+// listener. The TTL above bounds the damage of a missed revocation; this makes
+// it immediate. It is DISABLED unless a token is configured — an unauthenticated
+// revoke endpoint would let anyone evict anyone.
+const CONTROL_PORT = Number(process.env.UCXP_REALTIME_CONTROL_PORT || PORT + 1)
+const REVOKE_TOKEN = process.env.UCXP_REVOKE_TOKEN || resolveSyncToken()
+
+const controlServer = createServer((req, res) => {
+  const send = (code: number, payload: unknown) => {
+    res.writeHead(code, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(payload))
+  }
+  if (!REVOKE_TOKEN) return send(503, { error: 'REVOKE DISABLED — NO TOKEN CONFIGURED' })
+  if (req.method !== 'POST' || !req.url?.startsWith('/revoke')) return send(404, { error: 'NOT FOUND' })
+  if (req.headers['x-erkama-revoke-token'] !== REVOKE_TOKEN) return send(403, { error: 'FORBIDDEN' })
+
+  let body = ''
+  req.on('data', (chunk) => {
+    body += chunk
+    if (body.length > 4096) req.destroy()
+  })
+  req.on('end', () => {
+    let parsed: { userId?: unknown; conversationId?: unknown } | null = null
+    try {
+      parsed = JSON.parse(body)
+    } catch {
+      return send(400, { error: 'INVALID JSON' })
+    }
+    const userId = typeof parsed?.userId === 'string' ? parsed.userId : ''
+    const conversationId = typeof parsed?.conversationId === 'string' ? parsed.conversationId : ''
+    if (!userId || !conversationId) return send(400, { error: 'userId AND conversationId REQUIRED' })
+
+    let evicted = 0
+    for (const [, peer] of io.sockets.sockets) {
+      const data = peer.data as SocketUserData | undefined
+      if (!data || data.userId !== userId) continue
+      peer.leave(`conv:${conversationId}`)
+      if (Array.isArray(data.conversationIds)) {
+        data.conversationIds = data.conversationIds.filter((id) => id !== conversationId)
+      }
+      peer.emit('erk:conv:revoked', { conversationId })
+      evicted++
+    }
+    console.log(`[ERKAMA REALTIME] revoked user=${userId} conv=${conversationId} sockets=${evicted}`)
+    send(200, { ok: true, evicted })
+  })
+})
+
+if (REVOKE_TOKEN) {
+  controlServer.listen(CONTROL_PORT, () => {
+    console.log(`[ERKAMA REALTIME] revoke control listening on :${CONTROL_PORT}`)
+  })
+} else {
+  console.warn('[ERKAMA REALTIME] revoke control DISABLED — set UCXP_REVOKE_TOKEN (or UCXP_SYNC_TOKEN)')
+}
+
 httpServer.listen(PORT, () => {
   console.log('[ERKAMA REALTIME] listening on :3005')
 })
@@ -1046,6 +1116,7 @@ httpServer.listen(PORT, () => {
 const shutdown = (signal: string) => {
   console.log(`[ERKAMA REALTIME] received ${signal}, shutting down...`)
   io.close()
+  controlServer.close()
   httpServer.close(() => {
     console.log('[ERKAMA REALTIME] closed')
     process.exit(0)

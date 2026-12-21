@@ -16,6 +16,9 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'crypto'
+import { assertTestDatabase } from './_guard.mjs'
+assertTestDatabase('rls-policies.mjs')
+
 
 // Same connection strategy as the production runtime (src/lib/db.ts):
 // the pg driver adapter, explicit pool params (a connectionString would

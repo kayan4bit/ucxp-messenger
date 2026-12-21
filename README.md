@@ -80,6 +80,9 @@ row.
 ## Features
 
 - **Client-side encryption** — the client implements key agreement, per-conversation ratcheting, authenticated ciphertexts and a password-sealed key vault. Review `docs/ENCRYPTION.md`; this is not a claim of independent verification or Signal equivalence.
+- **Honest security limits** — protocol guarantees, the IP Shield's real scope and the realtime revocation model are spelled out in `docs/SECURITY-PROPERTIES.md`.
+- **Revocation is immediate** — removing a member evicts their live socket (`erk:conv:revoked`) and re-verification is time-bounded; see `docs/SECURITY-PROPERTIES.md`.
+- **Tests can't silently hit production** — suites that create accounts abort unless `DATABASE_URL` is local or `UCXP_ALLOW_REMOTE_TESTS=1` is set.
 - **Encrypted calls** — WebRTC audio/video with call anonymizer and optional face blur.
 - **Privacy system** — client-side face engine (blur/pixelate), image/video anonymizers, metadata stripping, PII guard, ghost mode, IP shield, per-surface read receipts / typing / presence toggles, privacy curtain.
 - **Account security** — sessions with live Security Monitor, TOTP 2FA, device pairing via QR, key transparency, remote session revocation.
