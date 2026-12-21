@@ -61,15 +61,30 @@ export const db = globalForPrisma.prisma ?? createClient()
 // Reuse one Prisma client across Next.js route bundles and hot reloads.
 globalForPrisma.prisma = db
 
-/** Connect and verify PostgreSQL before boot hooks or API queries run. */
+/** Connect and verify PostgreSQL before boot hooks or API queries run.
+ *  Bounded retries: PgBouncer/supavisor cold accepts and VM network warm-up
+ *  can transiently refuse the very first connection — that must not abort a
+ *  whole deployment boot (an instrumentation failure kills the process).
+ *  The final error is rethrown so real misconfiguration still fails loudly. */
 export function ensureDatabaseReady(): Promise<void> {
   if (!globalForPrisma.prismaReady) {
     globalForPrisma.prismaReady = (async () => {
       if (!process.env.DATABASE_URL) {
         throw new Error('[DATABASE] DATABASE_URL must point to the Supabase PostgreSQL database')
       }
-      await db.$connect()
-      await db.$queryRaw`SELECT 1`
+      const attempts = 4
+      let lastErr: unknown
+      for (let i = 1; i <= attempts; i++) {
+        try {
+          await db.$connect()
+          await db.$queryRaw`SELECT 1`
+          return
+        } catch (err) {
+          lastErr = err
+          if (i < attempts) await new Promise((r) => setTimeout(r, 750 * i))
+        }
+      }
+      throw lastErr
     })()
   }
   return globalForPrisma.prismaReady

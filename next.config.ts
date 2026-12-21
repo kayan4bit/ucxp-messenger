@@ -2,9 +2,20 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Next 16 auto-generates its own AGENTS.md guidance on every dev boot,
+  // overwriting the repository's hand-written AGENTS.md (build/test/gotcha
+  // notes for agents). This repo owns that file — disable the generator.
+  agentRules: false,
   // The floating Next.js dev-tools "N" button overlaps the UI (gate card
   // on mobile) — dev-only chrome is not worth the visual noise.
   devIndicators: false,
+  // Next 16 also appends "Next.js upgrade reminders" into AGENTS.md on every
+  // dev boot (the <!-- BEGIN:nextjs-agent-upgrade --> block) — same problem,
+  // separate flag.
+  experimental: {
+    agentUpgrade: false,
+    turbopackMemoryEviction: "auto",
+  },
   // SECURITY (audit F-11): tsc is now CLEAN — the two legacy errors were
   // fixed properly (web-push `urgency` casing + NotificationOptions
   // augmentation in src/types/dom-notifications.d.ts). Type errors must
@@ -13,11 +24,6 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   reactStrictMode: false,
-  // Let Turbopack shed cached work when memory pressure rises in constrained
-  // deployment containers.
-  experimental: {
-    turbopackMemoryEviction: "auto",
-  },
   // ── SECURITY HEADERS (hardening pass) ─────────────────────
   // applied to every route including /api — defense in depth on top of the
   // app-level CSRF/same-origin guards in src/lib/auth.ts.
