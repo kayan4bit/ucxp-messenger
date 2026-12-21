@@ -35,6 +35,9 @@ export function SiteHeader() {
         <Link href="/#privacy" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Privacy
         </Link>
+        <Link href="/why" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          Why UCXP
+        </Link>
         <Link href="/about" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           About
         </Link>
