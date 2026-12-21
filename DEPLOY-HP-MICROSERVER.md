@@ -40,7 +40,7 @@ rsync -a --exclude node_modules --exclude .next ucxp-workspace/ server:~/ucxp/
 # 3. configure
 cd ~/ucxp
 cp .env.example .env
-nano .env                        # UCXP_SYNC_TOKEN: openssl rand -hex 32
+nano .env                        # DATABASE_URL, DIRECT_URL, UCXP_AT_REST_KEY, UCXP_SYNC_TOKEN
 
 # 4. start
 docker compose up -d --build
@@ -72,8 +72,12 @@ bunx prisma generate
 bun run build                                # standalone build
 cp .env.example .env && nano .env
 
-# run (tmux/systemd recommended)
-DATABASE_URL=file:$HOME/ucxp/db/custom.db bun .next/standalone/server.js &
+# run (tmux/systemd recommended) — PostgreSQL is required, SQLite is gone
+# DATABASE_URL = pooled connection (port 6543 on Supabase), DIRECT_URL = 5432
+export DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres'
+export DIRECT_URL='postgresql://postgres.<ref>:<password>@db.<ref>.supabase.co:5432/postgres'
+bunx prisma migrate deploy                    # once, before the first boot
+bun .next/standalone/server.js &
 cd mini-services/erkama-realtime && bun install && bun index.ts &
 cd ~/ucxp && caddy run --config Caddyfile &
 ```
@@ -85,7 +89,9 @@ A minimal systemd unit (`/etc/systemd/system/ucxp.service`):
 Description=UCXP Messenger
 After=network.target
 WorkingDirectory=/home/YOURUSER/ucxp
-Environment=DATABASE_URL=file:/home/YOURUSER/ucxp/db/custom.db
+Environment=DATABASE_URL=postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
+Environment=DIRECT_URL=postgresql://postgres.<ref>:<password>@db.<ref>.supabase.co:5432/postgres
+Environment=UCXP_AT_REST_KEY=<openssl rand -hex 32>
 ExecStart=/home/YOURUSER/.bun/bin/bun .next/standalone/server.js
 Restart=always
 

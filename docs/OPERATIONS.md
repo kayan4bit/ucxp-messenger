@@ -294,10 +294,18 @@ channel authorization (no Realtime usage is enabled), WebRTC/socket race fixes
    auth and using `Profile.authUid` only for accounts that opt in later. `Profile`
    exists with a nullable unique `authUid` and no trigger; nothing is linked until
    a verified decision is made. No mapping was invented.
-4. **Deployment not performed.** No Render/Railway/Vercel/Fly token is available in
-   this environment, and the live host must be pointed at the Supabase database
-   first. Once credentials exist: set the env names from §7, deploy, then run
-   `curl -fsS https://ucxpmessenger.space-z.ai/api/health`.
+4. **Live Space is down (412) — missing database secrets.** Checked on
+   2026-12-20: `https://ucxpmessenger.space-z.ai/` returns 412 with
+   `Function instance exited unexpectedly`; the captured log ends at
+   `ERROR: DATABASE_URL must be a PostgreSQL connection URL`. The guard has been
+   in place since commit `6b6bc67`, so the Space has failed this way since that
+   commit was deployed. Nothing in this environment can fix it: no Supabase
+   database password, service-role key, or host token exists here, and the only
+   connection text supplied was the `[YOUR-DATABASE-PASSWORD]` template. Set
+   `DATABASE_URL` (6543) and `DIRECT_URL` (5432) in the Space's secret store, run
+   §9 once, then `curl -fsS https://ucxpmessenger.space-z.ai/api/health` must
+   return 200 with `database` and `schema` both `ok`. Code is pushed to `main`
+   (`df69aff`); no further deploy step is available from here.
 5. **Pre-existing hardcoded fallback key:** `src/app/api/media/gifs/route.ts` has a
    public Giphy demo key as a fallback. It predates this change and was left alone;
    move it to `GIF_GIPHY_KEY` and rotate it.
@@ -385,3 +393,27 @@ Verified locally in this repository: the full stack behind `scripts/serve.mjs`
 on `:7860` — `/api/health` 200, `/` 200, 39/39 RLS assertions, 75/75 HTTP e2e
 assertions, and the realtime smoke test (`tests/realtime.mjs`: socket connects
 through the gateway, relay rejects an invalid session token).
+
+### Diagnosing a Space that answers 412
+
+A 412 from `https://<space>.space-z.ai/` is the platform reporting that the
+container exited — the app never saw the request. Read the JSON body's `Logs`
+field first; the useful line is the last one. The guards in
+`.zscripts/start.sh` fail fast on purpose, because booting without a database
+is exactly how accounts and messages get lost:
+
+| Last log line | Meaning | Fix |
+| --- | --- | --- |
+| `ERROR: DATABASE_URL must be a PostgreSQL connection URL` | variable missing, empty, or still a `file:`/SQLite URL | set `DATABASE_URL` to the pooled Supabase URI (port 6543) |
+| `ERROR: DIRECT_URL must be configured for Prisma migrations` | migration URL missing | set `DIRECT_URL` to the 5432 URI |
+| `[DATABASE] DATABASE_URL must point to the Supabase PostgreSQL database` | variable present but the boot hook cannot connect | check the password, project ref, and that the database is not paused |
+
+The password is never in this repository and never in the Space's build logs.
+Fetch it from the Supabase dashboard (Project Settings → Database) and paste it
+into the Space's secret store, not into a commit, an issue, or a chat message.
+
+After the secrets are set, the deploy is only half done: migrations must run
+once against the same database (§9), and `/api/health` must report
+`status: "ok"` with `database` and `schema` both `ok`. A 503 with
+`database: "error"` means the URI is wrong; a 503 with `schema: "error"` means
+the tables are missing.
