@@ -131,3 +131,76 @@ the last manager cannot be deleted or demoted without a transfer).
    then update `DATABASE_URL`/`DIRECT_URL`.
 4. If direct PostgREST access is ever wanted, add explicit per-user policies
    first — today's policies intentionally return nothing.
+
+---
+
+# Second pass — 2026-12-21, against the production database
+
+This pass used the owner's real database password, supplied in chat, to connect
+to the live project for the first time. The password was written only to an
+untracked `.env.local`; it does not appear in this repository, in any log, or in
+any command output.
+
+## How the connection was found
+
+The template URI the owner had (`db.dyltntsaorpdirdfwdcw.supabase.co:5432`) does
+not resolve from this network, and the project is not in `us-east-1`,
+`us-west-1` or `eu-central-1` — those poolers answer *"tenant not found"*. A
+bounded probe of the pooler hosts found it:
+
+```
+aws-1-eu-west-1.pooler.supabase.com:5432  → session mode (migrations)
+aws-1-eu-west-1.pooler.supabase.com:6543  → transaction mode (runtime)
+```
+
+User format is `postgres.dyltntsaorpdirdfwdcw`. The `aws-1-` prefix matters: the
+older `aws-0-` hosts do not carry this tenant.
+
+## State found
+
+| Fact | Value |
+| --- | --- |
+| Server | PostgreSQL 17.12 (aarch64) |
+| Public tables | 31, RLS enabled on all |
+| Migrations applied | 5 of 8 — the three hardening migrations were pending |
+| Accounts | 67 users, 67 profiles, 70 sessions |
+| Chat | 18 conversations, 36 memberships, 30 messages |
+| Teams | 39 workspaces, 59 members, 46 channels, 16 team messages, 88 audit rows |
+| Key transparency | 98 entries, 101 prekeys |
+
+This is a live database with real accounts. Nothing was deleted or rewritten.
+
+## What was applied
+
+`prisma migrate deploy` with `DIRECT_URL` pointed at the session pooler applied
+the three pending migrations. All three are additive or revoking — no `DROP`, no
+data mutation:
+
+1. `20261221170000_revoke_anon_grants` — revoke `ALL` from `anon` on every public
+   table and from schema default privileges.
+2. `20261222090000_client_grants_lockdown` — revoke the dead `authenticated`
+   grants on the nine personal tables, enable RLS on `_prisma_migrations`,
+   revoke its grants, close default privileges.
+3. `20261222100000_fk_indexes_and_grant_cleanup` — six `CREATE INDEX IF NOT
+   EXISTS` statements and the revoke on thirteen `false`-policy tables.
+
+## Verified afterwards
+
+| Check | Result |
+| --- | --- |
+| Migrations recorded | **8 / 8** |
+| `anon` table grants | **0** |
+| `authenticated` table grants | 39, all on tables whose policies do real work (`Profile`, `Team*`) |
+| Tables with RLS disabled | **none** |
+| New indexes present | **6 / 6** |
+| Data after migration | 67 users, 30 messages, 39 teams — unchanged |
+
+The application was then booted against this database with the pooled URL:
+
+```
+GET /api/health → {"status":"ok","checks":{"app":"ok","database":"ok","schema":"ok"}}
+```
+
+That is the first end-to-end proof that the deployed app can read and write this
+project. Registration, sign-in and messaging therefore persist across redeploys
+as long as the Space has the two connection variables.

@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: 'https://ucxpmessenger.space-z.ai/', lastModified: now, changeFrequency: 'weekly', priority: 1 },
     { url: 'https://ucxpmessenger.space-z.ai/why', lastModified: now, changeFrequency: 'monthly', priority: 0.9 },
+    { url: 'https://ucxpmessenger.space-z.ai/team', lastModified: now, changeFrequency: 'monthly', priority: 0.9 },
     { url: 'https://ucxpmessenger.space-z.ai/about', lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
     { url: 'https://ucxpmessenger.space-z.ai/security', lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
     { url: 'https://ucxpmessenger.space-z.ai/status', lastModified: now, changeFrequency: 'daily', priority: 0.5 },

@@ -32,6 +32,17 @@ served on the marketing site at `/demo/ucxp-demo.mp4`.
 
 ## Screens
 
+Fresh captures of the current build (1440x900, real data from a seeded workspace):
+
+| | |
+| --- | --- |
+| ![Landing](docs/screenshots/landing-hero.png) | ![Teams](docs/screenshots/team-landing.png) |
+| Landing page | `/team` — the Teams landing page |
+| ![Manager console](docs/screenshots/manager-console.png) | ![Team chat](docs/screenshots/team-chat.png) |
+| Team Manager console | Team channel with live messages |
+
+
+
 Every screen below is captured from the running build (1280×800 desktop, 390×844 mobile). The full
 set lives in [`docs/screenshots/`](docs/screenshots).
 
@@ -378,6 +389,7 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | env vars, migrations, multi-host deploys, teams, test evidence |
 | [docs/FREE-HOSTING.md](docs/FREE-HOSTING.md) | ten GitHub-deploy hosts, what each one costs you in constraints |
 | [docs/ZAI-DEPLOY-DIAGNOSIS.md](docs/ZAI-DEPLOY-DIAGNOSIS.md) | what the z.ai "problem deploying the code" page means and what to check |
+| [docs/ZAI-REBUILD-PROMPT.md](docs/ZAI-REBUILD-PROMPT.md) | copy-paste rebuild prompt, the five variables, and why the password stays out of the repo |
 | [docs/media/ucxp-demo.mp4](docs/media/ucxp-demo.mp4) | 55 s recording of the full sign-up-to-reply flow |
 | [docs/APK-BUILD.md](docs/APK-BUILD.md) | Android packaging |
 

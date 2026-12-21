@@ -29,7 +29,7 @@ export function SiteHeader() {
         <Link href="/#features" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Product
         </Link>
-        <Link href="/#teams" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/team" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Teams
         </Link>
         <Link href="/#themes" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
