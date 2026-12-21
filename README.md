@@ -33,8 +33,10 @@ set lives in [`docs/screenshots/`](docs/screenshots).
 | **Landing** — 3D hero, depth parallax, live session state | **Personal door** — light, blue, `username` + password |
 | ![Team sign-in](docs/screenshots/07-signin-team.jpg) | ![Team manager console](docs/screenshots/13-team-console.jpg) |
 | **Team door** — ink and violet, `username@team` | **Manager console** — one manager provisions every member |
-| ![Chat](docs/screenshots/09-chat-messages.jpg) | ![Mobile](docs/screenshots/20-mobile-landing.jpg) |
-| **Chat** — member-scoped, encrypted, ephemeral | **Mobile** — 390px, same app, no layout breaks |
+| ![Team chat](docs/screenshots/14-team-chat.jpg) | ![Personal messenger](docs/screenshots/09-chat-empty.jpg) |
+| **Team chat** — `#general`, manager-scoped, self-destruct pill | **Personal messenger** — empty state that explains the product |
+| ![Mobile](docs/screenshots/20-mobile-landing.jpg) | ![Demo](docs/screenshots/15-demo-video.jpg) |
+| **Mobile** — 390px, same app, no layout breaks | **Demo section** — the recording, on the landing page |
 | ![About](docs/screenshots/02-about.jpg) | ![Privacy](docs/screenshots/03-privacy.jpg) |
 | **About** | **Privacy policy** |
 

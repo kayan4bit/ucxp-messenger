@@ -33,6 +33,7 @@ import {
   Reply,
   Send,
   Settings2,
+  Sparkles,
   ShieldCheck,
   Square,
   Trash2,
@@ -565,6 +566,18 @@ export default function ChatPane({
 
   // ── composer state ──
   const [draft, setDraft] = React.useState('')
+  // AI drafting is opt-in per deployment: /api/ai/status decides whether the
+  // control exists at all, so an unconfigured host never shows a dead button.
+  const [aiEnabled, setAiEnabled] = React.useState(false)
+  const [aiBusy, setAiBusy] = React.useState(false)
+  React.useEffect(() => {
+    let alive = true
+    fetch('/api/ai/status', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d?.enabled) setAiEnabled(true) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
   const [selectedTtl, setSelectedTtl] = React.useState(0)
   const [imgBusy, setImgBusy] = React.useState(false)
   const [upload, setUpload] = React.useState<UploadPanelState | null>(null)
@@ -1319,6 +1332,42 @@ export default function ChatPane({
   )
   const isGroup = conv.type === 'GROUP'
 
+  // Draft a reply from the last few visible lines. The plaintext is already
+  // decrypted in this tab; it is handed to our own server, which forwards it
+  // to the deployment's provider. Nothing is stored on either side.
+  const draftWithAi = async () => {
+    if (aiBusy) return
+    setAiBusy(true)
+    try {
+      const recent = visibleMessages
+        .slice(-6)
+        .map((m) => {
+          const who = m.senderId === me?.id ? 'me' : users[m.senderId]?.displayName ?? 'them'
+          const body = thread?.plaintext[m.id] ?? ''
+          return body ? `${who}: ${body}` : ''
+        })
+        .filter(Boolean)
+        .join('\n')
+      const res = await fetch('/api/ai/assist', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          prompt: recent
+            ? `Conversation so far:\n${recent}\n\nDraft my next reply.`
+            : 'Draft a short, friendly opening message.',
+          tone: 'warm and concise',
+        }),
+      })
+      if (!res.ok) return
+      const data = (await res.json()) as { text?: string }
+      if (typeof data.text === 'string' && data.text) setDraft(data.text)
+    } catch {
+      // Silent: the composer keeps whatever the user typed.
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* LIQUID GLASS sheet — the backdrop material lives on a SIBLING
@@ -1451,7 +1500,7 @@ export default function ChatPane({
             // thread must never stagger-animate on open).
             const isFresh = Date.now() - new Date(m.createdAt).getTime() < 5000
             return (
-              <div key={m.id} className={`mb-3 ${isFresh ? 'lg-pop' : ''}`}>
+              <div key={m.id} className={`mb-3 ${isFresh ? 'lg-pop-msg' : ''}`}>
                 <ChatBubble
                   message={m}
                   plaintext={thread.plaintext[m.id]}
@@ -1555,6 +1604,18 @@ export default function ChatPane({
               {o.l}
             </button>
           ))}
+          {aiEnabled ? (
+            <button
+              type="button"
+              onClick={() => void draftWithAi()}
+              disabled={aiBusy}
+              title="Draft a reply with AI"
+              className="ml-auto inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-erk-dim transition-all hover:text-erk disabled:opacity-60 lg-chip"
+            >
+              <Sparkles size={12} aria-hidden />
+              {aiBusy ? 'Drafting…' : 'Draft'}
+            </button>
+          ) : null}
         </div>
 
         {/* WhatsApp-style reply quote bar */}

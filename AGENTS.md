@@ -73,3 +73,26 @@ public/browser-safe) · `UCXP_AT_REST_KEY` · `UCXP_SYNC_TOKEN` ·
 - `src/app/team/` — team sign-in/sign-up/console/chat.
 - `prisma/migrations/` — versioned SQL, including the RLS policies.
 - `docs/` — architecture, encryption, operations, verification reports.
+
+## Operational notes (session learnings)
+
+- **Boot must never die on a missing database.** `.zscripts/start.sh` and
+  `src/lib/db.ts` degrade instead of exiting; `/api/health` names the failing
+  check. A dead container is a 412 with no diagnosis — a live one explains
+  itself.
+- **Plain PostgreSQL needs the Supabase shim first.** Order is
+  `scripts/local-supabase-shim.sql` → `prisma migrate deploy`. Running the
+  shim *after* migrations re-grants table-wide SELECT and breaks the
+  column-level password-hash restriction; two RLS tests catch exactly that.
+- **`.lg-pop` had no CSS rule for a long time.** Entrance motion now lives at
+  the end of `src/app/globals.css` (`.lg-pop` for menus, `.lg-pop-msg` for
+  message rows), both disabled under `prefers-reduced-motion`.
+- **AI drafting is opt-in per deployment** (`UCXP_AI_BASE_URL` +
+  `UCXP_AI_API_KEY`). `/api/ai/status` gates the composer button so an
+  unconfigured host never renders a dead control.
+- **Showcase assets are real captures.** `docs/demo/` (mp4 + poster),
+  `docs/screenshots/` (curated, un-ignored in `.gitignore`), mirrored to
+  `public/demo` and `public/screens` for the landing page.
+- **Screenshot harness**: Playwright with `executablePath: /usr/bin/chromium`
+  and `--no-sandbox`; personal sign-up needs the terms switch clicked before
+  "Enter messenger" becomes enabled.

@@ -72,20 +72,24 @@ if [ -f "./next-service-dist/server.js" ]; then
     export NODE_ENV=production
     export PORT="${PORT:-3000}"
     export HOSTNAME="${HOSTNAME:-0.0.0.0}"
+    # Boot in degraded mode instead of exiting: a dead container answers 412
+    # with no diagnosis, while a live one serves the marketing pages and
+    # reports exactly which variable is missing at /api/health.
     case "${DATABASE_URL:-}" in
         postgres://*|postgresql://*) ;;
         *)
-            echo "ERROR: DATABASE_URL must be a PostgreSQL connection URL" >&2
-            exit 1
+            echo "WARN: DATABASE_URL is missing or is not a PostgreSQL URL." >&2
+            echo "WARN: starting in DEGRADED MODE — accounts and chat are unavailable." >&2
+            echo "WARN: set DATABASE_URL (pooled, port 6543) in the Space secrets." >&2
             ;;
     esac
 
     if [ -z "${DIRECT_URL:-}" ]; then
-        echo "ERROR: DIRECT_URL must be configured for Prisma migrations" >&2
-        exit 1
+        echo "WARN: DIRECT_URL is not set — migrations cannot run from this container." >&2
+        echo "WARN: apply migrations from a trusted machine before deploying." >&2
     fi
 
-    echo "🗄️  PostgreSQL is configured; migrations must be applied separately."
+    echo "🗄️  Database variables checked; migrations must be applied separately."
     
     # 后台启动 Next.js
     bun server.js &

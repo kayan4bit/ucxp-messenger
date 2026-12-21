@@ -16,7 +16,8 @@ const SHOTS = [
   { src: '/screens/signin-personal.jpg', title: 'Personal door', note: 'Light, blue, username + password' },
   { src: '/screens/signin-team.jpg', title: 'Team door', note: 'Ink and violet, username@team' },
   { src: '/screens/team-console.jpg', title: 'Manager console', note: 'Single manager provisions every member' },
-  { src: '/screens/chat.jpg', title: 'Chat', note: 'Member-scoped, encrypted, ephemeral' },
+  { src: '/screens/team-chat.jpg', title: 'Team chat', note: '#general, manager-scoped, self-destruct pill' },
+  { src: '/screens/chat-empty.jpg', title: 'Personal messenger', note: 'Empty state that explains the product' },
   { src: '/screens/mobile.jpg', title: 'Mobile', note: '390px, same app, no layout breaks' },
 ] as const
 
@@ -49,7 +50,6 @@ export function GallerySection() {
                 onClick={() => setActive(shot.src)}
                 className="block w-full overflow-hidden rounded-2xl bg-white text-left ring-1 ring-black/8 shadow-[0_24px_50px_-40px_rgba(20,45,90,0.8)] transition duration-300 motion-safe:hover:-translate-y-1 motion-safe:hover:shadow-[0_34px_60px_-38px_rgba(20,45,90,0.9)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078fc]"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={shot.src}
                   alt={`${shot.title} — UCXP Messenger`}
@@ -78,7 +78,6 @@ export function GallerySection() {
           className="fixed inset-0 z-50 grid place-items-center bg-[#0b1020]/80 p-4 backdrop-blur-sm"
           onClick={() => setActive(null)}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={active}
             alt="UCXP Messenger screenshot"
