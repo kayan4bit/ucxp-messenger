@@ -3,10 +3,10 @@
 // unhandled and Node exited, taking live updates down for every user until the
 // supervisor restarted the process.
 //
-//   node tests/relay-auth-timeout.mjs
+//   UCXP_REALTIME_PORT=3115 node tests/relay-auth-timeout.mjs
 //
-// Requires port 3005 (the relay's gateway-contract port) to be free, so stop
-// the gateway/serve.mjs first. Takes ~25s.
+// Binds the relay on UCXP_REALTIME_PORT (default 3005, the gateway-contract
+// port), which must be free. Takes ~25s.
 import { fileURLToPath } from 'node:url'
 import net from 'node:net'
 import { spawn } from 'node:child_process'
@@ -31,7 +31,8 @@ relay.on('exit', (code) => { exited = code })
 await new Promise((r) => setTimeout(r, 6000))
 if (exited !== null) { console.log('FAIL: relay exited before test', exited, out); process.exit(1) }
 
-const sock = io('http://127.0.0.1:3005', { transports: ['websocket'], reconnection: false })
+const PORT = Number(process.env.UCXP_REALTIME_PORT || 3005)
+const sock = io(`http://127.0.0.1:${PORT}`, { transports: ['websocket'], reconnection: false })
 await new Promise((r) => sock.on('connect', r))
 sock.emit('erk:auth', { token: 'deadbeef' })
 

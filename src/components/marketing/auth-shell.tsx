@@ -9,7 +9,7 @@
 
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { ArrowRight, KeyRound, ShieldCheck, Users } from 'lucide-react'
+import { ArrowRight, Building2, KeyRound, ShieldCheck, Users } from 'lucide-react'
 import s from './auth.module.css'
 
 export type AuthKind = 'personal' | 'team'
@@ -48,8 +48,8 @@ const COPY: Record<
       ['Single-manager control', 'Only the manager provisions, resets and removes.'],
       ['Strict isolation', 'No cross-reads between teams or personal accounts.'],
     ],
-    mockBubble: 'acme · #ops · 4 members',
-    mockChip: 'manager: alex',
+    mockBubble: 'alex@acme — provisioned by one manager.',
+    mockChip: '1 MANAGER',
   },
 }
 
@@ -72,12 +72,19 @@ export function AuthShell({
 }) {
   const copy = COPY[kind]
   const icons = [ShieldCheck, KeyRound, Users]
+  const isTeam = kind === 'team'
 
   return (
     <main className={s.page} data-kind={kind}>
       <div className={s.grain} aria-hidden />
       <div className={s.shell}>
-        <aside className={s.aside}>
+        <aside className={isTeam ? `${s.aside} ${s.asideTeam}` : s.aside}>
+          {isTeam ? (
+            <span className={s.badgeTeam}>
+              <Building2 width={13} height={13} strokeWidth={2.1} aria-hidden />
+              WORKSPACE DOOR — NOT A PERSONAL ACCOUNT
+            </span>
+          ) : null}
           <Link href="/" className={s.brand} aria-label="UCXP home">
             <span className={s.mark} aria-hidden>
               u

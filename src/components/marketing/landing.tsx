@@ -16,6 +16,7 @@ import { GallerySection } from '@/components/marketing/gallery-section'
 import { useEffect, useRef, useState } from 'react'
 import ThemesShowcase from '@/components/marketing/themes-showcase'
 import { SiteFooter, SiteHeader } from '@/components/marketing/site-chrome'
+import { LiveNetworkStrip } from '@/components/marketing/live-network'
 import s from '@/components/marketing/landing.module.css'
 
 /** Stroke icons — always render, unlike emoji glyphs in headless/older fonts. */
@@ -206,7 +207,7 @@ export default function Landing() {
         </div>
       )}
 
-      <main id="main">
+      <main id="main" className="flex-1">
         {/* ── HERO ─────────────────────────────────────────── */}
         <section ref={stageRef} className={`${s.stage} relative mx-auto w-full max-w-6xl px-5 pb-16 pt-6 sm:pt-10`}>
           <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
@@ -258,6 +259,9 @@ export default function Landing() {
                   </div>
                 ))}
               </dl>
+
+              {/* LIVE NETWORK — aggregate, public traction signals (investor view). */}
+              <LiveNetworkStrip />
             </div>
 
             <div className="relative flex justify-center lg:justify-end">
@@ -581,7 +585,62 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* ── FAQ ──────────────────────────────────────────── */}
+
         {/* ── FINAL CTA ────────────────────────────────────── */}
+        <section id="faq" className="mx-auto w-full max-w-4xl px-5 py-16">
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#0078fc]">Straight answers</p>
+          <h2 className="mt-3 text-3xl font-black tracking-tight">Frequently asked questions</h2>
+          <div className="mt-8 space-y-3">
+            {[
+              [
+                'Can the server read my messages?',
+                'No. Personal message bodies are encrypted in your browser before they leave it; the server stores ciphertext, an IV and a signature. It does see metadata — who talks to whom and when — and we say so plainly instead of pretending otherwise.',
+              ],
+              [
+                'What happens if I forget my password?',
+                'Your key vault is sealed with a key derived from your password, so there is no reset that could hand you your old keys. You can re-provision the identity, and your old ciphertexts legitimately no longer decrypt. That is the cost of a system with no plaintext copies.',
+              ],
+              [
+                'Is a team workspace end-to-end encrypted?',
+                'No — deliberately. Team channels are governed by a single manager who can enforce retention and remove members, which is only enforceable if the server can seal (and unseal) team message bodies at rest. Personal DMs keep full end-to-end encryption.',
+              ],
+              [
+                'How do team and personal accounts stay separate?',
+                'They live in separate tables, separate session cookies and separate code paths — a team member is never a row joined to personal conversations. A consumer session cannot touch team endpoints, and PostgreSQL row-level security denies client roles direct access to every table.',
+              ],
+              [
+                'What if the server goes down?',
+                'Canonical records live in Supabase PostgreSQL, not on a container disk. Sleeping, restarting or redeploying the app loses nothing; the public /api/health probe reports database and schema readiness at all times.',
+              ],
+              [
+                'Has the code been independently audited?',
+                'No independent audit yet, and we do not claim Signal-equivalent guarantees. The security model, the test suites that enforce it (RLS, HTTP, isolation, relay, ratchet) and the known limitations are documented in the repository for anyone to verify.',
+              ],
+            ].map(([q, a]) => (
+              <details key={q} className="group rounded-2xl border border-black/5 bg-white px-5 py-4 shadow-sm [&_summary::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[14.5px] font-extrabold text-[#18232f]">
+                  {q}
+                  <span
+                    aria-hidden="true"
+                    className="text-[#0078fc] transition-transform duration-200 group-open:rotate-45"
+                  >
+                    +
+                  </span>
+                </summary>
+                <p className="mt-2.5 text-[13.5px] leading-relaxed text-[#3c445e]">{a}</p>
+              </details>
+            ))}
+          </div>
+          <p className="mt-6 text-[13px] font-semibold text-[#667284]">
+            Want the full argument? Read{' '}
+            <Link href="/why" className="font-bold text-[#0078fc] underline">
+              why UCXP stands out
+            </Link>
+            .
+          </p>
+        </section>
+
         <section className="mx-auto w-full max-w-6xl px-5 py-16">
           <div className="relative overflow-hidden rounded-3xl bg-[#18232f] px-6 py-12 text-center shadow-[0_40px_80px_-40px_rgba(20,45,90,0.9)] sm:px-12">
             <div
