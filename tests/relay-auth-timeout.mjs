@@ -13,6 +13,20 @@ import { spawn } from 'node:child_process'
 import { io } from 'socket.io-client'
 
 const BLACKHOLE = 3999
+
+// The default 3005 is the gateway-contract port, so a developer with the app
+// already running (or two CI jobs on one box) collides on it. Pick a free port
+// unless the caller pinned one, and pass it to the relay the same way.
+async function freePort() {
+  const srv = net.createServer()
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r))
+  const { port } = srv.address()
+  await new Promise((r) => srv.close(r))
+  return port
+}
+if (!process.env.UCXP_REALTIME_PORT) {
+  process.env.UCXP_REALTIME_PORT = String(await freePort())
+}
 const sockets = []
 const hole = net.createServer((s) => sockets.push(s)) // accept, never reply
 await new Promise((r) => hole.listen(BLACKHOLE, '127.0.0.1', r))
