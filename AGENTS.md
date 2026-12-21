@@ -96,3 +96,11 @@ public/browser-safe) · `UCXP_AT_REST_KEY` · `UCXP_SYNC_TOKEN` ·
 - **Screenshot harness**: Playwright with `executablePath: /usr/bin/chromium`
   and `--no-sandbox`; personal sign-up needs the terms switch clicked before
   "Enter messenger" becomes enabled.
+- **Never let Next inherit the container's `HOSTNAME`.** `start.sh` used to
+  export `HOSTNAME="${HOSTNAME:-0.0.0.0}"`, and the shell always has `HOSTNAME`
+  set to the container name, so Next bound a single interface (10.x) while
+  Caddy proxied to `localhost:3000` — the gateway answered nothing, the health
+  check failed, and the platform reported a generic deploy failure while the
+  build was perfectly green. `HOSTNAME=0.0.0.0` is now unconditional. Verified
+  by unpacking a real `build.sh` artifact and booting it: `Local:
+  http://localhost:3000`, landing 200, `/api/health` honest.
