@@ -373,6 +373,7 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | [docs/ENCRYPTION.md](docs/ENCRYPTION.md) | E2EE design |
 | [docs/PRIVACY-SYSTEM.md](docs/PRIVACY-SYSTEM.md) | privacy engine |
 | [docs/DATABASE.md](docs/DATABASE.md) | storage model |
+| [docs/DATABASE-AUDIT.md](docs/DATABASE-AUDIT.md) | 31-table audit: RLS, grants, indexes, orphans, manager invariant |
 | [docs/API.md](docs/API.md) | API surface |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | env vars, migrations, multi-host deploys, teams, test evidence |
 | [docs/FREE-HOSTING.md](docs/FREE-HOSTING.md) | ten GitHub-deploy hosts, what each one costs you in constraints |
