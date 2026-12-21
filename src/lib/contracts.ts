@@ -497,6 +497,8 @@ export interface VerifiedC2SPayload { toUserId: string; byDisplayName: string }
 export interface VerifiedPayload { byUserId: string; byDisplayName: string }
 export interface GlyphC2SPayload { toUserId: string; pattern: GlyphPattern }
 export interface GlyphPayload { fromUserId: string; pattern: GlyphPattern }
+/** Emitted by the relay when this socket's membership was revoked server-side. */
+export interface ConvRevokedPayload { conversationId: string }
 
 /** client → server (listener-function form for socket.io typing) */
 export interface C2SEvents {
@@ -519,6 +521,7 @@ export interface S2CEvents {
   'erk:presence': (p: PresencePayload) => void
   'erk:verified': (p: VerifiedPayload) => void
   'erk:glyph': (p: GlyphPayload) => void
+  'erk:conv:revoked': (p: ConvRevokedPayload) => void
 }
 
 /** GET /api/socket-auth (Bearer token) — used by the realtime service to authenticate sockets. */

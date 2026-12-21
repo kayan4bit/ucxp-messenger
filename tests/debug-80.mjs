@@ -19,6 +19,9 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import pg from 'pg'
+import { assertTestDatabase } from './_guard.mjs'
+assertTestDatabase('debug-80.mjs')
+
 
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:7860'
 const ROOT = path.resolve(import.meta.dirname, '..')

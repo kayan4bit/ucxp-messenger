@@ -21,6 +21,7 @@
 //     through rtOnCallEvent().
 // ─────────────────────────────────────────────────────────────
 
+import { candidatePassesShield as passesShield } from '@/lib/ip-shield'
 import { create } from 'zustand'
 import type {
   CallKind,
@@ -345,39 +346,14 @@ const TURN_SERVERS: RTCIceServer[] =
 /** Full ICE fleet: STUN (direct/reflexive routes) + TURN (last resort, env opt-in). */
 const ICE_SERVERS: RTCIceServer[] = [...STUN_SERVERS, ...TURN_SERVERS]
 
-/**
- * Parse `<address>` and `typ <type>` out of an RFC 8224-ish candidate line:
- *   candidate:<foundation> <component> <transport> <priority> <address> <port> typ <type> ...
- */
-function candidateParts(line: string): { address: string; type: string } | null {
-  const m = /^candidate:\S+\s+\d+\s+\S+\s+\d+\s+(\S+)\s+\d+\s+typ\s+(\S+)/.exec(line)
-  return m ? { address: m[1], type: m[2] } : null
-}
-
-/**
- * IP SHIELD gate — LOOSENED (investor request: the old strict filter dropped
- * non-mDNS host candidates, which on networks where mDNS is disabled left
- * ZERO usable routes — the "relaxes the shield but that doesn't work" bug:
- * even after the relax toast fired, both peers still filtered each other's
- * recovered host candidates and the call never connected).
- *
- * NEW BEHAVIOR: every candidate type passes. Local IPs are still protected
- * because modern browsers (Chrome/Safari/Edge/Firefox) obfuscate host
- * candidates with mDNS `.local` names by default, srflx still hides the
- * LAN topology, and TURN relays carry only DTLS-SRTP ciphertext. The
- * shield's real guarantees (no IP logging server-side, usernames over
- * emails, relay metadata policy) are unchanged — only the ICE straitjacket
- * that broke connectivity is gone.
- */
 let shieldRelaxed = false
 
+/** IP Shield gate — see src/lib/ip-shield.ts for the rules and their limits. */
 export function candidatePassesShield(
   candidateLine: string | null | undefined,
   ipShield: boolean,
 ): boolean {
-  if (!ipShield) return true
-  void candidateLine // kept for signature compatibility (tests/tools)
-  return true // LOOSENED — see docblock above
+  return passesShield(candidateLine, ipShield, shieldRelaxed)
 }
 
 /**

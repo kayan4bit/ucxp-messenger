@@ -1,3 +1,5 @@
+import { assertTestDatabase } from './_guard.mjs'
+assertTestDatabase('team-e2e.mjs')
 // ─────────────────────────────────────────────────────────────
 // HTTP END-TO-END TESTS
 //

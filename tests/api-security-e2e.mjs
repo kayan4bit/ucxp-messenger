@@ -18,6 +18,9 @@ import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import pg from 'pg'
+import { assertTestDatabase } from './_guard.mjs'
+assertTestDatabase('api-security-e2e.mjs')
+
 
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:7860'
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL

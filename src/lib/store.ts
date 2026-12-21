@@ -2902,6 +2902,18 @@ async function postAuthInit(set: SetState, get: GetState) {
     onGlyph: ({ pattern }) => {
       get().triggerGlyph(pattern)
     },
+    onConversationRevoked: ({ conversationId }) => {
+      // The relay already dropped this socket from the room; mirror that
+      // locally so the thread cannot keep rendering or accepting input.
+      const st = get()
+      st.pushToast('info', 'YOU NO LONGER HAVE ACCESS TO THIS CONVERSATION')
+      const { [conversationId]: _revoked, ...threads } = st.threads
+      set({
+        conversations: st.conversations.filter((c) => c.id !== conversationId),
+        activeId: st.activeId === conversationId ? null : st.activeId,
+        threads,
+      })
+    },
   })
 
   // ── FULL LOGIN RESYNC ── every conversation, contact and the active

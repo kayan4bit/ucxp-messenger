@@ -446,3 +446,34 @@ once against the same database (§9), and `/api/health` must report
 `status: "ok"` with `database` and `schema` both `ok`. A 503 with
 `database: "error"` means the URI is wrong; a 503 with `schema: "error"` means
 the tables are missing.
+
+## Realtime membership revocation
+
+Removing a member from a group now revokes their live socket immediately.
+
+- The API calls the relay's private control listener after the membership
+  delete: `POST http://127.0.0.1:${UCXP_REALTIME_CONTROL_PORT ?? 3006}/revoke`
+  with `x-erkama-revoke-token: $UCXP_REVOKE_TOKEN`.
+- The relay force-leaves the socket from `conv:<id>` and emits
+  `erk:conv:revoked`; the client drops the thread and shows a notice.
+- Set the same `UCXP_REVOKE_TOKEN` for the app and the relay
+  (`openssl rand -hex 32`). Without it the control plane stays off and only
+  the TTL re-check applies.
+- `UCXP_MEMBERSHIP_TTL_MS` (default 20000) bounds how long a room membership
+  is trusted without asking the API. Lower it for stricter revocation at the
+  cost of more `/api/socket-auth` traffic.
+
+Verification: `npm run test:relay-revoke` (13 checks — member receives traffic,
+gets revoked, receives nothing afterwards, cannot inject).
+
+## Test suites refuse to write to a remote database
+
+`tests/_guard.mjs` aborts any suite that creates data when `DATABASE_URL` does
+not point at a local host. This exists because a "local" run wrote throwaway
+accounts into a live Supabase project once.
+
+    # disposable database
+    DATABASE_URL=postgresql://...@127.0.0.1:5432/ucxp npm run test:e2e
+
+    # explicit acknowledgement (writes real rows)
+    UCXP_ALLOW_REMOTE_TESTS=1 npm run test:e2e
