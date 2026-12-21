@@ -3,14 +3,20 @@
 User-agent: Googlebot
 Allow: /
 Disallow: /api/
-Disallow: /team/console
-Disallow: /team/chat
+Disallow: /chat
+Disallow: /app
+Disallow: /signin
+Disallow: /signup
+Disallow: /team/
 
 User-agent: Bingbot
 Allow: /
 Disallow: /api/
-Disallow: /team/console
-Disallow: /team/chat
+Disallow: /chat
+Disallow: /app
+Disallow: /signin
+Disallow: /signup
+Disallow: /team/
 
 User-agent: Twitterbot
 Allow: /
@@ -21,7 +27,10 @@ Allow: /
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /team/console
-Disallow: /team/chat
+Disallow: /chat
+Disallow: /app
+Disallow: /signin
+Disallow: /signup
+Disallow: /team/
 
 Sitemap: https://ucxpmessenger.space-z.ai/sitemap.xml

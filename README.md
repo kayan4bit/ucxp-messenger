@@ -47,6 +47,8 @@ set lives in [`docs/screenshots/`](docs/screenshots).
 | **A conversation** — ciphertext bubble, delivery state, per-chat controls | **Gallery** — the product tour, on the landing page |
 | ![Mobile team door](docs/screenshots/22-mobile-signin-team.jpg) | ![Mobile personal door](docs/screenshots/21-mobile-signin-personal.jpg) |
 | **Team door at 390px** | **Personal door at 390px** |
+| ![System status](docs/screenshots/18-status.jpg) | ![Security model](docs/screenshots/19-security.jpg) |
+| **System status** (`/status`) — live probe, one row per real check | **Security model** (`/security`) — mechanisms and limits, stated plainly |
 
 Two doors, two products: the personal surface is light and blue, the team surface is ink and
 violet with `username@team` handles and a single manager. They never share a form, a cookie or a
@@ -61,6 +63,8 @@ row.
 - **Media** — chunked encrypted uploads, shared-media galleries, GIF search, push notifications (VAPID).
 - **Six languages** — English, Nederlands, Deutsch, Türkçe, العربية, Русский.
 - **Installable PWA** — offline shell, background alerts.
+- **Public operations surface** — `/status` renders the same `/api/health` probe every host uses for readiness, one row per check (process, PostgreSQL round-trip, schema, pooled and direct URLs, attachment storage), refreshing every 30s. A green build is not evidence that the database answers; this page is.
+- **Security model page** — `/security` documents both encryption regimes (client-side E2EE for personal DMs, sealed-at-rest manager-governed team channels), scrypt parameters, session lifetimes and revocation, what metadata the server still sees, the database policies that back the claims, and the claims this project explicitly does *not* make.
 - **Two doors, one component** — `src/components/marketing/auth-shell.tsx` renders both sign-in surfaces from the same logic, but `data-kind="team"` switches it to a deliberately different identity: ink `#070b14`, violet `#8b6cff`, grid lines, workspace-window mock and `username@team` handles. Personal stays light and blue. New visitors start on the `silk` theme; the theme picker still offers all 31 themes.
 
 ## Stack
@@ -214,7 +218,7 @@ table-wide `SELECT` on `Profile`.
 npm run db:validate        # prisma schema validation
 npm run test:rls           # 39 assertions executed as the `authenticated` role
 npm run test:e2e           # 75 HTTP assertions against a running server
-node tests/api-security-e2e.mjs   # 37 isolation / deletion / team / RLS checks
+node tests/api-security-e2e.mjs   # 31 isolation / deletion / team / RLS checks
 node tests/relay-auth-timeout.mjs # relay survives a hung auth endpoint
 ```
 
@@ -253,6 +257,11 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
   `UCXP_UPLOAD_STORAGE=disk`) and only make sense on a host with a real volume.
   Without them, `/api/media/init|chunk|finalize` return 503 and small encrypted
   media is stored in Postgres.
+- The opt-in gate covers **reads as well as writes**. The durability reconcile
+  (boot pass and the operator-only `reconcile` action) now skips the disk and
+  external-vault tiers entirely when `UCXP_DISK_MIRROR` is off, so a stateless
+  host can no longer restore an account from a stale `<cwd>/../ucxp-vault` copy
+  that the same host refuses to write.
 - A fresh install starts with an empty database; accounts are created from the app itself.
 - Passwords are unrecoverable by design: scrypt + PBKDF2-sealed vault. Forgotten password means the E2EE identity is re-provisioned — old ciphertexts then legitimately no longer decrypt.
 

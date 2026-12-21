@@ -447,12 +447,18 @@ export async function reconcileAccounts(): Promise<DurabilityReport> {
     // 2) Disk snapshots — second layer (survives even a total DB wipe).
     // Reads ONLY .snap files — db/accounts/*.json belongs to the v3
     // entity-store mirror (separate writer, separate restore path).
-    await migrateLegacyJsonSnapshots()
+    // Both disk tiers are opt-in: this pass can be triggered by an operator
+    // endpoint on a stateless host, so the gate has to live here and not only
+    // in the boot caller.
+    const mirror = diskMirrorEnabled()
+    if (mirror) await migrateLegacyJsonSnapshots()
     let diskFiles: string[] = []
-    try {
-      diskFiles = (await readdir(ACCOUNTS_DIR)).filter((f) => f.endsWith('.snap'))
-    } catch {
-      /* no snapshot dir yet */
+    if (mirror) {
+      try {
+        diskFiles = (await readdir(ACCOUNTS_DIR)).filter((f) => f.endsWith('.snap'))
+      } catch {
+        /* no snapshot dir yet */
+      }
     }
     for (const f of diskFiles) {
       try {
@@ -472,10 +478,12 @@ export async function reconcileAccounts(): Promise<DurabilityReport> {
     // 2.5) EXTERNAL VAULT MIRROR — layer 3 (survives a TOTAL workspace wipe:
     // DB file AND db/accounts/ both gone). Same tombstone rules as layer 2.
     let externalFiles: string[] = []
-    try {
-      externalFiles = (await readdir(EXTERNAL_VAULT_DIR)).filter((f) => f.endsWith('.snap'))
-    } catch {
-      /* no external mirror yet */
+    if (mirror) {
+      try {
+        externalFiles = (await readdir(EXTERNAL_VAULT_DIR)).filter((f) => f.endsWith('.snap'))
+      } catch {
+        /* no external mirror yet */
+      }
     }
     for (const f of externalFiles) {
       try {
@@ -555,7 +563,9 @@ export async function reconcileAccounts(): Promise<DurabilityReport> {
         report.snapshotsFresh++
       }
       // Coverage for the external mirror as well: every live account must
-      // have an outside-of-workspace copy (redeploy resilience).
+      // have an outside-of-workspace copy (redeploy resilience). Only
+      // meaningful where the mirror is actually written.
+      if (!mirror) continue
       try {
         const extName = accountFilePath(u.id).split('/').pop() ?? ''
         await readFile(path.join(EXTERNAL_VAULT_DIR, extName), 'utf8')

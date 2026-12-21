@@ -14,6 +14,7 @@
 // fetch failure degrades to a muted "—" rather than a stale lie.
 // ─────────────────────────────────────────────────────────────
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
 interface StatsPayload {
@@ -112,15 +113,18 @@ export function OperationalPill() {
     health?.checks?.database === 'ok' &&
     health?.checks?.schema === 'ok'
   return (
-    <span
+    <Link
+      href="/status"
       data-testid="operational-pill"
-      className="mt-3 inline-flex items-center gap-2 rounded-full border border-black/5 bg-white/80 px-3 py-1.5 text-[11.5px] font-bold text-[#3c445e]"
+      title="Open the system status page"
+      className="mt-3 inline-flex items-center gap-2 rounded-full border border-black/5 bg-white/80 px-3 py-1.5 text-[11.5px] font-bold text-[#3c445e] hover:border-[#0078fc]/40"
     >
       <span
         className={`h-1.5 w-1.5 rounded-full ${operational ? 'bg-[#12b76a]' : health ? 'bg-[#d71921]' : 'bg-[#c3cddd]'}`}
         aria-hidden="true"
       />
       {health ? (operational ? 'All systems operational' : 'Degraded') : 'Status…'}
-    </span>
+      <span aria-hidden="true" className="text-[#94a0b2]">→</span>
+    </Link>
   )
 }

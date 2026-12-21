@@ -96,6 +96,8 @@ export function SiteFooter() {
             <li><Link className="hover:text-[#0078fc]" href="/about">About</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/privacy">Privacy Policy</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/terms">Terms of Service</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/security">Security model</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/status">System status</Link></li>
           </ul>
         </div>
       </div>
