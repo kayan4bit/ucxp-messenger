@@ -47,7 +47,21 @@ function createClient(): PrismaClient {
     const max = Number(process.env.DATABASE_CONNECTION_LIMIT ?? (process.env.VERCEL ? 1 : 10))
     return new PrismaClient({
       ...base,
-      adapter: new PrismaPg({ connectionString: runtimeDatabaseUrl(rawUrl), max }),
+      adapter: new PrismaPg({
+        connectionString: runtimeDatabaseUrl(rawUrl),
+        max,
+        // Pool hardening. node-postgres defaults connectionTimeoutMillis to 0 —
+        // wait FOREVER — so one silently-dead pooler socket (network blip, NAT
+        // timeout, Supavisor recycle) wedges every DB route while the process
+        // stays up: observed live as /api/health timing out at 30s while a
+        // no-DB validation answered instantly and the app's pooler sockets sat
+        // in SYN-SENT. Bounded waits turn that into a fast, visible failure the
+        // platform health probe can act on, and keepAlive + idle recycle stop
+        // the dead-socket state from accumulating in the first place.
+        connectionTimeoutMillis: Number(process.env.DATABASE_CONNECT_TIMEOUT_MS ?? 15_000),
+        idleTimeoutMillis: Number(process.env.DATABASE_IDLE_TIMEOUT_MS ?? 30_000),
+        keepAlive: true,
+      }),
     })
   }
 
