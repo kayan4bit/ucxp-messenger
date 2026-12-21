@@ -76,10 +76,12 @@ services:
 
       # ── optional: browser-safe Supabase client ──
       # Only the publishable key belongs here. Never a service-role key.
+      # Public by design: these two ship to every browser, so committing them
+      # removes the last manual step. They are not database credentials.
       - key: NEXT_PUBLIC_SUPABASE_URL
-        sync: false
+        value: https://dyltntsaorpdirdfwdcw.supabase.co
       - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-        sync: false
+        value: sb_publishable_Jq6YAdPrgPJ8_2cr4sP1lQ_GpbselKI
 
       # ── optional: push notifications ──
       - key: UCXP_VAPID_PUBLIC_KEY
