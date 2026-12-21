@@ -644,6 +644,8 @@
   background: linear-gradient(180deg, rgba(20, 27, 48, 0.96), rgba(12, 17, 32, 0.96));
   border: 1px solid rgba(124, 92, 255, 0.26);
   box-shadow: 0 30px 60px -40px rgba(0, 0, 0, 0.95);
+  /* reserve a lane for the "1 manager" tag so it never sits on the bubble */
+  padding-bottom: 34px;
 }
 
 .page[data-kind='team'] .mockDot {
@@ -671,6 +673,10 @@
 }
 
 .page[data-kind='team'] .mockChip {
+  /* The team aside is a dark slab with a hard rounded edge — a chip hanging
+     off the card gets clipped by it, so this door keeps its tag inside. */
+  left: 14px;
+  bottom: 9px;
   background: #0d1425;
   border: 1px solid rgba(124, 92, 255, 0.34);
   color: #b3a2ff;
