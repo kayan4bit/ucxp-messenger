@@ -123,3 +123,35 @@ The same commit deploys unchanged to:
 - **Vercel** — works for the product minus the socket relay.
 
 See [FREE-HOSTING.md](FREE-HOSTING.md) for the trade-offs.
+
+## Status 2026-12-22 16:20 UTC — the Space is in its failure state
+
+`https://ucxpmessenger.space-z.ai/` answers with the platform's own page:
+"Sorry, there was a problem deploying the code. You can return to the generation
+page to try again." That is the Space's build/deploy layer, not the app: it is
+served before any request reaches Next.js, so `/api/health` returns 500 too.
+
+What was verified on the same commit that is now on `main` (`b587024`):
+
+- `node scripts/serve.mjs` boots locally: `[serve] listening on :7865`,
+  `/api/health` → `status: ok` (`app`, `database`, `schema`, `vault` all ok)
+- standalone artifact from a fresh copy: `/api/health` ok, HTTP e2e **75/75**
+- relay through the gateway: realtime **2/2**
+
+So the code path is healthy and the failure is on the Space's side. Two pushes
+to `main` (including an empty redeploy-trigger commit) did not move the Space out
+of that state, which means this Space does not rebuild itself from `main` — it
+needs the redeploy action in its generation page, which requires an account
+session this agent does not have.
+
+Steps for whoever holds the z.ai session:
+
+1. Open the Space's generation page and press redeploy / rebuild.
+2. If the build fails again, read its build log for the step: `bun install`,
+   `next build` (the 512 MB containers OOM around 1.5 GB peak — `.zscripts/build.sh`
+   already raises the heap), or the start command (`node scripts/serve.mjs`).
+3. Confirm after it comes up: `GET /api/health` → `status: ok`, then
+   `GET /demo/ucxp-demo.mp4` → 200 (the re-cut video) and a real signup.
+
+Until then the live site is down for reasons outside the repository, and no
+amount of pushing will change that.
