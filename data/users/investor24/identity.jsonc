@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/investor24/identity.jsonc · format v4 · written 2026-12-22T13:32:59.545Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": null,
+  "createdAt": "2026-12-22T13:32:59.531Z",
+  "displayName": "Investor Demo",
+  "id": "cmxyqup6z000zolxltslh1ynd",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$58d692a89d26b2c1986f9f298cb295a8$c5c13a89fa48b627a66083a793e3f7ce4e8266cf522015eb1b0da486df449cc9177d28b20ee35f3ae3d3e6cdaa1aac235ddc3af13db25ab9f6c2287d1cc186e1",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"32z4V79kfjG-zx0ii9WCccSItR4UkkbZv8eHcOnfaiI\",\"y\":\"U1igQu8feY6hmFGKEhpFJZJJjefJfnaKRx6VKVD_acs\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"EgsHS3j1XbxbAhvblkGqZNLPoPLNHF2hNRhildGGspg\",\"y\":\"oHhDsA5Ad50e9Qz6yj60sWV3SYMtjAXZVhpS5UE8Qjc\"}",
+  "status": "ACTIVE",
+  "username": "investor24",
+  "vaultBlob": "eyJ2IjoxLCJpdGVycyI6NjAwMDAwLCJpdiI6Imw1ODhzMGU3OUdFRWtadzQiLCJjdCI6IjFzSUY2RGpuMmorZE10RnVMYW1nMGkyOGZjVlV2UGJOdTZaUmh6OU56aU5FcDkzRTNqT1dpWitIQ0JkcXVoUDFyNFRBdnNPS2VaeTViOEhNemhieUVPUkI2bFFNKzFGYTRIRlhPRUtGZHNzbFk2cEtJV0h1ek8wNDhTSHZtOEdjeWpKcTlXb2JKc0FnQk5nZFd0YnZKRndqeUREeEk5bCtUYm5HYWlkVDZXL25hNVBUUEdhcHFHM1kxRXZtdjcxZG9wOUU1Y3o2TmRPK1kyd2docWdDRGN6akYrMWxURmxZNlVERnF5enRvSFIxRWlyRllUTWZ0YVRnQWpVR2k4N1g2ajJ0ZWc3UWhYMkMxS3B4ZE9RNEpta0d5RXlNVlNBZ0FBWUJxa2tNaFc1VTREMzFuWmpITDJ4Q2pzZHNsOEZtVjJxaklDZnhMaTMvcy94dTlCeTU5NEVKenpVN2QzSEpvS3R3RDFjaW9NZitiUVlRWFlIME5WSzJQcGxWU0Q5czBLWWltcE9LL1B0V2R5ZGRSUCt2T1BMUlFraVdvcUlnVmI3YllMOXdNZ2hyN1FmeDBaeVBhSS8rL2FHektwSi85ZkpGZXhKenRhVTVUQVh4L3c0TGx2MzJmbHU4K3VSdFJoaUVIeDVOSUY1b2M1MFN2clBxUG5TdGhOS09FQTRTU0w0R2VIZDJYOTBhL2wwaVlYYzJ5QVVzYW54WEZ4ckRGZzRKcU1OR29UeU81cm14RWJyOFM0bzkyS0Y3UmpQU0h2UFgrRjhzSGpTL1cvbHF1UmFxV3MxSW0wVDhEZlpnV29RaXhJYWV2Z2NpNmZjS0Q2eHJ5ZmVKUHNHVU9yc3Q3MDdvL3c9PSJ9",
+  "vaultSalt": "Ax3vLBwKNjYdh4LjeYbGgA==",
+  "version": 4,
+  "digest": "619c689ff781bc7dd1dc27d99f21b6cbb17851768edf3e95bbb2dca8e9718b45"
+}
