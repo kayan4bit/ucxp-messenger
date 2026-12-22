@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// users/nova/mailbox.jsonc · format v2 · written 2026-12-22T13:32:27.049Z
+// users/nova/mailbox.jsonc · format v2 · written 2026-12-22T13:44:57.344Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -25,30 +25,11 @@
           "createdAt": "2026-12-22T12:42:22.246Z"
         }
       ]
-    },
-    {
-      "id": "cmxyqtu67000rolxlvo5c3fo5",
-      "peerId": "cmxyqt0bw0000olxlm4mes32m",
-      "name": null,
-      "messages": [
-        {
-          "id": "cmxyqu047000yolxl6z1i4ldu",
-          "kind": "TEXT",
-          "senderId": "cmxyqt0bw0000olxlm4mes32m",
-          "ciphertext": "E4:BLONbDa4A3auNUKPca7Gu+1eWff4n+zgoS+1mXXObfQ16I47QFg4zG9c/XAcuwK8KNJWujPR8IsGVS6g6l6rZog+ZjMabqEBaUEtmQhUgW9tFVzOs3CZeb5DML4DvhBLFeAn89pUgvUHts4BELFem0j3RmTpF9tnbRqABJiUu+lDlnVCngqaIvcZfxF1KLqjFg0GqjqBjMTevQO205EoS80+PLA=",
-          "iv": "bdZIwzilA0i8uqw6",
-          "signature": "qo5MUrH62SAfmpPj7lwgEO/aRJglLvX8gY0y+SKvRphcHtcOoCgoKO7iZhJw9IOsGRGEn6wxFYzn7LN7Jbyqpg==",
-          "mediaId": null,
-          "replyToId": null,
-          "ttlSeconds": null,
-          "createdAt": "2026-12-22T13:32:27.032Z"
-        }
-      ]
     }
   ],
   "kind": "mailbox",
   "userId": "cmxyozqfn0000olruce711od1",
   "username": "nova",
   "version": 2,
-  "digest": "5e4f3a580dee1b7e0ff63f045b6c334a15639744959bc2ad8e36ecca9877a54d"
+  "digest": "447088085fb4895e32288d09158928e02902ee2772650a8a49f09d95a7b5ebd3"
 }
