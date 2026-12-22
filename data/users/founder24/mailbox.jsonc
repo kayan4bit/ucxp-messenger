@@ -1,0 +1,15 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/founder24/mailbox.jsonc · format v2 · written 2026-12-22T13:31:40.667Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "contacts": [],
+  "conversations": [],
+  "kind": "mailbox",
+  "userId": "cmxyqt0bw0000olxlm4mes32m",
+  "username": "founder24",
+  "version": 2,
+  "digest": "bd0b3e9c1a6f1c6533d79f14b1a030b5b1e1e7cb7ef01d2d5a7d0d48e0ce70a9"
+}
