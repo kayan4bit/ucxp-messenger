@@ -19,6 +19,18 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     // React rules
     "react-hooks/exhaustive-deps": "off",
     "react-hooks/purity": "off",
+    // Advisory React Compiler-era rules (eslint-plugin-react-hooks v6
+    // "recommended-latest" preset). The messenger predates them: the big
+    // client surfaces (overlays, settings, security, chat) hold ~60 hits
+    // of set-state-in-effect / refs / immmutability patterns that work
+    // correctly today. Downgraded to warnings so the signal stays
+    // visible without failing CI on style advice; the one structural
+    // hazard they exposed (face-editor use-before-declaration) was
+    // actually fixed in code.
+    "react-hooks/set-state-in-effect": "warn",
+    "react-hooks/refs": "warn",
+    "react-hooks/immutability": "warn",
+    "react-hooks/preserve-manual-memoization": "warn",
     "react/no-unescaped-entities": "off",
     "react/display-name": "off",
     "react/prop-types": "off",

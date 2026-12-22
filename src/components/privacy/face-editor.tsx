@@ -72,6 +72,16 @@ export function FaceEditor({ open, file, onDone }: FaceEditorProps) {
   const [drawing, setDrawing] = React.useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const [gpsAck, setGpsAck] = React.useState(false)
 
+  // ── mount canvas into the DOM wrapper ── (declared before the load
+  // effect that calls it — the old order read the binding before its
+  // declaration, which the compiler is free to reject)
+  const mountCanvas = (work: ImageAnonymizeWork) => {
+    const wrap = canvasWrapRef.current
+    if (!wrap) return
+    work.canvas.className = 'max-h-[46vh] w-auto max-w-full rounded-lg border border-erk-line/40 object-contain'
+    wrap.replaceChildren(work.canvas)
+  }
+
   // ── load file: metadata + detection ──
   React.useEffect(() => {
     if (!open || !file) return
@@ -140,14 +150,6 @@ export function FaceEditor({ open, file, onDone }: FaceEditorProps) {
     sync()
     return onFaceEngineState(sync)
   }, [open])
-
-  // ── mount canvas into the DOM wrapper ──
-  const mountCanvas = (work: ImageAnonymizeWork) => {
-    const wrap = canvasWrapRef.current
-    if (!wrap) return
-    work.canvas.className = 'max-h-[46vh] w-auto max-w-full rounded-lg border border-erk-line/40 object-contain'
-    wrap.replaceChildren(work.canvas)
-  }
 
   // ── redraw whenever the edit state changes ──
   React.useEffect(() => {

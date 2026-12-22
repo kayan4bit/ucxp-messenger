@@ -10,6 +10,17 @@ type Entry = { date: string; title: string; items: string[] }
 
 const ENTRIES: Entry[] = [
   {
+    date: '22 December 2026',
+    title: 'The settings page, the build story, and a cleaner boot',
+    items: [
+      'New /settings route: the full settings surface (profile, privacy, notifications, sounds, security, sessions, data export, danger zone) now lives at a real URL, mounting the messenger shell with the sheet already open. Anonymous visitors are bounced to /signin by the same cookie-presence contract as /chat.',
+      'New /story page: the build narrative told entirely from the repository — the real timeline, the deploy forensics, and the verification contract, with every number sourced from the commit history.',
+      'Migrated middleware to the Next.js 16 proxy convention (same matcher, same redirect) — the deprecation warning is gone from the boot log.',
+      'Fixed a genuine use-before-declaration in the face editor (the canvas mount ran from a binding declared below the call site).',
+      'Advisory React Compiler-era lint rules are downgraded to warnings — visible, not failing — while the codebase migrates at its own pace.',
+    ],
+  },
+  {
     date: '21 December 2026',
     title: 'Zero-touch deployment and a public operations surface',
     items: [

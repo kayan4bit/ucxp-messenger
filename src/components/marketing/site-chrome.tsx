@@ -100,6 +100,7 @@ export function SiteFooter() {
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94a0b2]">Legal</p>
           <ul className="mt-3 space-y-2 text-[13px] font-semibold text-[#3c445e]">
             <li><Link className="hover:text-[#0078fc]" href="/about">About</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/story">Build story</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/privacy">Privacy Policy</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/terms">Terms of Service</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/security">Security model</Link></li>
