@@ -5,7 +5,7 @@ import { LegalLayout, LegalSection } from '@/components/marketing/site-chrome'
 export const metadata: Metadata = {
   title: 'Security model — UCXP Messenger',
   description:
-    'How UCXP Messenger protects accounts and messages: client-side end-to-end encryption for consumer DMs, password-sealed key vaults, scrypt hashing, revocable sessions, deny-by-default PostgreSQL row-level security, and one manager per workspace enforced in the database.',
+    'How UCXP Messenger protects accounts and messages: client-side end-to-end encryption for consumer DMs, password-sealed key vaults, scrypt hashing, revocable sessions, digest-checked vault files (tampered files are ignored), and one manager per workspace enforced in the API and the vault.',
 }
 
 const regimes: Array<[string, string, string]> = [
@@ -38,8 +38,8 @@ export default function SecurityPage() {
   return (
     <LegalLayout
       title="Security model"
-      updated="21 December 2026"
-      intro="A privacy claim is only worth the mechanism behind it. This page is the mechanism: what is encrypted and where, what the server can still see, how sessions end, and what the database refuses on its own — followed by the claims we deliberately do not make."
+      updated="22 December 2026"
+      intro="A privacy claim is only worth the mechanism behind it. This page is the mechanism: what is encrypted and where, what the server can still see, how sessions end, and what the vault refuses on its own — followed by the claims we deliberately do not make."
     >
       <LegalSection heading="Two encryption regimes, named honestly">
         <div className="space-y-3">
@@ -101,25 +101,25 @@ export default function SecurityPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="The database defends itself">
+      <LegalSection heading="The vault defends itself">
         <p>
-          Row-level security is enabled on every exposed table and the default is deny: an anonymous or
-          client-authenticated request that is not matched by an explicit policy gets nothing back, even if
-          someone obtains the publishable key. Policies are written against{' '}
-          <code className="rounded bg-black/5 px-1.5 py-0.5 text-[12.5px]">SECURITY DEFINER</code> helpers such as
-          membership checks, so a policy cannot be fooled by a client passing a different id.
+          Every file in the vault is digest-checked, and the default is distrust: a file that fails its
+          digest is treated as tampered and ignored, so a forged record cannot impersonate a membership
+          or a message. Access is enforced in the API layer, which reads the membership record from the
+          vault — never from the request body — before deciding what a session may touch.
         </p>
         <p>
-          Personal and team data do not share a table. They have separate tables, separate session cookies and
-          separate identities, so a cross-universe read is not a missing policy — it is a join that does not
-          exist. Within teams, exactly one manager is enforced by a partial unique index and triggers, not only
-          by the API checking a role.
+          Personal and team data do not share a folder. They have separate vault folders, separate session
+          cookies and separate identities, so a cross-universe read is not a missing policy — it is a path
+          that does not exist. Within teams, exactly one manager per workspace is enforced in the API and
+          recorded in the vault membership file — ownership moves only through an explicit transfer.
         </p>
         <p>
-          Request handling uses a pooled connection; schema changes use a separate direct connection from
-          migration tooling. The app never runs <code className="rounded bg-black/5 px-1.5 py-0.5 text-[12.5px]">db push</code>{' '}
-          against production, and uploads are stored in the database rather than on container disk, so a
-          redeploy cannot erase them.
+          The query engine is an embedded SQLite file under{' '}
+          <code className="rounded bg-black/5 px-1.5 py-0.5 text-[12.5px]">db/</code> — there is no external
+          database service, no connection string and nothing exposed to the network. Boot hydration rebuilds
+          the engine from the vault if it is ever lost, and the vault itself is mirrored to git, so a redeploy
+          cannot erase accounts or messages.
         </p>
       </LegalSection>
 
@@ -165,7 +165,7 @@ export default function SecurityPage() {
           data.
         </p>
         <p>
-          The current operational state of the deployment — database, schema, migrations — is published at{' '}
+          The current operational state of the deployment — app process, file vault, query engine — is published at{' '}
           <Link className="font-semibold text-[#0078fc] underline decoration-[#0078fc]/30 underline-offset-2 hover:decoration-[#0078fc]" href="/status">
             /status
           </Link>

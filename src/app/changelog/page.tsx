@@ -11,6 +11,16 @@ type Entry = { date: string; title: string; items: string[] }
 const ENTRIES: Entry[] = [
   {
     date: '22 December 2026',
+    title: 'File-first storage: Supabase dropped, the E2EE JSONC vault',
+    items: [
+      'PostgreSQL removed entirely — there is no external database service anymore. Canonical storage is file-first: every account, mailbox, group conversation and team lives as a human-readable JSONC file under data/ on the server, and all message content in those files is E2EE ciphertext only.',
+      'Per-user and per-team folders: every new user gets data/users/<handle>/ at sign-up, and every team gets its own data/teams/<slug>/.',
+      'The vault is mirrored to git, so storage survives redeploys by construction — a redeploy cannot erase accounts or chats.',
+      'An embedded SQLite file under db/ is the local query engine, and boot hydration rebuilds the database from the vault if it is ever lost.',
+    ],
+  },
+  {
+    date: '22 December 2026',
     title: 'The deploy finally ships: Prisma made self-contained',
     items: [
       'Root cause of the recurring “there was a problem deploying the code” found with a diagnostic deployment: the generated Prisma client required its runtime by a bare specifier that only resolves when the bundle sits inside a checkout — on a deploy host the package root is the filesystem root, the instrumentation hook failed to load, and every request answered 500.',
@@ -67,7 +77,7 @@ export default function ChangelogPage() {
   return (
     <LegalLayout
       title="Changelog"
-      updated="21 December 2026"
+      updated="22 December 2026"
       intro="A changelog is only useful if it says why. Each entry below names the change and the problem it removed."
     >
       {ENTRIES.map((entry) => (

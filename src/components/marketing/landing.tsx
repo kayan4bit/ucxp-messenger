@@ -214,7 +214,7 @@ export default function Landing() {
             <div>
               <p className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#0078fc] ring-1 ring-[#0078fc]/20 sm:text-[11px] sm:tracking-[0.16em]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#0078fc]" aria-hidden="true" />
-                PostgreSQL-backed · zero-trust messaging
+                File-first vault · zero-trust messaging
               </p>
               <h1 className="mt-5 text-[40px] font-black leading-[1.03] tracking-[-0.03em] text-[#18232f] sm:text-[56px]">
                 Private chats.
@@ -438,7 +438,7 @@ export default function Landing() {
                 {[
                   ['username@team logins', 'a dedicated sign-in and sign-up flow, separate from personal accounts.'],
                   ['Single-manager authority', 'only the workspace creator can provision, approve, suspend, reset or remove members.'],
-                  ['Enforced twice', 'the Next.js API checks the manager role, and PostgreSQL policies + RPCs refuse non-managers independently.'],
+                  ['Enforced twice', 'the Next.js API checks the manager role, and the vault’s digest-checked membership files refuse non-managers independently.'],
                   ['Manager-set retention', 'workspace retention and default self-destruct timers apply to every new message.'],
                 ].map(([title, body]) => (
                   <li key={title} className="flex gap-3">
@@ -564,17 +564,18 @@ export default function Landing() {
                 Your accounts survive every redeploy
               </h2>
               <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#3c445e]">
-                Users, sessions, conversations and messages live in Supabase PostgreSQL — never in a
-                container filesystem. Pooled connections for runtime, direct connections for migrations,
-                and a health probe that proves both.
+                Every account, mailbox, group and team lives as an encrypted JSONC file in the
+                on-machine vault, mirrored to git — never trapped in a container filesystem. The
+                embedded SQLite engine is rebuilt from the vault on boot, and a health probe proves
+                all of it.
               </p>
             </div>
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                ['Postgres is the source of truth', 'No SQLite file, no local-only state.'],
-                ['Pooled + direct URLs', 'PgBouncer for queries, direct for migrations.'],
-                ['Stateless by default', 'No disk mirror, no local uploads unless you opt in.'],
-                ['One health probe', '/api/health checks app, database and schema.'],
+                ['The vault is the source of truth', 'Every account and message is a file, mirrored to git.'],
+                ['Per-user, per-team folders', 'Each signup gets data/users/<handle>/; each team gets data/teams/<slug>/.'],
+                ['Redeploys erase nothing', 'Boot hydration rebuilds the engine from the vault.'],
+                ['One health probe', '/api/health checks the engine, schema and the vault.'],
               ].map(([title, body], index) => (
                 <div key={title} data-reveal className={`${s.card3d} ${s.reveal}`}>
                   <h3 className="text-[14px] font-extrabold text-[#18232f]">{title}</h3>
@@ -607,11 +608,11 @@ export default function Landing() {
               ],
               [
                 'How do team and personal accounts stay separate?',
-                'They live in separate tables, separate session cookies and separate code paths — a team member is never a row joined to personal conversations. A consumer session cannot touch team endpoints, and PostgreSQL row-level security denies client roles direct access to every table.',
+                'They live in separate vault folders, separate session cookies and separate code paths — a team member is never a row joined to personal conversations. A consumer session cannot touch team endpoints, and the API layer denies direct access to every store.',
               ],
               [
                 'What if the server goes down?',
-                'Canonical records live in Supabase PostgreSQL, not on a container disk. Sleeping, restarting or redeploying the app loses nothing; the public /api/health probe reports database and schema readiness at all times.',
+                'Canonical records live in the E2EE file vault, mirrored to git — not on a container disk. Sleeping, restarting or redeploying the app loses nothing; the public /api/health probe reports engine, schema and vault readiness at all times.',
               ],
               [
                 'Has the code been independently audited?',

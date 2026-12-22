@@ -6,7 +6,7 @@
 // TARGET for the operator-run remote vault relay: an operator
 // machine that collected sealed account snapshots from a live host
 // can push them into ANY database this app is connected to —
-// including a fresh Supabase project after a rebuild.
+// including a fresh deployment after a rebuild.
 //
 // Body:
 //   { kind: 'REGISTER'|'SYNC'|'RESTORED',

@@ -30,7 +30,7 @@ const GOVERNANCE = [
     step: '03',
     title: 'Authority is enforced twice',
     body:
-      'Every manager action is checked in the Next.js API layer and again by row-level security in PostgreSQL. A member who edits the request still gets refused by the database.',
+      'Every manager action is checked in the Next.js API layer and again against the digest-checked membership record in the vault. A member who edits the request still gets refused — the record, not the request, decides.',
   },
 ]
 
@@ -39,7 +39,7 @@ const FEATURES = [
     icon: Building2,
     title: 'Isolated tenant',
     body:
-      'Teams live in their own tables with their own sessions. A team handle cannot sign in to a personal account, and a personal session cannot read a single team row.',
+      'Teams live in their own vault folder with their own sessions. A team handle cannot sign in to a personal account, and a personal session cannot read a single team record.',
   },
   {
     icon: UserCog,
@@ -61,9 +61,9 @@ const FEATURES = [
   },
   {
     icon: ShieldCheck,
-    title: 'Row-level security',
+    title: 'Vault-checked access',
     body:
-      'PostgreSQL policies decide what a session may read: your own membership row, the channels you belong to, and nothing else.',
+      'The Next.js API layer checks every request against the membership record in the vault: your own membership, the channels you belong to, and nothing else.',
   },
   {
     icon: Layers,
@@ -99,8 +99,8 @@ export default function TeamsPage() {
               <p className="mt-5 max-w-xl text-[15.5px] leading-relaxed text-[#3c445e]">
                 UCXP Teams gives an organisation its own isolated messenger with
                 username@team handles and a single Team Manager who provisions the
-                roster. Personal accounts and team accounts never share a table, a
-                session or a policy.
+                roster. Personal accounts and team accounts never share a folder, a
+                session or a sign-in door.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Link
@@ -218,8 +218,8 @@ export default function TeamsPage() {
                     Personal and Teams never meet
                   </h2>
                   <p className="mt-2 text-[13px] leading-relaxed text-white/70">
-                    Separate tables, separate sessions, separate policies. The only
-                    thing they share is the database server.
+                    Separate folders, separate sessions, separate policies. The only
+                    thing they share is the vault root.
                   </p>
                 </div>
                 <div className="md:col-span-2">
@@ -285,7 +285,7 @@ export default function TeamsPage() {
               ],
               [
                 'Can a member read another channel?',
-                'Only channels they are a member of. The rule is a database policy, not a UI check, so it holds even if someone calls the API directly.',
+                'Only channels they are a member of. The rule is checked in the Next.js API layer against the membership record in the vault, not in the UI, so it holds even if someone calls the API directly.',
               ],
               [
                 'What happens when I deactivate someone?',

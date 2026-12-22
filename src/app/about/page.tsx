@@ -4,39 +4,41 @@ import { LegalLayout, LegalSection } from '@/components/marketing/site-chrome'
 export const metadata: Metadata = {
   title: 'About — UCXP Messenger',
   description:
-    'How UCXP Messenger is built: client-side encryption for personal chats, an isolated teams universe, and PostgreSQL persistence.',
+    'How UCXP Messenger is built: client-side encryption for personal chats, an isolated teams universe, and file-first persistence in an E2EE JSONC vault mirrored to git.',
 }
 
 export default function AboutPage() {
   return (
     <LegalLayout
       title="About UCXP Messenger"
-      updated="20 December 2026"
+      updated="22 December 2026"
       intro="UCXP Messenger is a messenger and a team-workspace product built by Kayan Erkama (UCXP PROJECT × GHOST PROJECT). It has two deliberately separate halves: a personal messenger where message content is encrypted on your device, and team workspaces where a single manager governs membership, credentials and retention."
     >
       <LegalSection heading="Architecture">
         <p>
-          The application is a Next.js (App Router) server with a PostgreSQL database accessed through
-          Prisma. Canonical records — accounts, sessions, conversations, memberships and messages —
-          live in Supabase PostgreSQL. No account or message is stored in a container filesystem, so a
-          redeploy cannot erase them.
+          The application is a Next.js (App Router) server with no external database. Canonical records
+          — accounts, mailboxes, group conversations, teams and messages — live as human-readable JSONC
+          files in an on-machine vault under <code>data/</code>: every user gets a folder{' '}
+          <code>data/users/&lt;handle&gt;/</code> at sign-up, and every team gets its own{' '}
+          <code>data/teams/&lt;slug&gt;/</code>. All message content in those files is E2EE ciphertext
+          only.
         </p>
         <p>
-          Runtime queries use a pooled connection (<code>DATABASE_URL</code>); schema migrations use a
-          direct connection (<code>DIRECT_URL</code>). A health probe at <code>/api/health</code>{' '}
-          reports whether the application, the database and the expected schema are all ready.
+          An embedded SQLite file under <code>db/</code> is the local query engine, rebuilt from the
+          vault by boot hydration if it is ever lost. A health probe at <code>/api/health</code>{' '}
+          reports whether the application, the engine and the expected tables are all ready.
         </p>
       </LegalSection>
 
       <LegalSection heading="Your data is a folder, not a cloud row">
         <p>
-          UCXP has dropped Supabase/PostgreSQL entirely. Accounts, mailboxes, groups and teams now
-          live as E2EE-ciphertext JSONC files in per-user and per-team folders under{' '}
-          <code>data/</code> on the server machine — <code>data/users/&lt;handle&gt;/</code> for
-          identity and mailbox, <code>data/teams/&lt;slug&gt;/</code> for each workspace.
+          Accounts, mailboxes, groups and teams live as E2EE-ciphertext JSONC files in per-user and
+          per-team folders under <code>data/</code> on the server machine —{' '}
+          <code>data/users/&lt;handle&gt;/</code> for identity and mailbox,{' '}
+          <code>data/teams/&lt;slug&gt;/</code> for each workspace.
         </p>
         <p>
-          Boot hydration rebuilds the working database from the vault after any loss, and a
+          Boot hydration rebuilds the embedded query engine from the vault after any loss, and a
           git-mirror daemon commits and pushes the whole vault to GitHub. That is what makes the
           storage survive redeploys — and it means the owner can push the vault anywhere and read
           every file in it.
@@ -61,14 +63,14 @@ export default function AboutPage() {
       <LegalSection heading="Team workspaces">
         <p>
           A team is a separate identity universe. Team logins look like <code>alex@acme</code> and are
-          stored in their own tables with their own sessions, channels and messages. A personal account
+          stored in their own vault folder with their own sessions, channels and messages. A personal account
           cannot read, enumerate or join a team, and a team member cannot reach the personal messenger.
         </p>
         <p>
-          Each team has exactly one manager — the account that created it. The database enforces this
-          structurally: a unique index permits at most one manager row, a trigger refuses to remove the
-          last manager, and every governance operation is additionally checked by the server and by
-          restricted database functions.
+          Each team has exactly one manager — the account that created it. That single seat is enforced
+          in the API layer and recorded in the vault's digest-checked membership file: ownership moves
+          only through an explicit transfer, and every governance operation is checked by the server
+          against that record.
         </p>
         <p>
           Team messages are encrypted in transit and sealed at rest with the deployment key, but they
