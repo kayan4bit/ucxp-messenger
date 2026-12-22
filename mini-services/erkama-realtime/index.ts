@@ -104,10 +104,15 @@ interface SocketUserData {
 // the gateway forwards marker 3005 to a different local port. Default is and
 // stays 3005, so every standard deployment is unchanged.
 const PORT = Number(process.env.UCXP_REALTIME_PORT || 3005)
+// Where the Next.js app answers locally. Every host sets PORT (Render 10000,
+// Fly 8080, Railway/z.ai whatever the platform picked), so a relay that
+// insisted on 127.0.0.1:3000 could never authenticate a single socket: the
+// handshake failed with "fetch failed" and every client showed REALTIME
+// OFFLINE while messages still posted.
+const APP_ORIGIN = (process.env.UCXP_APP_ORIGIN || 'http://127.0.0.1:3000').replace(/\/$/, '')
 // Overridable so the relay can be pointed at the web app on another host/port
 // (multi-host deploys, and the auth-timeout regression test).
-const AUTH_API_URL =
-  process.env.UCXP_SOCKET_AUTH_URL ?? 'http://127.0.0.1:3000/api/socket-auth'
+const AUTH_API_URL = process.env.UCXP_SOCKET_AUTH_URL ?? `${APP_ORIGIN}/api/socket-auth`
 // Generous on purpose: a managed Postgres (Supabase pooler) can take several
 // seconds to answer the FIRST /api/socket-auth after the app boots, and a
 // tighter window dropped otherwise-valid sockets.
@@ -124,7 +129,8 @@ const MEMBERSHIP_TTL_MS = Number(process.env.UCXP_MEMBERSHIP_TTL_MS || 20_000)
 // engine.io owns this port with path '/' (plain HTTP cannot be served
 // here), so the online-user COUNT is pushed to the Next.js app instead.
 // Only the count travels — never user ids.
-const PRESENCE_PUSH_URL = 'http://127.0.0.1:3000/api/internal/presence'
+const PRESENCE_PUSH_URL =
+  process.env.UCXP_PRESENCE_URL ?? `${APP_ORIGIN}/api/internal/presence`
 // Token resolution (audit C-1 + S-9): env → project-root .env → durable
 // secret file db/sync/sync-token. NO legacy static fallback — without a
 // configured token the presence push is DISABLED (fail closed, loud log)
@@ -1108,7 +1114,7 @@ if (REVOKE_TOKEN) {
 }
 
 httpServer.listen(PORT, () => {
-  console.log('[ERKAMA REALTIME] listening on :3005')
+  console.log(`[ERKAMA REALTIME] listening on :${PORT}`)
 })
 
 // ── Graceful shutdown ───────────────────────────────────────

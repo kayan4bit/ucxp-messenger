@@ -1,0 +1,95 @@
+// Shared helpers for the demo recording: login, silent auth-state capture,
+// and the little cursor dot that makes a headless recording readable.
+import { chromium } from 'playwright-core'
+
+export const BASE = process.env.DEMO_BASE_URL || 'http://127.0.0.1:7861'
+export const CHROME = process.env.DEMO_CHROMIUM || '/usr/bin/chromium'
+
+export const CREDS = {
+  ava: { handle: 'ava', password: 'Ava!Secure2026' },
+  ben: { handle: 'ben', password: 'Ben!Secure2026' },
+  alex: { handle: 'alex@acme', password: 'Alex!Team2026', team: true },
+}
+
+export async function launch() {
+  return chromium.launch({
+    executablePath: CHROME,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--font-render-hinting=none'],
+  })
+}
+
+export const VIEWPORT = { width: 1920, height: 1080 }
+
+export async function newContext(browser, { storageState, video } = {}) {
+  const ctx = await browser.newContext({
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    permissions: ['notifications'],
+    reducedMotion: 'no-preference',
+    storageState,
+    ...(video ? { recordVideo: { dir: video.dir, size: VIEWPORT } } : {}),
+  })
+  await ctx.addInitScript(() => {
+    const boot = () => {
+      const dot = document.createElement('div')
+      dot.id = '__demo_cursor'
+      Object.assign(dot.style, {
+        position: 'fixed', left: '960px', top: '540px', width: '22px', height: '22px',
+        marginLeft: '-11px', marginTop: '-11px', borderRadius: '50%',
+        background: 'radial-gradient(circle at 35% 30%, rgba(255,255,255,.95), rgba(120,160,255,.55) 60%, rgba(60,90,200,.15))',
+        boxShadow: '0 4px 14px rgba(30,60,150,.35)', pointerEvents: 'none', zIndex: '2147483647',
+        transition: 'transform .06s linear, opacity .2s', opacity: '0',
+      })
+      document.body.appendChild(dot)
+      window.addEventListener('mousemove', (e) => {
+        dot.style.opacity = '0.9'
+        dot.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`
+      }, true)
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot)
+    else boot()
+  })
+  return ctx
+}
+
+export const wait = (page, ms) => page.waitForTimeout(ms)
+
+export async function fillSlowly(locator, text, delay = 55) {
+  await locator.click()
+  await locator.type(text, { delay })
+}
+
+/** Accept the post-login terms gate and step into the messenger. */
+export async function enterMessenger(page, timeout = 60_000) {
+  await page.waitForURL(/\/(chat|team\/(chat|console))/, { timeout })
+  await wait(page, 1200)
+  for (let i = 0; i < 15; i++) {
+    const sw = page.locator('button[role=switch]').first()
+    if (!(await sw.count())) break
+    if ((await sw.getAttribute('aria-checked')) === 'true') break
+    await sw.click({ force: true }).catch(() => {})
+    await wait(page, 350)
+  }
+  const enter = page.getByRole('button', { name: /ENTER MESSENGER|ENTER TEAM CHAT/i }).first()
+  if (await enter.count()) {
+    await enter.click({ force: true }).catch(() => {})
+    await wait(page, 3000)
+  }
+}
+
+export async function signIn(page, who) {
+  const c = CREDS[who]
+  await page.goto(`${BASE}${c.team ? '/team/signin' : '/signin'}`, { waitUntil: 'networkidle' })
+  await page.locator('form input').first().fill(c.handle)
+  await page.locator('form input[type=password]').first().fill(c.password)
+  await page.locator('form button[type=submit], form button').last().click()
+}
+
+/** Smooth, human-paced scroll used for the 3D landing sequence. */
+export async function glide(page, distance, steps = 14, pauseMs = 90) {
+  const per = Math.round(distance / steps)
+  for (let i = 0; i < steps; i++) {
+    await page.mouse.wheel(0, per)
+    await wait(page, pauseMs)
+  }
+}
