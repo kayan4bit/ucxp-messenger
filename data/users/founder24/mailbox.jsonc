@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// users/founder24/mailbox.jsonc · format v2 · written 2026-12-22T13:33:36.369Z
+// users/founder24/mailbox.jsonc · format v2 · written 2026-12-22T13:33:44.584Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -42,6 +42,18 @@
           "replyToId": null,
           "ttlSeconds": null,
           "createdAt": "2026-12-22T13:33:36.357Z"
+        },
+        {
+          "id": "cmxyqvny1001zolxley1vn65y",
+          "kind": "TEXT",
+          "senderId": "cmxyqt0bw0000olxlm4mes32m",
+          "ciphertext": "E4:BKC4ao0XaW1UNx19hnbz1XmBPDn2iG3Iy9FPib7oCJy0m+z0YTcwAmlrEDb0BWAj8idnUxgG5b07LE6JgZvq4lqmDZFlb40z3pbJkbh424h6P/N9FwRtBBtYKPwEp3XrDgXVcyaPqqs0fx/T2xLs0vu6t61iDRzwehNHlfgdwVcZhG5MSTlKTnlBMcMqjKNUn27V86w6SE0AJNasxiALZ3wBVGgwo5WINXcWJpvSwfeW78D8",
+          "iv": "qluIHDIlspxWMeUi",
+          "signature": "Xge3bHDRjoHy9XERZu6Euu417gLocMj78FiJDXDzsG1bGDzaaZWY81E7Hv2XiFPkitW+FiHPHL9eCXG2zNVl1A==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-22T13:33:44.570Z"
         }
       ]
     }
@@ -50,5 +62,5 @@
   "userId": "cmxyqt0bw0000olxlm4mes32m",
   "username": "founder24",
   "version": 2,
-  "digest": "0331247c24a6e149ad048f239161dbec0dd490e36c53f003675a501ae8c193b8"
+  "digest": "900abdedb686c309294cf41c7a31a28e8d7c495660554e3cdca5fb755cb4f257"
 }
