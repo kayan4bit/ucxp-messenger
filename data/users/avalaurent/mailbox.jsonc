@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// users/avalaurent/mailbox.jsonc · format v2 · written 2026-12-22T15:16:04.995Z
+// users/avalaurent/mailbox.jsonc · format v2 · written 2026-12-22T15:17:34.372Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -107,6 +107,18 @@
           "replyToId": null,
           "ttlSeconds": null,
           "createdAt": "2026-12-22T15:16:04.986Z"
+        },
+        {
+          "id": "cmxyul6vx004hps0p4js9xk5s",
+          "kind": "TEXT",
+          "senderId": "cmxyubuwn000xps0p4c3dz7az",
+          "ciphertext": "E4:BCP+AGjddDgHKJbCubgd0qxb4Vj97BYOsduPU5Hf7+gqed0iKgXv0KNuJ0e7/iKLZoKTaGIsqIAVQtF3PuOJIsj9hf/T3UhaknWi+A7KW57F5T3q8Q0zI2xR8f6+1aaMigfn4CeiEmRuHMBm/Q5b4LbeF3Ga/wRm0kCajQIN1/q5bVTs4cvhBg==",
+          "iv": "/kLyRpSaZnH3IABi",
+          "signature": "/GETlWwQN3eayudpKhtExO6SZZt6s6o/KHywMw9w9lJSg/Oeb7PMyhKE6Kvrgxy9OPFiFhERgsc93Dkpa+kUbA==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-22T15:17:34.365Z"
         }
       ]
     }
@@ -115,5 +127,5 @@
   "userId": "cmxyuahoc0006ps0p9gcrz599",
   "username": "avalaurent",
   "version": 2,
-  "digest": "9d251680257253ecc478e9138eba05036c60fa4a734492bd41d07bcda8114345"
+  "digest": "0f40c974d73aa95d7d91821141350b70dfdef37a9ec9e2f32fb295079b4cb2d6"
 }
