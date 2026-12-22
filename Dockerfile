@@ -8,7 +8,11 @@
 #   :7860  scripts/serve.mjs gateway  ← the only exposed port
 #
 # Build:  docker build -t ucxp-messenger .
-# Run:    docker run -p 7860:7860 -e DATABASE_URL=... ucxp-messenger
+# Run:    docker run -p 7860:7860 ucxp-messenger
+#
+# FILE-FIRST: the E2EE JSONC vault (data/) is copied into the image
+# and the embedded SQLite engine is rebuilt from it on boot — no
+# external database, no required secrets.
 
 # ── deps ─────────────────────────────────────────────────────
 FROM node:22-bookworm-slim AS deps
@@ -26,9 +30,9 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-# A syntactically valid URL is enough for `next build`; nothing connects here.
-RUN DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" \
-    DIRECT_URL="postgresql://build:build@127.0.0.1:5432/build" \
+# A valid SQLite file URL is enough for `next build`; the app re-points
+# DATABASE_URL at runtime anyway (src/lib/db.ts).
+RUN DATABASE_URL="file:/tmp/build.db" \
     npx prisma generate && npm run build
 
 # ── realtime relay deps (lean: socket.io + tsx only) ─────────
@@ -58,6 +62,10 @@ COPY --from=rt /rt/node_modules ./node_modules
 COPY --from=builder /app/mini-services ./mini-services
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/prisma ./prisma
+# FILE-FIRST: the E2EE JSONC vault travels with the image; boot hydration
+# rebuilds the query engine from it. Mount ./data over it on a host with
+# a volume to keep new writes across redeploys.
+COPY --from=builder /app/data ./data
 
 EXPOSE 7860
 

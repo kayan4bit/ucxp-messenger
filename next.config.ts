@@ -2,6 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // ── DEV HYDRATION FIX ───────────────────────────────────
+  // Next 16 blocks cross-origin dev resources (/_next/hmr, dev fonts) by
+  // default. Browsing via 127.0.0.1 while the server advertises localhost
+  // makes the dev channel silently unreachable — and hydration HANGS with
+  // zero console errors: the page looks fine but no handler ever attaches
+  // (dead buttons, frozen polls). Allow every local host spelling.
+  allowedDevOrigins: ["127.0.0.1", "localhost", "0.0.0.0"],
   // Advertising the framework version helps only an attacker scanning for a
   // known CVE; nothing in the product needs the header.
   poweredByHeader: false,
@@ -29,7 +36,7 @@ const nextConfig: NextConfig = {
   // The standalone bundle is uploaded to single-port hosts, so its size is a
   // deploy risk, not just an aesthetic one. Two things bloat it for no
   // runtime benefit: Prisma ships WASM engines for every database dialect
-  // (we only ever speak PostgreSQL) and the tracer drags the repository's
+  // (we only ever speak SQLite) and the tracer drags the repository's
   // docs/tests into the image. Dropping both halves the artifact.
   outputFileTracingExcludes: {
     "*": [

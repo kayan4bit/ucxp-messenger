@@ -47,6 +47,9 @@ export function SiteHeader() {
         <Link href="/features" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Features
         </Link>
+        <Link href="/vault" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          Vault explorer
+        </Link>
         <Link href="/investors" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Investors
         </Link>
@@ -77,7 +80,7 @@ export function SiteFooter() {
         <div>
           <p className="text-sm font-extrabold tracking-tight text-[#18232f]">ucxp.</p>
           <p className="mt-2 max-w-xs text-[13px] leading-relaxed text-[#667284]">
-            A zero-trust messenger and an isolated team workspace, backed by PostgreSQL.
+            A zero-trust messenger and an isolated team workspace, with a redeploy-proof file vault.
             Built by Kayan Erkama.
           </p>
           <OperationalPill />
@@ -108,6 +111,7 @@ export function SiteFooter() {
             <li><Link className="hover:text-[#0078fc]" href="/terms">Terms of Service</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/security">Security model</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/status">System status</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/vault">Vault explorer</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/changelog">Changelog</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/press">Press &amp; brand</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/investors">Investors</Link></li>

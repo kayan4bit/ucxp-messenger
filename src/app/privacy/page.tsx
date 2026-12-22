@@ -12,7 +12,7 @@ export default function PrivacyPage() {
   return (
     <LegalLayout
       title="Privacy Policy"
-      updated="20 December 2026"
+      updated="22 December 2026"
       intro="This policy describes exactly what UCXP Messenger stores, where it is stored, and what it deliberately does not collect. It reflects the code in this repository rather than an aspiration."
     >
       <LegalSection heading="1. What we store for a personal account">
@@ -55,10 +55,10 @@ export default function PrivacyPage() {
 
       <LegalSection heading="4. Where data lives">
         <p>
-          Application records are stored in the Supabase PostgreSQL project configured by the operator
-          through <code>DATABASE_URL</code> / <code>DIRECT_URL</code>. Hosting providers process requests
-          and may keep standard access logs under their own policies. Large file uploads are disabled on
-          hosts without a persistent volume; small encrypted media is stored inside the database.
+          Application records are stored in the operator's deployment vault (E2EE JSONC files mirrored
+          to git) with an embedded SQLite query engine. Hosting providers process requests and may keep
+          standard access logs under their own policies. Large file uploads are disabled on hosts
+          without a persistent volume; small encrypted media is stored inside the embedded database.
         </p>
       </LegalSection>
 

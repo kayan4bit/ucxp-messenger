@@ -54,13 +54,15 @@ function rowsFrom(payload: HealthPayload | null): Row[] {
   if (!payload) {
     return [
       { id: 'app', label: 'Application process', what: 'The Next.js server answered this request.', value: 'unknown', tone: 'idle' },
-      { id: 'database', label: 'PostgreSQL', what: 'A real query round-trips to the database.', value: 'unknown', tone: 'idle' },
-      { id: 'schema', label: 'Schema & migrations', what: 'The tables this build expects are present.', value: 'unknown', tone: 'idle' },
+      { id: 'database', label: 'Embedded SQLite engine', what: 'A real query round-trips to the local database file.', value: 'unknown', tone: 'idle' },
+      { id: 'schema', label: 'Schema bootstrap', what: 'The tables this build expects are present.', value: 'unknown', tone: 'idle' },
+      { id: 'vault', label: 'File vault (data/)', what: 'The durable copy of every account, mailbox and team.', value: 'unknown', tone: 'idle' },
     ]
   }
   const checks = payload.checks ?? {}
   const config = payload.config ?? {}
   const storage = payload.storage ?? {}
+  const vaultState = checks.vault === 'ok' ? (storage.vault ?? 'writable') : (storage.vault ?? 'error')
   return [
     {
       id: 'app',
@@ -71,31 +73,31 @@ function rowsFrom(payload: HealthPayload | null): Row[] {
     },
     {
       id: 'database',
-      label: 'PostgreSQL',
-      what: 'A real query round-trips to the database — accounts and messages live here.',
+      label: 'Embedded SQLite engine',
+      what: 'A real query round-trips to the local database file — no external database service exists.',
       value: checks.database ?? 'unknown',
       tone: toneFor(checks.database),
     },
     {
       id: 'schema',
-      label: 'Schema & migrations',
+      label: 'Schema bootstrap',
       what: 'The tables this build expects exist, so writes cannot fail on a missing column.',
       value: checks.schema ?? 'unknown',
       tone: toneFor(checks.schema),
     },
     {
-      id: 'pooled',
-      label: 'Pooled runtime URL',
-      what: 'DATABASE_URL — what the app uses per request; a transaction pooler on serverless hosts.',
-      value: config.database ?? 'unknown',
-      tone: toneFor(config.database),
-    },
-    {
-      id: 'direct',
-      label: 'Direct migration URL',
-      what: 'DIRECT_URL — used only by migration tooling, never by request handling.',
-      value: config.directUrl ?? 'unknown',
-      tone: toneFor(config.directUrl),
+      id: 'vault',
+      label: 'File vault (data/)',
+      what:
+        vaultState === 'writable'
+          ? 'The durable copy of every account, mailbox, group and team — E2EE JSONC files, mirrored to git, so a redeploy erases nothing.'
+          : vaultState === 'disabled'
+            ? 'Vault mirroring is switched off on this deployment (UCXP_DISK_MIRROR=0): storage does not survive redeploys.'
+            : vaultState === 'read-only'
+              ? 'The vault directory is not writable — new accounts and messages cannot be persisted to disk.'
+              : 'The vault directory is missing — boot hydration cannot rebuild the database from files.',
+      value: vaultState,
+      tone: vaultState === 'writable' ? 'ok' : vaultState === 'disabled' ? 'warn' : 'bad',
     },
     {
       id: 'atrest',
@@ -112,7 +114,7 @@ function rowsFrom(payload: HealthPayload | null): Row[] {
       label: 'Attachment storage',
       what:
         storage.uploads === 'inline'
-          ? 'Uploads are held in the database, so no container disk holds your files.'
+          ? 'Uploads are held encrypted in the local store, so no container disk holds your files.'
           : 'Attachment strategy reported by the deployment.',
       value: storage.uploads ?? 'unknown',
       tone: toneFor(storage.uploads),

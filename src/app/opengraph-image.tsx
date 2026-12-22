@@ -47,13 +47,13 @@ export default function OpengraphImage() {
             Private by architecture. Teams by design.
           </div>
           <div style={{ fontSize: 28, color: '#3c445e', maxWidth: 900 }}>
-            Client-side encrypted DMs, isolated username@team workspaces with one manager, PostgreSQL
-            persistence that survives every redeploy.
+            Client-side encrypted DMs, isolated username@team workspaces with one manager, an E2EE
+            file vault that survives every redeploy.
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: 16, fontSize: 22, color: '#3c445e' }}>
-          {['Two doors', 'Row-level security', 'One-command deploy'].map((label) => (
+          {['Two doors', 'File-first vault', 'One-command deploy'].map((label) => (
             <div
               key={label}
               style={{

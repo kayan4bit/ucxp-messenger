@@ -69,6 +69,12 @@ const PHASES: Phase[] = [
     body: 'Six foreign keys gained indexes, thirteen dead grants were closed, and the table audit was published. The relay now revokes kicked members immediately instead of letting them keep receiving group traffic. The shell gained a standalone /settings page and this build-story page.',
     tags: ['8 migrations total', 'live revocation'],
   },
+  {
+    date: '22 December',
+    title: 'File-first storage: the vault becomes the database',
+    body: 'Supabase and PostgreSQL were dropped entirely. Every account, mailbox, group conversation and team now lives as human-readable JSONC — E2EE ciphertext only — in per-user folders (data/users/<handle>/) and per-team folders (data/teams/<slug>/) under data/. The vault is mirrored to git, so storage survives redeploys by construction, and an embedded SQLite file under db/ serves as the query engine, rebuilt from the vault on boot by hydration if it is ever lost.',
+    tags: ['file-first vault', 'git-mirrored', 'redeploy-proof by construction'],
+  },
 ]
 
 const DEPLOY_FIXES: [string, string][] = [

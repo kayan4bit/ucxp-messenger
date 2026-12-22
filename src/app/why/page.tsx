@@ -5,7 +5,7 @@ import { SiteFooter, SiteHeader } from '@/components/marketing/site-chrome'
 export const metadata: Metadata = {
   title: 'Why UCXP Messenger stands out — UCXP Messenger',
   description:
-    'The concrete architectural differences: client-side encryption with a password-sealed vault, no email or phone number in the data model, one-manager team workspaces as a separate identity universe, and deny-by-default PostgreSQL row-level security.',
+    'The concrete architectural differences: client-side encryption with a password-sealed vault, no email or phone number in the data model, one-manager team workspaces as a separate identity universe, and authority enforced in the API layer and the vault’s digest-checked files.',
 }
 
 const comparison: Array<{ capability: string; ucxp: string; typical: string; teamTools: string }> = [
@@ -29,7 +29,7 @@ const comparison: Array<{ capability: string; ucxp: string; typical: string; tea
   },
   {
     capability: 'Team governance',
-    ucxp: 'Exactly one manager per workspace, enforced twice (API + PostgreSQL partial unique index and triggers)',
+    ucxp: 'Exactly one manager per workspace, enforced twice (API layer + the vault’s digest-checked membership files)',
     typical: 'Roles exist but ownership transfer rules vary',
     teamTools: 'Multi-admin workspaces with directory sync',
   },
@@ -41,13 +41,13 @@ const comparison: Array<{ capability: string; ucxp: string; typical: string; tea
   },
   {
     capability: 'Direct database access',
-    ucxp: 'Row-level security on every exposed table denies anonymous and client roles by default; the browser never talks to Postgres',
+    ucxp: 'No exposed database exists — requests are checked in the API layer against the digest-checked vault files, and the browser never talks to storage',
     typical: 'API gateways guard the database; policies differ per table',
     teamTools: 'Depends on the vendor’s tenancy model',
   },
   {
     capability: 'Persistence model',
-    ucxp: 'Canonical records in Supabase PostgreSQL — a redeploy cannot erase accounts or chats',
+    ucxp: 'Canonical records in the E2EE file vault mirrored to git — a redeploy cannot erase accounts or chats',
     typical: 'Varies; container filesystems and caches often hold state',
     teamTools: 'Vendor-managed storage',
   },
@@ -96,8 +96,8 @@ export default function WhyPage() {
         <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
             ['No email', 'No email or phone column exists in the entire database schema.'],
-            ['1 manager', 'Every team workspace has exactly one manager — a PostgreSQL partial unique index enforces it against the API’s back.'],
-            ['Deny by default', 'Row-level security on every exposed table refuses anonymous and client roles unless a policy says otherwise.'],
+            ['1 manager', 'Every team workspace has exactly one manager — enforced in the API layer against the vault’s digest-checked membership record.'],
+            ['Deny by default', 'The API layer refuses anonymous and cross-team reads by default, and vault files that fail their digest check are ignored.'],
             ['Password-sealed vault', 'Your E2EE keys live in a vault sealed with a key derived from your password, unsealed only on your device.'],
           ].map(([big, small]) => (
             <div key={big} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
@@ -162,7 +162,7 @@ export default function WhyPage() {
             ['Per-conversation ratchet', 'A fresh symmetric key per message step; a stolen key does not decrypt yesterday.'],
             ['Authenticated ciphertexts', 'Every message carries a signature the recipient verifies before rendering.'],
             ['Key transparency', 'Each account publishes its public keys so contacts can verify they were not swapped.'],
-            ['Sealed at rest', 'Team message bodies and TOTP secrets are sealed with the deployment key in PostgreSQL.'],
+            ['Sealed at rest', 'Team message bodies and TOTP secrets are sealed with the deployment key in the vault.'],
             ['Sender-only retraction', 'Deleting for everyone hard-deletes the row and its media, server-side.'],
           ].map(([title, body]) => (
             <li key={title} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
