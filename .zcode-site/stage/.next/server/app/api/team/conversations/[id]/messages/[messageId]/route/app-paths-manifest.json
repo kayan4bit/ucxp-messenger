@@ -1,3 +1,0 @@
-{
-  "/api/team/conversations/[id]/messages/[messageId]/route": "app/api/team/conversations/[id]/messages/[messageId]/route.js"
-}
