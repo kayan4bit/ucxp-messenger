@@ -4,8 +4,9 @@ The investor/demo recording at `public/demo/ucxp-demo.mp4` (also served by the m
 every frame is a screenshot of the app talking to the seeded file vault, and the narration is
 synthesised from `scripts/demo-video/scenes.json`.
 
-Current cut: **3:23**, 6 scenes, 22.9 MB, `docs/media/ucxp-demo-2026.mp4` (copied to
-`public/demo/ucxp-demo.mp4`, poster `public/demo/ucxp-demo-poster.jpg`).
+Current cut: **3:23**, 6 scenes, 22.9 MB at `public/demo/ucxp-demo.mp4` (served at
+`/demo/ucxp-demo.mp4`, poster `public/demo/ucxp-demo-poster.jpg`). The older 55 s
+recording stays at `docs/media/ucxp-demo.mp4` for the README link.
 
 ## Pipeline
 
