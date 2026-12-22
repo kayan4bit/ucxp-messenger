@@ -1,14 +1,18 @@
 # Demo video — how this cut was produced
 
 The investor/demo recording at `public/demo/ucxp-demo.mp4` (also served by the marketing site at `/demo/ucxp-demo.mp4`) is generated from the running application. Nothing in it is a mockup:
-every frame is a screenshot of the app talking to the seeded Postgres database, and the narration is
+every frame is a screenshot of the app talking to the seeded file vault, and the narration is
 synthesised from `scripts/demo-video/scenes.json`.
+
+Current cut: **3:23**, 6 scenes, 22.9 MB, `docs/media/ucxp-demo-2026.mp4` (copied to
+`public/demo/ucxp-demo.mp4`, poster `public/demo/ucxp-demo-poster.jpg`).
 
 ## Pipeline
 
 ```
 scripts/demo-video/scenes.json     narration + scene titles (single source of truth)
 scripts/demo-video/narrate.py      neural TTS (male, en-US) → /tmp/demo/audio/*.mp3 + durations.json
+scripts/demo-video/seed.mjs        creates the cast (ava, ben, alex@acme) if missing, idempotent
 scripts/demo-video/auth-states.mjs logs in once per persona → /tmp/demo/states/*.json
 scripts/demo-video/shots.mjs       1920x1080 stills of the real UI → /tmp/demo/shots/
 scripts/demo-video/assemble.py     Ken Burns clips + narration → final MP4
@@ -43,8 +47,11 @@ narration duration, so the picture never drifts out of sync with the voice.
 ## Honesty notes
 
 - The narrator voice is synthetic (edge-tts, `en-US-AndrewNeural`) — not a person.
-- The two-device conversation is a real second session signing in as another seeded account and
-  sending over the socket relay; the stills are captured after that message has landed.
+- The thread on screen is real: `scripts/demo-video/seed.mjs` creates two consumer accounts and one
+  team workspace, both accounts then send their lines through the app, and the stills are captured
+  from that conversation.
+- The recording device had no keys, so it passes the same "Unlock your vault" screen a returning
+  user sees; `unlockVault()` in `lib.mjs` fills it, nothing is bypassed.
 - The clip does not claim end-to-end encryption beyond what `docs/ENCRYPTION.md` and
   `docs/SECURITY-PROPERTIES.md` document. The "sealed on your device" line refers to the existing
   client-side sealing path, and the known limits are listed in those documents.

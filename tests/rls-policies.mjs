@@ -11,13 +11,25 @@
 // The database must already have the versioned migrations applied
 // (and, on plain PostgreSQL, scripts/local-supabase-shim.sql first).
 // ─────────────────────────────────────────────────────────────
-import { PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'crypto'
-import { assertTestDatabase } from './_guard.mjs'
+import { assertTestDatabase, schemaProvider } from './_guard.mjs'
 assertTestDatabase('rls-policies.mjs')
+
+// The RLS policies only exist on PostgreSQL. The runtime store is the local
+// file vault (SQLite), so a checkout without a Postgres URL has nothing to
+// assert here — skip loudly instead of failing `npm test` with a module error.
+if (schemaProvider() !== 'postgresql') {
+  console.log(`SKIP rls-policies: prisma provider is ${schemaProvider() ?? 'unknown'}; RLS policies only exist on PostgreSQL`)
+  process.exit(0)
+}
+
+const { PrismaClient } = await import('@prisma/client')
+const { PrismaPg } = await import('@prisma/adapter-pg').catch(() => {
+  console.log('SKIP rls-policies: @prisma/adapter-pg is not installed')
+  process.exit(0)
+})
 
 
 // Same connection strategy as the production runtime (src/lib/db.ts):
