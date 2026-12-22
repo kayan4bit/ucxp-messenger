@@ -1,0 +1,15 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/avalaurent/mailbox.jsonc · format v2 · written 2026-12-22T15:09:15.155Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "contacts": [],
+  "conversations": [],
+  "kind": "mailbox",
+  "userId": "cmxyuahoc0006ps0p9gcrz599",
+  "username": "avalaurent",
+  "version": 2,
+  "digest": "57d02a3b8bd0f3aafdb7f8a1dd4debfcb504a81b3c90a1b5e5dc51b784ee3f13"
+}
