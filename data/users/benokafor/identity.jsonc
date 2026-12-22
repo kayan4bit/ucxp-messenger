@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/benokafor/identity.jsonc · format v4 · written 2026-12-22T15:10:18.945Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": null,
+  "createdAt": "2026-12-22T15:10:18.936Z",
+  "displayName": "Ben Okafor",
+  "id": "cmxyubuwn000xps0p4c3dz7az",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$d8f80e1239869c03e10dd501081abb03$b524012640c030759785b0adf06ca235aabfd54a340649ac27fde31f204332d28154d792986e4dd5c6db6f7666960815f87da014aab11e1669ab960b4e34052f",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"H0SFhaftgbzmYq0XR-uA5UDuchni2VMcPQhTALslI8U\",\"y\":\"Fz1iYBTLtrIkrl7JPt6V8vq7EWVqca0nQuc-qbyE6zE\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"aj6l6uHqTmNeY1aebmPAUqe-8r7dwb_Be5hRTsdFvyA\",\"y\":\"Uf9D490g2s2gMbK8IGY8ayBESbbH6uNpSHP7uPSRDSk\"}",
+  "status": "ACTIVE",
+  "username": "benokafor",
+  "vaultBlob": "eyJ2IjoxLCJpdGVycyI6NjAwMDAwLCJpdiI6ImM0T3lqdi94QWxZQVpSSWciLCJjdCI6ImhQaFZ3TDNMaTJyYktDOUNZTGgyTHhMSG1uQm9PdkExTjZYYUQ4Q0ZRNkFSbnozalZMMU5KVTFCS1Y4YXNhZU9vUzJyYVZUdUlMMW9WNWZlWHBtMEhoZVJpSWxuSUVxT3pkalVHQ2RxUlU3MkkvZjVKdG04Z0dsN2R3TTBGVU82WVZEc2ZEVVljUG1uYkJ1MGU4aG1mZVlkTENvUFU5emxiSXlyN1dlVG8wbktvcHFoV2dycW83emZVcTJmS012TGJsNThTeGpJanhRa01wVTJIQXpuYWdiYjV2dWVrbEI5dEkrd0JNc1Y5UEV6UkFTNDRJODNSaWhoYlpSUnlxZDAwTWJtM3JDNm8wdnhtNFVHUnRUSGVnQ2g4bGtETWZWU2QwcXlhZ21CNUpWSTJMV1VFMGllYit4UFhUWUVCc29mSHJwbWV0OUMwVWdUbndvSG1qRUd5bWVPVFJZeXMrQTlVSFFMS2xpVG9mYTExd3pyODg5RXRvN29mR0hNaFQvZCtmTFFJLytkaFh0Z3FjaHoyTEtiWE05b21FN2w1VVgxQm0xR0VFSmc5NXhUdFVLZHJNUEhtVkJqa05LT0psSy9hcXFoMWhSZ0pJUjhXZUFoTENRL3VHWk1YZWhlV2x2Q09NOWNsN2t2bUxaR3A3OXJWMWV6Z2dITUQ4eks2QVl5NmY5ZTFuWVNnK1dPd2RacUlnQkljTmtaeTUraXE4UTZDaEcwa3htNGx6UEhJeWJJaG95cTc2WVFJM1ZDSExnUlQrbHVCYm00WlhQMEpGSjYyMDhibzJsZkh4Y2F2TmUvU2xVb0RxSzJnVm1jalZGSTVYWWVFZFZoUGtXdjFwTFJUbkFJZkE9PSJ9",
+  "vaultSalt": "CZ/WVwfLJiaT79wvT53Lng==",
+  "version": 4,
+  "digest": "12ed9409acc0956df60a1b6a8349b66131789545a722e19dfbf71dd88ca664ea"
+}
