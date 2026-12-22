@@ -37,6 +37,10 @@ bun install
 
 # 构建 Next.js 应用
 echo "🔨 构建 Next.js 应用..."
+# next build peaks around 1.5 GB; a 512 MB build container is OOM-killed and the
+# platform only shows its generic "problem deploying the code" page. Give the
+# bundler headroom unless the platform already set a limit.
+export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}"
 bun run build
 
 # 校验 standalone 服务端入口是否生成（部署成功率守卫）。
@@ -133,6 +137,14 @@ fi
 if [ -d "public" ]; then
     echo "  - 复制 public"
     cp -r public "$BUILD_DIR/next-service-dist/"
+fi
+
+# 复制 vault 脚本：standalone 直接运行时也要能恢复密封快照并把 vault 推到 git
+if [ -d "scripts" ]; then
+    mkdir -p "$BUILD_DIR/next-service-dist/scripts"
+    for f in vault-seal.mjs git-autosync.mjs; do
+        [ -f "scripts/$f" ] && cp "scripts/$f" "$BUILD_DIR/next-service-dist/scripts/$f"
+    done
 fi
 
 # Python 不继承 workspace-agent 的 /home/z/.venv。若项目包含 Python 源码或

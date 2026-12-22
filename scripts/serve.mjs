@@ -18,7 +18,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
@@ -77,6 +77,20 @@ for (const dir of vaultDirs) {
 if (!process.env.DATABASE_URL || !/^file:/.test(process.env.DATABASE_URL)) {
   process.env.DATABASE_URL = 'file:' + path.join(root, 'db', 'custom.db')
   log(`DATABASE_URL pinned to the local SQLite file`)
+}
+
+// A blank workspace (fresh container, wiped volume) restores its accounts from
+// the sealed snapshot that ships with the repository, before the app binds.
+try {
+  const usersDir = path.join(root, 'data', 'users')
+  const empty = readdirSync(usersDir).length === 0
+  const sealScript = path.join(root, 'scripts', 'vault-seal.mjs')
+  if (empty && existsSync(sealScript)) {
+    const res = spawnSync(process.execPath, [sealScript, 'restore'], { stdio: 'inherit', env: process.env })
+    if (res.status !== 0) log('sealed restore failed — starting with an empty vault')
+  }
+} catch (err) {
+  log('sealed restore skipped:', err instanceof Error ? err.message : err)
 }
 
 const children = []

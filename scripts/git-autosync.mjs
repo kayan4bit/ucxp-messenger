@@ -22,13 +22,17 @@
 // Gate:  UCXP_GIT_SYNC=0 disables · UCXP_GIT_SYNC_INTERVAL_MS tunes cadence
 // ─────────────────────────────────────────────────────────────
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(fileURLToPath(import.meta.url), '..', '..')
 const LOCK_PATH = join(root, 'db', 'sync', 'git-sync.lock')
-const INTERVAL = Number(process.env.UCXP_GIT_SYNC_INTERVAL_MS || 30_000)
+// Under 15s by default: a registration has to reach GitHub (and therefore the
+// operator machine that pulls from it) before anyone can call it lost.
+const INTERVAL = Number(process.env.UCXP_GIT_SYNC_INTERVAL_MS || 12_000)
+const WATCH_DEBOUNCE_MS = 1_500
+const SEAL_SCRIPT = join(root, 'scripts', 'vault-seal.mjs')
 const BACKLOG_COLLAPSE_AT = 40
 
 function log(...args) {
@@ -113,10 +117,54 @@ function collapseBacklog(branch) {
   }
 }
 
+/**
+ * Sealed single-file snapshot of the whole vault (AES-256-GCM, key derived from
+ * UCXP_AT_REST_KEY). The JSONC vault already keeps message bodies ciphertext-only,
+ * but handles, team names and timestamps are readable — this blob hides all of it,
+ * so a copy of the repository alone does not reveal who talks to whom.
+ */
+function sealSnapshot() {
+  if (!existsSync(SEAL_SCRIPT)) return
+  try {
+    execFileSync(process.execPath, [SEAL_SCRIPT, 'seal'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch (err) {
+    log(`seal skipped: ${(err.stderr || err.message || '').toString().split('\n')[0]}`)
+  }
+}
+
+/** Pull whatever another host (the live site, the operator box) has already pushed. */
+function pullLatest(branch) {
+  try {
+    git(['pull', '--rebase', '--autostash', 'origin', branch], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    return true
+  } catch (err) {
+    // A conflicted rebase must never wedge the daemon: drop it and keep working.
+    try {
+      git(['rebase', '--abort'])
+    } catch {
+      /* not mid-rebase */
+    }
+    log(`pull skipped: ${(err.stderr || err.message || '').toString().split('\n')[0]}`)
+    return false
+  }
+}
+
 function tick() {
   // Only a git checkout with an origin can mirror. No .git (e.g. the
   // workspace-tree deploys) → stay alive, idle, cheap.
   if (!existsSync(join(root, '.git'))) return
+
+  // PULL FIRST, every tick: this is what brings accounts created on the live
+  // site down to the operator machine (and vice versa). Pulling only when we
+  // had local changes meant an idle machine never received anything.
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'])
+  pullLatest(branch)
 
   const status = git(['status', '--porcelain', '--', 'data/'])
   if (!status) return
@@ -136,9 +184,9 @@ function tick() {
     'commit', '-m', `vault sync: ${changed} changed file(s) · ${new Date().toISOString()}`,
   ])
   log(`committed ${staged.length} vault file(s)`)
+  sealSnapshot()
 
   try {
-    const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'])
     // Backlog guard BEFORE pushing: a host that can never push must not
     // accumulate hundreds of local commits.
     const unpushed = Number(
@@ -164,7 +212,29 @@ function main() {
   if (!acquireLock()) {
     log('another vault-sync instance holds the lock — idling')
   }
-  log(`watching data/ every ${Math.round(INTERVAL / 1000)}s (git mirror of the JSONC vault)`)
+  log(
+    `watching data/ every ${Math.round(INTERVAL / 1000)}s + instant flush ` +
+      `(${WATCH_DEBOUNCE_MS}ms debounce) — git mirror of the JSONC vault`,
+  )
+  // fs.watch makes a registration land in git in ~2s instead of waiting out the
+  // interval; the timer below stays as the safety net for missed events.
+  let pending = null
+  try {
+    watch(join(root, 'data'), { recursive: true }, () => {
+      if (process.env.UCXP_GIT_SYNC === '0') return
+      if (pending) clearTimeout(pending)
+      pending = setTimeout(() => {
+        pending = null
+        try {
+          tick()
+        } catch (err) {
+          log(`watch tick failed: ${err.message?.split('\n')[0]}`)
+        }
+      }, WATCH_DEBOUNCE_MS)
+    })
+  } catch (err) {
+    log(`fs.watch unavailable (${err.message?.split('\n')[0]}) — interval only`)
+  }
   setInterval(() => {
     if (process.env.UCXP_GIT_SYNC === '0') return
     try {
