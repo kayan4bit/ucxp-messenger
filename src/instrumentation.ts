@@ -64,4 +64,60 @@ export async function register(): Promise<void> {
   } catch (err) {
     console.error('[MEDIA-GC] boot hook failed:', err)
   }
+
+  // ── VAULT SYNC DAEMONS (deployed hosts) ─────────────────────
+  // The platform's start script boots the standalone server directly
+  // (scripts/serve.mjs is not the entrypoint there), so the vault-sync
+  // daemons that keep live signups durable must be supervised from here —
+  // the one hook that runs in EVERY boot (dev, serve.mjs and standalone).
+  //  • git-autosync — mirrors data/ to git when the host has a checkout.
+  //  • vault-bridge  — GitHub REST connector for packaged stages with no
+  //                    .git; restores the vault on boot and mirrors writes.
+  // Both daemons hold their own single-instance pid locks, so a double
+  // spawn (e.g. alongside serve.mjs) is a no-op. Never spawns in dev —
+  // the workspace watchdog supervises the daemons there.
+  try {
+    await startVaultDaemons()
+  } catch (err) {
+    console.error('[VAULT-DAEMONS] supervision hook failed:', err)
+  }
+}
+
+async function startVaultDaemons(): Promise<void> {
+  if (process.env.NODE_ENV !== 'production') return
+  if (process.env.UCXP_VAULT_DAEMONS === '0') return
+  const { existsSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const { spawn } = await import('node:child_process')
+  const { projectRoot } = await import('@/lib/paths')
+  const root = projectRoot()
+
+  const daemon = (entry: string, args: string[], label: string) => {
+    const script = join(root, 'scripts', entry)
+    if (!existsSync(script)) return // artifact without scripts/ — nothing to run
+    try {
+      const child = spawn(process.execPath, [script, ...args], {
+        cwd: root,
+        detached: true,
+        stdio: 'ignore',
+        env: { ...process.env, UCXP_VAULT_DAEMONS: '0' },
+      })
+      child.on('error', () => {
+        /* never crash the app over a daemon */
+      })
+      child.unref()
+      console.log(`[VAULT-DAEMONS] ${label} supervised (pid ${child.pid ?? '?'})`)
+    } catch {
+      /* best-effort */
+    }
+  }
+
+  // git checkout present → git mirror; packaged stage → GitHub REST bridge.
+  const hasGit = existsSync(join(root, '.git'))
+  if (hasGit) {
+    daemon('git-autosync.mjs', [], 'git-autosync')
+  }
+  // The bridge no-ops without a remote config (token/repo), so spawning it
+  // on every production host is safe: it only engages when configured.
+  daemon('vault-bridge.mjs', [], 'vault-bridge')
 }
