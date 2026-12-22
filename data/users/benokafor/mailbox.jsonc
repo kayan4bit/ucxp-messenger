@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// users/benokafor/mailbox.jsonc · format v2 · written 2026-12-22T15:19:26.057Z
+// users/benokafor/mailbox.jsonc · format v2 · written 2026-12-22T15:19:29.927Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -131,6 +131,30 @@
           "replyToId": null,
           "ttlSeconds": null,
           "createdAt": "2026-12-22T15:19:26.042Z"
+        },
+        {
+          "id": "cmxyunmr5005kps0pd7scxlcy",
+          "kind": "TEXT",
+          "senderId": "cmxyubuwn000xps0p4c3dz7az",
+          "ciphertext": "E4:BH4ENm7ZSD/SEsW5WQeRN1zK8QUPV156W1PVpVXC7SYGpp2tkNbeNFOVamRkFeTGXkNx8LPm3kDO308npLBTFEOPwboTI4ughLts/9Eyw4nTDm8JycbSbmVVM92diqEQFcWuTRnTjhzozG3U8Q2GTC+4Vbh2aG2eeSpTQ1qfFG5cAznAcDt4qQ==",
+          "iv": "HXjaUFyvxfRqjMf1",
+          "signature": "4AtgZdt8A+gxN6VZnkdwuxJnlrOdVsa45ILyCI+N1QcB8RMEDr078nA+tY50PSlm/RUXFBGD3QmMZF0x8k0HSw==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-22T15:19:28.242Z"
+        },
+        {
+          "id": "cmxyunnz9005mps0posj015n6",
+          "kind": "TEXT",
+          "senderId": "cmxyuahoc0006ps0p9gcrz599",
+          "ciphertext": "E4:BGXXmJsiJqm0NJQzOfHE+kiG8IN6v3pD3zzT3myjJu3Ads/qgOTKKzN+uPtOJwgyYYsGkuiN/IQIN/0CavRvSCnioXYYDVDdJYKH0lu5MpNVZWyMCRuiBmh4OHuFR+4AoSTMy89BsTU=",
+          "iv": "VYInjnNl72f+7kpf",
+          "signature": "Viz+h/QhkvxM47cJqooFcPDkQDUm62jpO8aGmwSybLI0zWEvZAwAkosDOmo2u0NTp4u4pRT7JSqARFuBezixsw==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-22T15:19:29.829Z"
         }
       ]
     }
@@ -139,5 +163,5 @@
   "userId": "cmxyubuwn000xps0p4c3dz7az",
   "username": "benokafor",
   "version": 2,
-  "digest": "cade95bda875862dc3e6d795d1d5031f67a1fa9ee4fdfc584e48135ac385cbcb"
+  "digest": "7e258f7c23a809f8b9694147331f0e32a071be3480cbdfd95163f4dc3b326823"
 }
