@@ -413,7 +413,7 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | [docs/AUDIT-2026-12-22.md](docs/AUDIT-2026-12-22.md) | persistence/auth audit: boot reconcile, bootstrap DDL drift, seal key, session TTL |
 | [docs/ZAI-DEPLOY-DIAGNOSIS.md](docs/ZAI-DEPLOY-DIAGNOSIS.md) | what the z.ai "problem deploying the code" page means and what to check |
 | [docs/ZAI-REBUILD-PROMPT.md](docs/ZAI-REBUILD-PROMPT.md) | copy-paste rebuild prompt, the five variables, and why the password stays out of the repo |
-| [docs/media/ucxp-demo.mp4](docs/media/ucxp-demo.mp4) | 55 s recording of the full sign-up-to-reply flow |
+| [public/demo/ucxp-demo.mp4](public/demo/ucxp-demo.mp4) | 3:23 narrated walkthrough, re-recorded 2026-12-22 (55 s cut kept at `docs/media/ucxp-demo.mp4`) |
 | [docs/APK-BUILD.md](docs/APK-BUILD.md) | Android packaging |
 
 ## Author
