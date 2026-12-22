@@ -17,6 +17,7 @@ import {
   rateKeyFromRequest,
 } from '@/lib/auth'
 import { db, assertDatabaseConfigured } from '@/lib/db'
+import { syncTeamFiles } from '@/lib/entity-store'
 import {
   TEAM_SLUG_RE,
   TEAM_USERNAME_RE,
@@ -113,6 +114,11 @@ export async function POST(req: NextRequest) {
       })
       return { team, member }
     })
+
+    // FILE-FIRST VAULT: the team gets its own folder (data/teams/<slug>/)
+    // the moment it is created — team.jsonc + members.jsonc +
+    // conversations.jsonc, git-mirrored and redeploy-proof.
+    await syncTeamFiles(created.team.id)
 
     const rememberMe = body.rememberMe === true
     const { token } = await createTeamSession(

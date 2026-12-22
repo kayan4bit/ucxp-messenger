@@ -30,11 +30,11 @@ if ! flock -n 9; then
 fi
 
 start_auto_sync() {
-  log "no auto-sync daemon -> starting auto-sync-live.mjs"
+  log "no auto-sync daemon -> starting git-autosync.mjs (vault git mirror)"
   # 9>&- is CRITICAL: without it the daemon inherits THIS watchdog's lock fd
   # and keeps the flock alive after the watchdog dies — permanently wedging
   # every future watchdog start (observed live 2026-11-23).
-  setsid nohup bun scripts/auto-sync-live.mjs 9>&- </dev/null >> .zscripts/auto-sync-live.log 2>&1 &
+  setsid nohup node scripts/git-autosync.mjs 9>&- </dev/null >> .zscripts/auto-sync-live.log 2>&1 &
 }
 
 fails=0

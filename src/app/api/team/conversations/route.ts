@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { HttpError, assertBoundedBody, assertSameOrigin, errorResponse } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { writeTeamConversationsFile } from '@/lib/entity-store'
 import { requireTeamMember, toTeamConversationDTO } from '@/lib/teams'
 
 export async function GET(req: NextRequest) {
@@ -75,6 +76,7 @@ export async function POST(req: NextRequest) {
       })
       return conversation
     })
+    await writeTeamConversationsFile(team.id)
     return NextResponse.json({ conversation: toTeamConversationDTO(created, 1) })
   } catch (err) {
     return errorResponse(err)

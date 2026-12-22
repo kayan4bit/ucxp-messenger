@@ -86,6 +86,13 @@ db/sync/watchdog.lock
 *.db-shm
 *.db-wal
 
+# ── FILE-FIRST EXCEPTION: the JSONC vault (data/) IS tracked on
+# purpose — it is the redeploy-proof, E2EE-ciphertext-only mirror of
+# every account, mailbox, group and team (see src/lib/entity-store.ts).
+# Only transient atomic-write leftovers stay out of git.
+data/**/*.tmp
+data/**/*.tmp.*
+
 # SQLite transient runtime files — shipping stale WAL/SHM into a fresh
 # deploy is the corruption vector (see db/sync/corrupt-backup-20261123).
 # The main custom.db snapshot stays tracked; WAL is checkpointed before commit.

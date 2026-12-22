@@ -2,6 +2,7 @@ import 'server-only'
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { dbDir, projectRoot } from '@/lib/paths'
 
 // ─────────────────────────────────────────────────────────────
 // AT-REST ENCRYPTION — machine-local AES-256-GCM seal.
@@ -17,7 +18,7 @@ import { join } from 'path'
 // next time it is written.
 // ─────────────────────────────────────────────────────────────
 
-const KEY_PATH = join(process.cwd(), 'db', '.machine-key')
+const KEY_PATH = join(dbDir(), '.machine-key')
 // ── EXTERNAL KEY MIRROR (redeploy durability) ────────────────
 // The durability snapshots sealed with this key are mirrored OUTSIDE the
 // workspace (ucxp-vault/) so accounts survive a total workspace wipe. But a
@@ -26,7 +27,7 @@ const KEY_PATH = join(process.cwd(), 'db', '.machine-key')
 // The key is therefore mirrored next to the vault and AUTO-RESTORED if the
 // local copy ever disappears. Same 0600 treatment; best-effort everywhere.
 const EXTERNAL_DIR =
-  process.env.UCXP_EXTERNAL_VAULT || join(process.cwd(), '..', 'ucxp-vault')
+  process.env.UCXP_EXTERNAL_VAULT || join(projectRoot(), '..', 'ucxp-vault')
 const EXTERNAL_KEY_PATH = join(EXTERNAL_DIR, '.machine-key')
 const PREFIX = 'enc1'
 
@@ -45,7 +46,7 @@ function restoreKeyFromExternal(): boolean {
     if (!existsSync(EXTERNAL_KEY_PATH)) return false
     const hex = readFileSync(EXTERNAL_KEY_PATH, 'utf8').trim()
     if (Buffer.from(hex, 'hex').length !== 32) return false
-    mkdirSync(join(process.cwd(), 'db'), { recursive: true })
+    mkdirSync(dbDir(), { recursive: true })
     writeFileSync(KEY_PATH, hex + '\n', { mode: 0o600 })
     try {
       chmodSync(KEY_PATH, 0o600)
@@ -94,7 +95,7 @@ function machineKey(): Buffer {
     cachedKey = fromEnv
     return fromEnv
   }
-  mkdirSync(join(process.cwd(), 'db'), { recursive: true })
+  mkdirSync(dbDir(), { recursive: true })
   if (!existsSync(KEY_PATH)) {
     // REDEPLOY RESILIENCE: the workspace key is gone (fresh deploy after a
     // wipe) but the external vault mirror holds the original — restore it so

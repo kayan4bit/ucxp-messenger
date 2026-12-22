@@ -11,6 +11,7 @@ import {
   hashPassword,
 } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { syncTeamFiles } from '@/lib/entity-store'
 import { logTeamAudit, requireTeamManager, toTeamMemberDTO } from '@/lib/teams'
 
 async function loadTarget(teamId: string, id: string) {
@@ -69,6 +70,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       data.passwordHash ? 'CREDENTIAL_RESET' : 'MEMBER_UPDATED',
       `${target.username}@${team.slug}${data.status ? ` → ${data.status}` : ''}`,
     )
+    await syncTeamFiles(team.id)
     return NextResponse.json({ member: toTeamMemberDTO(updated, team.slug) })
   } catch (err) {
     return errorResponse(err)
@@ -89,6 +91,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     }
     await db.teamMember.delete({ where: { id: target.id } })
     await logTeamAudit(team.id, manager.id, 'MEMBER_REMOVED', `${target.username}@${team.slug}`)
+    await syncTeamFiles(team.id)
     return NextResponse.json({ removed: true })
   } catch (err) {
     return errorResponse(err)

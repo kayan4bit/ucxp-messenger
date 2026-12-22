@@ -12,9 +12,13 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  // FILE-FIRST STORAGE (this deployment's choice): a local SQLite database
+  // is the transactional index. The canonical, redeploy-proof copy of every
+  // account, mailbox, group and team lives in the JSONC vault under `data/`
+  // (see src/lib/entity-store.ts) — boot hydration rebuilds this database
+  // from those files after any loss, and the vault is mirrored to git.
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
 }
 
 // ─────────────────────────────────────────────────────────────

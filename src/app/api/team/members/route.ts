@@ -14,6 +14,7 @@ import {
   hashPassword,
 } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { syncTeamFiles } from '@/lib/entity-store'
 import {
   TEAM_USERNAME_RE,
   logTeamAudit,
@@ -103,6 +104,7 @@ export async function POST(req: NextRequest) {
       'MEMBER_PROVISIONED',
       `${username}@${team.slug} (${status})`,
     )
+    await syncTeamFiles(team.id)
 
     // The temporary credential is returned ONCE, to the manager only,
     // over TLS. It is never logged and never stored in plaintext.
