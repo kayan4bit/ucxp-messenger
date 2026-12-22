@@ -2,19 +2,6 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // Public Supabase identifiers, baked in as build-time defaults so a host that
-  // forgets to set them still gets a working browser client. These two values
-  // are public by design (they ship in every browser bundle); the database
-  // password, service-role key and session secrets stay in server-side env only.
-  env: {
-    NEXT_PUBLIC_SUPABASE_URL:
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://dyltntsaorpdirdfwdcw.supabase.co",
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-      "sb_publishable_Jq6YAdPrgPJ8_2cr4sP1lQ_GpbselKI",
-    NEXT_PUBLIC_SUPABASE_PROJECT_REF:
-      process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF ?? "dyltntsaorpdirdfwdcw",
-  },
   // Advertising the framework version helps only an attacker scanning for a
   // known CVE; nothing in the product needs the header.
   poweredByHeader: false,

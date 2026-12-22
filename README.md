@@ -23,7 +23,7 @@ https://github.com/kayan4bit/ucxp-messenger/blob/main/public/demo/ucxp-demo.mp4
 
 It covers the 3D landing page, personal sign-up and the terms gate, a live reply arriving over the
 socket relay, disappearing messages and session revocation, the `username@team` door with the
-single-manager console, and the deployment story (Supabase + multi-host).
+single-manager console, and the deployment story (file-first storage + multi-host).
 
 Earlier, silent recordings:
 

@@ -5,22 +5,19 @@ project-root `.env` file (never `.env.local`, never a committed file) so a singl
 with nothing but that file. Platform dashboards always win.
 
 **No secret is committed.** `.env`, `.env.local` and `.env.*` are gitignored (`.gitignore:33,79`).
-The repository only ever carries the two public Supabase identifiers, and those are baked into
+FILE-FIRST STORAGE: the app runs on a local SQLite file + the JSONC vault (data/).
+No external database and no Supabase identifiers exist anymore.
 `next.config.ts` as build-time defaults because they are shipped to every browser anyway.
 
 ## Values
 
 | Name | Secret? | Where it comes from | Where it is used |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | **yes** (contains the DB password) | Supabase → Project Settings → Database → Connection pooling (port 6543) | Prisma at runtime |
+| `DATABASE_URL` | optional | unset → defaults to the local SQLite file (`db/custom.db`); a `postgres://` value is deliberately ignored | Prisma at runtime |
 | `DIRECT_URL` | **yes** | Same page → Direct connection (port 5432) | `prisma migrate`, `prisma db pull` |
-| `NEXT_PUBLIC_SUPABASE_URL` | no | `https://dyltntsaorpdirdfwdcw.supabase.co` | browser Supabase client |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | no | Supabase → API keys → publishable (`sb_publishable_…`) | browser Supabase client |
-| `NEXT_PUBLIC_SUPABASE_PROJECT_REF` | no | `dyltntsaorpdirdfwdcw` | convenience/telemetry |
 | `UCXP_SYNC_TOKEN` | **yes** | generated once, shared by app + relay | `/api/internal/*` operator endpoints |
 | `UCXP_REVOKE_TOKEN` | **yes** | generated once | relay revoke control channel |
 | `UCXP_AT_REST_KEY` | **yes** | generated once; **must never change** after the first write | column-level encryption of vaulted data |
-| `SUPABASE_SERVICE_ROLE_KEY` | **yes, server-only** | Supabase → API keys → secret | only if an admin-only RPC needs it; never in `NEXT_PUBLIC_*` |
 
 Generate the three `UCXP_*` secrets once per deployment with
 `openssl rand -base64 48` and keep them identical across app and relay. Rotating
@@ -37,7 +34,7 @@ All hosts need the same variable **names**; only the start command differs.
 | Host | Build command | Start command | Notes |
 | --- | --- | --- | --- |
 | Render | `npm ci && npm run build` | `node scripts/serve.mjs` | free instance sleeps after 15 min idle; disk is ephemeral — nothing sensitive is written to it |
-| Railway | `npm ci && npm run build` | `node scripts/serve.mjs` | attach no volume; Postgres is external (Supabase) |
+| Railway | `npm ci && npm run build` | `node scripts/serve.mjs` | attach a volume for `db/` + `data/`, or rely on the vault git mirror |
 | Vercel | `next build` | platform | no long-lived relay — realtime falls back to polling; set `DIRECT_URL` only for CI migrations |
 | Fly.io | `npm ci && npm run build` | `node scripts/serve.mjs` | `fly.toml` sets `internal_port = 7860`; scale to zero keeps the relay cold |
 | Docker / Coolify / self-host | `docker build` | `docker compose up` | single container, port 7860, healthcheck on `/api/health` |
