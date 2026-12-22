@@ -7,17 +7,13 @@
 {
   "kind": "index",
   "teams": {
-    "vaultworks": "cmxyp3rcx001uolru0g34s0ca",
-    "acme": "cmxyudaob001ops0p9k086nq8"
+    "vaultworks": "cmxyp3rcx001uolru0g34s0ca"
   },
   "users": {
-    "nova": "cmxyozqfn0000olruce711od1",
-    "echo": "cmxyp0jmv000rolrugokb08dy",
     "avalaurent": "cmxyuahoc0006ps0p9gcrz599",
     "benokafor": "cmxyubuwn000xps0p4c3dz7az",
-    "nora552": "cmxyukmc0003hps0pms8xhpr4",
-    "nora683": "cmxyump1t004ips0pqzflya60"
+    "nora552": "cmxyukmc0003hps0pms8xhpr4"
   },
   "version": 1,
-  "digest": "a01ea629771984799b8cf49b428d52ee6a5dbbac27f6771cdb8f95188f92e6e7"
+  "digest": "eb4220933b1468fd780c55524c6e55b945af03f465dfddb8dd9dba3ec45e6703"
 }
