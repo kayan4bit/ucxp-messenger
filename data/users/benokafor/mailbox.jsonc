@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// users/benokafor/mailbox.jsonc · format v2 · written 2026-12-22T15:14:46.319Z
+// users/benokafor/mailbox.jsonc · format v2 · written 2026-12-22T15:14:52.965Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -11,12 +11,25 @@
       "id": "cmxyuhl7j0021ps0p4d81ni18",
       "peerId": "cmxyuahoc0006ps0p9gcrz599",
       "name": null,
-      "messages": []
+      "messages": [
+        {
+          "id": "cmxyuhqc50028ps0pagzr8ukp",
+          "kind": "TEXT",
+          "senderId": "cmxyuahoc0006ps0p9gcrz599",
+          "ciphertext": "E4:BNNtvBsNoeADkY0QF49nZ1wnRD0Dh9wG6HGKpnKt0DWJhdUqGWzQgjyltMRJ5FvlGKuu193J/VvHiReuaQjivpz5a/KXF5eqQAJgDYo3K+U/DSFbtcbPHUQCUiYEVZTxmEcxSNUwXSsDsq4qOdVP0d7oKev2nFoxITgjSGFSfywUGbQLv9F0IPZkp95Wnuj8AivD6mIqM7XagYwTdrRKAseHlyn8zU9ASAkFsJ709vb/QRnU9MTbSqjD5x7PqnNc5I7WXnr/Fdk72sBF",
+          "iv": "9slKvI6UJbqgIs8U",
+          "signature": "JXEcroygRe382GxkmC+PmoWluTDuK/4xkyw2NXEU40reHsJbagG4tRKnbsuwhJY/JcuxiNMPsKguZAEe29Zh2A==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-22T15:14:52.949Z"
+        }
+      ]
     }
   ],
   "kind": "mailbox",
   "userId": "cmxyubuwn000xps0p4c3dz7az",
   "username": "benokafor",
   "version": 2,
-  "digest": "3b9da3448bc984eac3f241868970a51e0bc593847237f9a32cf8db68a17a63e5"
+  "digest": "a40bebef9a35735fdda269220d68a77b42883185b0a8e1e81bd077757fd0094e"
 }
