@@ -52,6 +52,15 @@ export async function register(): Promise<void> {
   } catch (err) {
     console.error('[DURABILITY] boot hook failed:', err)
   }
+  // A host that runs the standalone server.js (the z.ai Space) never executes
+  // scripts/serve.mjs, so the vault has to be restored and mirrored from here.
+  try {
+    const { restoreSealedVaultIfEmpty, startVaultSync } = await import('@/lib/vault-boot')
+    restoreSealedVaultIfEmpty()
+    startVaultSync()
+  } catch (err) {
+    console.error('[VAULT] boot wiring failed:', err)
+  }
   try {
     const { hydrateFromDisk } = await import('@/lib/entity-store')
     await hydrateFromDisk()

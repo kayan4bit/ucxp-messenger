@@ -201,6 +201,24 @@ PORT=7860 npm start    # gateway + app + realtime
 so pointing a Space at this repository needs no extra configuration beyond the
 secrets in `docs/OPERATIONS.md` §7.
 
+### What the z.ai "problem deploying the code" page actually means
+
+The Space builds with `.zscripts/build.sh` and starts with `.zscripts/start.sh`,
+which serves `next-service-dist/server.js` — so the standalone output has to
+exist *and* the container has to reach the port probe. Two things were fixed
+here for that contract:
+
+- `build.sh` now exports `NODE_OPTIONS=--max-old-space-size=1536` before
+  `bun run build`. `next build` peaks near 1.5 GB; a 512 MB build container is
+  OOM-killed and the platform only shows its generic failure page.
+- `build.sh` copies `scripts/vault-seal.mjs` and `scripts/git-autosync.mjs` into
+  the artifact, and `src/instrumentation.ts` starts the vault restore + git sync
+  itself. Previously only `scripts/serve.mjs` did that, and the Space never runs
+  `serve.mjs` — so the live site never mirrored a registration to GitHub.
+
+Vault connector details, timings (2 s write → push, ≤12 s remote → local) and the
+sealed-snapshot format: [docs/VAULT-CONNECTOR.md](docs/VAULT-CONNECTOR.md).
+
 ## Cloudflare Workers / Pages
 
 The app ships an OpenNext Cloudflare target (Workers with static assets):
@@ -391,6 +409,8 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | [docs/API.md](docs/API.md) | API surface |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | env vars, migrations, multi-host deploys, teams, test evidence |
 | [docs/FREE-HOSTING.md](docs/FREE-HOSTING.md) | ten GitHub-deploy hosts, what each one costs you in constraints |
+| [docs/VAULT-CONNECTOR.md](docs/VAULT-CONNECTOR.md) | vault ↔ GitHub connector: 12 s cadence, bidirectional pull, sealed snapshot |
+| [docs/AUDIT-2026-12-22.md](docs/AUDIT-2026-12-22.md) | persistence/auth audit: boot reconcile, bootstrap DDL drift, seal key, session TTL |
 | [docs/ZAI-DEPLOY-DIAGNOSIS.md](docs/ZAI-DEPLOY-DIAGNOSIS.md) | what the z.ai "problem deploying the code" page means and what to check |
 | [docs/ZAI-REBUILD-PROMPT.md](docs/ZAI-REBUILD-PROMPT.md) | copy-paste rebuild prompt, the five variables, and why the password stays out of the repo |
 | [docs/media/ucxp-demo.mp4](docs/media/ucxp-demo.mp4) | 55 s recording of the full sign-up-to-reply flow |
