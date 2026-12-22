@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// users/investor24/mailbox.jsonc · format v2 · written 2026-12-22T13:34:45.905Z
+// users/investor24/mailbox.jsonc · format v2 · written 2026-12-22T13:35:57.764Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -47,6 +47,18 @@
           "replyToId": null,
           "ttlSeconds": null,
           "createdAt": "2026-12-22T13:34:45.882Z"
+        },
+        {
+          "id": "cmxyqyipi0029olxl9jcfjeml",
+          "kind": "TEXT",
+          "senderId": "cmxyqup6z000zolxltslh1ynd",
+          "ciphertext": "E4:BLeZZJ1lIOnJ4k/s4ecAVfHPLW5ZiFS9dKhtPlsb/rZzCmv81WiemHY1ECMVT1vGvRVkkxHXYKvPFvAAKoNMTDsXWhWsumfQR9UL5iPlRITdBcvBHydQMUrkoI3qUGkYJw8JC9cC33PqcJSNh36+AKbM6BN1U1n1",
+          "iv": "wCf3wM4r1yJcbLSF",
+          "signature": "YokmjllOZ4mJdUOEJ/seNkBMijFb9ivYYw10iRfUoDblOtButBPDExMXXlqjTHKklVVAAnEb7tmKvKcvI0B/3A==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-22T13:35:57.750Z"
         }
       ]
     }
@@ -55,5 +67,5 @@
   "userId": "cmxyqup6z000zolxltslh1ynd",
   "username": "investor24",
   "version": 2,
-  "digest": "eb8746f7d2ed52515cca6f22c2f03e6d486c4e6732970b8a3dc11c9698f82b8c"
+  "digest": "fe38e197c2cfdb7674bf2fc3720dd957429764bae170fd9dbf99621469c5f87d"
 }
