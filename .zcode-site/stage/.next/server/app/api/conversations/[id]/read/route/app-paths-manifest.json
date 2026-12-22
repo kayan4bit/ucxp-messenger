@@ -1,3 +1,0 @@
-{
-  "/api/conversations/[id]/read/route": "app/api/conversations/[id]/read/route.js"
-}
