@@ -1,0 +1,3 @@
+{
+  "/api/internal/vault-sync/route": "app/api/internal/vault-sync/route.js"
+}

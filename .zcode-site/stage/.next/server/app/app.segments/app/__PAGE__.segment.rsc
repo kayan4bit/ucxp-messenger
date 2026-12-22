@@ -1,0 +1,25 @@
+2:"$Sreact.fragment"
+3:"/_next/static/chunks/12zzghlqdi8c5.js"
+4:I[39756,["$3"],"default"]
+5:I[37457,["$3"],"default"]
+b:I[97367,["$3"],"OutletBoundary"]
+c:"$Sreact.suspense"
+f:"ViewportBoundary"
+10:I[97367,["$3"],"$f"]
+11:"MetadataBoundary"
+12:I[97367,["$3"],"$11"]
+13:I[27201,["$3"],"IconMark"]
+7:X
+7:C
+8:X
+9:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$2","c",{"children":["$La",null,["$","$Lb",null,{"children":["$","$c",null,{"name":"Next.MetadataOutlet","children":"$@d"}]}]]}],"p":"$@e","v":null,"s":"$8"}}]]
+1:[["children",{"s":"app","h":64,"d":{"r":["$","$2","c",{"children":[null,["$","$L4",null,{"parallelRouterKey":"children","template":["$","$L5",null,{}]}]]}],"p":"$@6","v":"$7","s":"$8"},"c":"$Q9"}]]
+0:{"t":{"t":{"s":"","h":16,"c":"$Q1"},"h":{"r":["$","$2","h",{"children":[null,["$","$L10",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"}],["$","meta","2",{"name":"theme-color","content":"#ffffff"}]]}],["$","$L12",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$c",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"UCXP MESSENGER BY KAYAN ERKAMA — Zero-Trust E2EE Chat"}],["$","meta","1",{"name":"description","content":"UCXP MESSENGER: a zero-trust, end-to-end encrypted messenger. Made by the UCXP PROJECT and GHOST PROJECT — Kayan Erkama."}],["$","meta","2",{"name":"application-name","content":"UCXP MESSENGER"}],["$","meta","3",{"name":"author","content":"UCXP PROJECT × GHOST PROJECT — Kayan Erkama"}],["$","link","4",{"rel":"manifest","href":"/manifest.webmanifest"}],["$","meta","5",{"name":"keywords","content":"E2EE,messenger,encryption,UCXP,ERKAMA"}],["$","meta","6",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","7",{"name":"apple-mobile-web-app-title","content":"UCXP"}],["$","meta","8",{"name":"apple-mobile-web-app-status-bar-style","content":"default"}],["$","meta","9",{"property":"og:title","content":"UCXP Messenger — private chats, isolated teams"}],["$","meta","10",{"property":"og:description","content":"Client-side end-to-end encryption, a password-sealed key vault, no email or phone in the data model, and one-manager team workspaces as a separate identity universe."}],["$","meta","11",{"property":"og:url","content":"https://ucxpmessenger.space-z.ai"}],["$","meta","12",{"property":"og:site_name","content":"UCXP Messenger"}],["$","meta","13",{"property":"og:image","content":"https://ucxpmessenger.space-z.ai/icons/icon-512.png"}],["$","meta","14",{"property":"og:image:width","content":"512"}],["$","meta","15",{"property":"og:image:height","content":"512"}],["$","meta","16",{"property":"og:image:alt","content":"UCXP Messenger"}],["$","meta","17",{"property":"og:type","content":"website"}],["$","meta","18",{"name":"twitter:card","content":"summary"}],["$","meta","19",{"name":"twitter:title","content":"UCXP Messenger — private chats, isolated teams"}],["$","meta","20",{"name":"twitter:description","content":"Client-side end-to-end encryption, a password-sealed key vault, no email or phone in the data model, and one-manager team workspaces."}],["$","meta","21",{"name":"twitter:image","content":"https://ucxpmessenger.space-z.ai/icons/icon-512.png"}],["$","meta","22",{"name":"twitter:image:alt","content":"UCXP Messenger"}],["$","meta","23",{"name":"twitter:image:width","content":"512"}],["$","meta","24",{"name":"twitter:image:height","content":"512"}],["$","link","25",{"rel":"icon","href":"/icons/icon-192.png","sizes":"192x192","type":"image/png"}],["$","link","26",{"rel":"icon","href":"/icons/icon-512.png","sizes":"512x512","type":"image/png"}],["$","link","27",{"rel":"apple-touch-icon","href":"/icons/icon-192.png","sizes":"192x192","type":"image/png"}],["$","$L13","28",{}]]}]}],null]}],null]}],"p":"$@14","v":null,"s":"$8"}},"u":"$@15","b":"l8pUetNd8LQstgokh9EC9"}
+a:E{"digest":"NEXT_REDIRECT;replace;/chat;307;"}
+d:null
+15:true
+8:300
+8:C
+6:"$undefined"
+14:"$undefined"
+e:"$undefined"

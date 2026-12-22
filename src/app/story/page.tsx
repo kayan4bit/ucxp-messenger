@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   alternates: { canonical: '/story' },
   openGraph: {
     title: 'The UCXP build story',
-    description: '84 commits, 8 migrations, one deploy that refused to start — and what fixed it.',
+    description: '85 commits, 8 migrations, one deploy that refused to start — and what fixed it.',
     type: 'article',
   },
 }
@@ -76,11 +76,12 @@ const DEPLOY_FIXES: [string, string][] = [
   ['Prefer Node in the platform start scripts', "Next's standalone output is documented for Node; the start path fell back to runtime quirks under bun. The scripts now prefer node and only fall back when node is absent."],
   ['Generate the Prisma client during build', 'A fresh clone never generated the Prisma client before building, so the build failed on day one. prisma generate now runs inside the build itself.'],
   ['Anchor the export/ ignore rule', 'An ignore pattern silently hid an API route from every deploy — the route existed in the repo and never shipped. The rule is now anchored so it cannot swallow source again.'],
+  ['Make the Prisma runtime self-contained', 'The generated client required its runtime by a bare specifier that only resolves inside a checkout — on a deploy host the package root is the filesystem root, the instrumentation hook died, and every request answered 500. The build now vendors the runtime next to the generated client and uses relative requires.'],
   ['Shrink the deploy artifact', 'The lockfile the host could not read and dead weight were dropped so the packaged artifact carries only what the server needs.'],
 ]
 
 const STATS: [string, string][] = [
-  ['84', 'commits on main'],
+  ['85', 'commits on main'],
   ['8', 'versioned migrations'],
   ['42', 'interface themes'],
   ['6', 'languages, full parity'],

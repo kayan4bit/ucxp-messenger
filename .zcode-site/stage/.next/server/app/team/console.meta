@@ -1,0 +1,39 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/team/layout,_N_T_/team/console/layout,_N_T_/team/console/page,_N_T_/team/console"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_index",
+    "/team/console/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 0,
+    "slots": {
+      "children": {
+        "hints": 64,
+        "slots": {
+          "children": {
+            "hints": 96,
+            "slots": {
+              "children": {
+                "hints": 160,
+                "slots": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/44364466a31161a79ee880204c4c923619f38833a8021d48bb16cfb982bd2209/$/team/console",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/team/console/page"
+    },
+    "isFallback": false
+  }
+}

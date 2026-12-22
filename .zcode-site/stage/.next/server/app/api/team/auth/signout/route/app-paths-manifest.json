@@ -1,0 +1,3 @@
+{
+  "/api/team/auth/signout/route": "app/api/team/auth/signout/route.js"
+}

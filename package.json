@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000 2>&1 | tee dev.log",
-    "build": "prisma generate && (node scripts/setup-assets.mjs || true) && next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ && node scripts/prune-standalone.mjs",
+    "build": "prisma generate && (node scripts/setup-assets.mjs || true) && next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ && node scripts/prune-standalone.mjs && node scripts/stage-prisma-runtime.mjs",
     "start": "node scripts/serve.mjs",
     "lint": "eslint .",
     "db:push": "prisma db push",

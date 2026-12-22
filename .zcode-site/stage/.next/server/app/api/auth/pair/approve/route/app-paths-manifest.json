@@ -1,0 +1,3 @@
+{
+  "/api/auth/pair/approve/route": "app/api/auth/pair/approve/route.js"
+}

@@ -1,5 +1,46 @@
 # Why z.ai answers "there was a problem deploying the code"
 
+## UPDATE 22 December 2026 — the actual root cause, found and fixed
+
+A diagnostic deployment (a fallback server that served the app's boot log
+through the public URL while the real app booted on a second port) captured
+the cloud's real error:
+
+```
+Error: An error occurred while loading instrumentation hook:
+Failed to load external module @prisma/client-2c3a283f134fdcb6:
+Error: Cannot find module '@prisma/client/runtime/library.js'
+```
+
+**Mechanism.** The generated Prisma client at `node_modules/.prisma/client`
+requires its runtime through a BARE specifier
+(`require('@prisma/client/runtime/library.js')`). Node resolves bare
+specifiers by walking up the directory tree. On a developer machine the
+standalone bundle lives INSIDE the checkout, so the walk silently succeeds
+against the checkout's own `node_modules`. On the deploy host the package
+root IS the filesystem root (`/app`) — there is no parent to walk into —
+and the traced copy of `@prisma/client` did not satisfy the resolution the
+turbopack external-alias stub needed. The instrumentation hook failed to
+load, Next answered 500 to every request including `/`, and the platform
+reported `WARMUP_FAILED` with its generic "problem deploying the code"
+page. Same artifact, different parent directory: green locally, dead in
+the cloud.
+
+**Fix (two layers, both in the repo):**
+1. `scripts/stage-prisma-runtime.mjs` (wired into `npm run build` after
+   `prune-standalone`) vendors `@prisma/client` into
+   `.prisma/client/node_modules/` and rewrites the bare runtime requires
+   to relative paths, making the standalone bundle self-contained.
+2. `.zscripts/start.sh`-style start scripts never abort on a read-only
+   `/app`: the writable location is `$DATA_DIR` (`/data`), and `mkdir`
+   there is best-effort (`|| true`) so `set -e` cannot kill the script
+   before the server starts.
+
+Deploy verification note: outbound HTTPS from a deployed site VM to
+`*.zai-ai.site` (including another site of the same account) is blocked —
+phone-home debugging between two ZCode sites does not work. Diagnose by
+making the app itself serve its diagnostics over its own public URL.
+
 ## What that page is
 
 `https://ucxpmessenger.space-z.ai/` returns HTTP 500 with a page titled

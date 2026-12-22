@@ -1,0 +1,23 @@
+2:"$Sreact.fragment"
+3:"/_next/static/chunks/3jefuka9i4hhq.js"
+4:"/_next/static/chunks/2-bi5ev1zywr_.js"
+5:"/_next/static/chunks/1fhr3d1bndrj8.js"
+6:I[61842,["$3","$4","$5"],"default"]
+7:"/_next/static/chunks/12zzghlqdi8c5.js"
+8:I[97367,["$7"],"OutletBoundary"]
+9:"$Sreact.suspense"
+d:"ViewportBoundary"
+e:I[97367,["$7"],"$d"]
+f:"MetadataBoundary"
+10:I[97367,["$7"],"$f"]
+11:I[27201,["$7"],"IconMark"]
+:HL["/_next/static/chunks/1-a2c8k4eghag.css","style"]
+c:X
+1:[["children",{"s":"__PAGE__","h":128,"d":{"r":["$","$2","c",{"children":[["$","$L6",null,{}],[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/1-a2c8k4eghag.css","precedence":"next"}],["$","script","script-0",{"src":"/_next/static/chunks/2-bi5ev1zywr_.js","async":true}],["$","script","script-1",{"src":"/_next/static/chunks/1fhr3d1bndrj8.js","async":true}]],["$","$L8",null,{"children":["$","$9",null,{"name":"Next.MetadataOutlet","children":"$@a"}]}]]}],"p":"$@b","v":null,"s":"$c"}}]]
+0:{"t":{"t":{"s":"","h":16,"c":"$Q1"},"h":{"r":["$","$2","h",{"children":[null,["$","$Le",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"}],["$","meta","2",{"name":"theme-color","content":"#ffffff"}]]}],["$","$L10",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$9",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"UCXP Messenger — private chats and isolated team workspaces"}],["$","meta","1",{"name":"description","content":"End-to-end encrypted personal messaging and fully isolated username@team workspaces with single-manager governance, backed by Supabase PostgreSQL."}],["$","meta","2",{"name":"application-name","content":"UCXP MESSENGER"}],["$","meta","3",{"name":"author","content":"UCXP PROJECT × GHOST PROJECT — Kayan Erkama"}],["$","link","4",{"rel":"manifest","href":"/manifest.webmanifest"}],["$","meta","5",{"name":"keywords","content":"E2EE,messenger,encryption,UCXP,ERKAMA"}],["$","link","6",{"rel":"canonical","href":"https://ucxpmessenger.space-z.ai"}],["$","meta","7",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","8",{"name":"apple-mobile-web-app-title","content":"UCXP"}],["$","meta","9",{"name":"apple-mobile-web-app-status-bar-style","content":"default"}],["$","meta","10",{"property":"og:title","content":"UCXP Messenger"}],["$","meta","11",{"property":"og:description","content":"Private chats, isolated team workspaces, single-manager control. Built by Kayan Erkama."}],["$","meta","12",{"property":"og:image","content":"https://ucxpmessenger.space-z.ai/opengraph-image?efe58a3586cc4ad2"}],["$","meta","13",{"property":"og:image:type","content":"image/png"}],["$","meta","14",{"property":"og:image:width","content":"1200"}],["$","meta","15",{"property":"og:image:height","content":"630"}],["$","meta","16",{"property":"og:image:alt","content":"UCXP Messenger — private by architecture, teams by design"}],["$","meta","17",{"property":"og:type","content":"website"}],["$","meta","18",{"name":"twitter:card","content":"summary"}],["$","meta","19",{"name":"twitter:title","content":"UCXP Messenger — private chats, isolated teams"}],["$","meta","20",{"name":"twitter:description","content":"Client-side end-to-end encryption, a password-sealed key vault, no email or phone in the data model, and one-manager team workspaces."}],["$","meta","21",{"name":"twitter:image","content":"https://ucxpmessenger.space-z.ai/opengraph-image?efe58a3586cc4ad2"}],["$","meta","22",{"name":"twitter:image:alt","content":"UCXP Messenger — private by architecture, teams by design"}],["$","meta","23",{"name":"twitter:image:type","content":"image/png"}],["$","meta","24",{"name":"twitter:image:width","content":"1200"}],["$","meta","25",{"name":"twitter:image:height","content":"630"}],["$","link","26",{"rel":"icon","href":"/icons/icon-192.png","sizes":"192x192","type":"image/png"}],["$","link","27",{"rel":"icon","href":"/icons/icon-512.png","sizes":"512x512","type":"image/png"}],["$","link","28",{"rel":"apple-touch-icon","href":"/icons/icon-192.png","sizes":"192x192","type":"image/png"}],["$","$L11","29",{}]]}]}],null]}],null]}],"p":"$@12","v":null,"s":"$c"}},"u":"$@13","b":"l8pUetNd8LQstgokh9EC9"}
+a:null
+13:true
+c:300
+c:C
+12:"$undefined"
+b:"$undefined"
