@@ -14,21 +14,21 @@ Messenger with client-side message encryption, real-time chat, encrypted calls a
 
 ## Demo
 
-Latest recording (55 s, 1280x720, no edits or cuts): sign up, the terms gate, a first encrypted
-conversation with a second real account, a live reply arriving over the relay, the team workspace
-door, and the status board.
+Three-minute narrated walkthrough, 1920x1080, generated from the running app (see
+`docs/DEMO-VIDEO.md` for the pipeline):
 
-https://github.com/kayan4bit/ucxp-messenger/blob/main/docs/media/ucxp-demo.mp4
+[![Watch the walkthrough](docs/demo/ucxp-demo-2026-poster.jpg)](public/demo/ucxp-demo.mp4)
 
-Earlier walkthrough:
+https://github.com/kayan4bit/ucxp-messenger/blob/main/public/demo/ucxp-demo.mp4
 
-https://github.com/kayan4bit/ucxp-messenger/blob/main/docs/demo/ucxp-demo.mp4
+It covers the 3D landing page, personal sign-up and the terms gate, a live reply arriving over the
+socket relay, disappearing messages and session revocation, the `username@team` door with the
+single-manager console, and the deployment story (Supabase + multi-host).
 
-[![Watch the demo](docs/demo/ucxp-demo-poster.jpg)](docs/demo/ucxp-demo.mp4)
+Earlier, silent recordings:
 
-A real recording of the running app — landing page, the personal door, the separate team door, a
-manager creating a workspace in the console, and an encrypted message being sent. The same clip is
-served on the marketing site at `/demo/ucxp-demo.mp4`.
+- https://github.com/kayan4bit/ucxp-messenger/blob/main/docs/media/ucxp-demo.mp4
+- https://github.com/kayan4bit/ucxp-messenger/blob/main/docs/demo/ucxp-demo.mp4
 
 ## Screens
 

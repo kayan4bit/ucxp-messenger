@@ -122,7 +122,15 @@ launch('app', process.execPath, [standalone], {
 
 if (existsSync(realtimeEntry)) {
   if (existsSync(tsxBin)) {
-    launch('realtime', tsxBin, [realtimeEntry], { NODE_ENV: 'production' })
+    // The relay authenticates sockets and pushes presence to the app over
+    // loopback, so it must be told where THIS process actually put the app.
+    // Inheriting nothing meant a hardcoded :3000 — true only when nothing
+    // overrides UCXP_APP_PORT (Render/Fly/z.ai all do).
+    launch('realtime', tsxBin, [realtimeEntry], {
+      NODE_ENV: 'production',
+      UCXP_REALTIME_PORT: String(REALTIME_PORT),
+      UCXP_APP_ORIGIN: `http://127.0.0.1:${APP_PORT}`,
+    })
   } else {
     log('tsx not installed — realtime relay disabled (calls/presence unavailable)')
   }
