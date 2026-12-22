@@ -42,7 +42,7 @@ export default function StatusPage() {
         <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#3c445e]">
           This page reads the same <code className="rounded bg-black/5 px-1.5 py-0.5 text-[13px]">/api/health</code>{' '}
           probe the hosting platform uses for readiness, and shows each check separately. If a check is
-          red, the app is telling you precisely what is missing — that is the whole point of the page.
+          red, the app is telling you exactly what is missing — that is the whole point of the page.
         </p>
 
         <StatusBoard />

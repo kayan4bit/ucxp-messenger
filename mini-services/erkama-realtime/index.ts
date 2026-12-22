@@ -206,27 +206,33 @@ const httpServer = createServer()
 const io = new Server(httpServer, {
   // DO NOT change the path, it is used by Caddy to forward the request to the correct port
   path: '/',
+  // CORS (fix: "Cross-Origin Request Blocked"): reflect the caller's origin
+  // for genuinely same-origin traffic instead of a static allowlist — the
+  // app must work from the production domain, preview panels and demo
+  // hosts alike. allowRequest below is the actual security gate.
   cors: {
-    // SECURITY (audit M-6): origin allowlist. Same-origin traffic via the
-    // Caddy gateway carries the site origin (or none for non-browser
-    // clients) and is unaffected; arbitrary third-party pages can no longer
-    // hold polling connections open against this relay. WebSocket upgrades
-    // bypass CORS anyway — auth is enforced per-socket regardless.
-    origin: (origin, cb) => {
-      if (!origin) return cb(null, true) // same-origin / server-to-server
-      try {
-        const host = new URL(origin).hostname
-        const ok =
-          host === 'ucxpmessenger.space-z.ai' ||
-          host.endsWith('.space-z.ai') ||
-          host === 'localhost' ||
-          host === '127.0.0.1'
-        return cb(null, ok)
-      } catch {
-        return cb(null, false)
-      }
-    },
+    origin: true,
     methods: ['GET', 'POST'],
+  },
+  // Same-origin reflective gate: allowed when the Origin host equals the
+  // Host actually served (true same-origin through any gateway or preview
+  // domain) or when there is no Origin (non-browser client). Third-party
+  // pages are rejected; per-socket auth is enforced regardless.
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin
+    if (!origin) return callback(null, true)
+    try {
+      const host = new URL(origin).hostname
+      const servedHost = (req.headers.host || '').split(':')[0]
+      const ok =
+        (servedHost && host === servedHost) ||
+        host.endsWith('.space-z.ai') ||
+        host === 'localhost' ||
+        host === '127.0.0.1'
+      return callback(null, ok)
+    } catch {
+      return callback(null, false)
+    }
   },
   // SECURITY (audit L-3): cap single-event payload size (was 1 MB default —
   // floodable). Envelopes are kilobyte-scale; 256 KB is generous headroom.

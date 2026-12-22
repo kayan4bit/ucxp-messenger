@@ -1,7 +1,7 @@
 // Captures the stills used by assemble.py. Screenshots are 1920x1080 so the
 // Ken Burns pass can crop without upscaling.
 import { mkdirSync, readFileSync } from 'node:fs'
-import { launch, newContext, enterMessenger, wait, BASE } from './lib.mjs'
+import { launch, newContext, enterMessenger, wait, BASE, CREDS } from './lib.mjs'
 
 const OUT = process.argv[2] || '/tmp/demo/shots'
 const STATES = process.argv[3] || '/tmp/demo/states'
@@ -58,17 +58,17 @@ const shot = async (page, name) => {
   const ctx = await newContext(browser, { storageState: `${STATES}/ava.json` })
   const p = await ctx.newPage()
   await p.goto(`${BASE}/chat`, { waitUntil: 'networkidle' })
-  await enterMessenger(p).catch(() => {})
+  await enterMessenger(p, { password: CREDS.ava.password }).catch(() => {})
   await wait(p, 1500)
-  await p.getByRole('button', { name: /Ben Osei/i }).first().click().catch(() => {})
+  await p.getByRole('button', { name: /Ben Okafor/i }).first().click().catch(() => {})
   await wait(p, 2500)
   await shot(p, '08-chat-thread')
 
   const side = await newContext(browser, { storageState: `${STATES}/ben.json` })
   const ben = await side.newPage()
   await ben.goto(`${BASE}/chat`, { waitUntil: 'networkidle' })
-  await enterMessenger(ben).catch(() => {})
-  await ben.getByRole('button', { name: /Ava Lindqvist/i }).first().click().catch(() => {})
+  await enterMessenger(ben, { password: CREDS.ben.password }).catch(() => {})
+  await ben.getByRole('button', { name: /Ava Laurent/i }).first().click().catch(() => {})
   await wait(ben, 1500)
   const box = ben.locator('textarea').first()
   await box.click()

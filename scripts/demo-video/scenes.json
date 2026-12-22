@@ -24,12 +24,12 @@
     {
       "id": "05-teams",
       "title": "Teams, walled off",
-      "narration": "Teams live in their own walled world. Credentials look like alex at acme: a handle and a tenant, never a personal account. One manager governs each workspace: creating members, resetting access, deactivating people, setting retention. The database enforces the same rule as the console, so a member cannot promote themselves just by calling the server directly. Personal and team data never share a row, and never share a policy."
+      "narration": "Teams live in their own walled world. Credentials look like alex at acme: a handle and a tenant, never a personal account. One manager governs each workspace from a console that keeps everything you need in one quiet screen: creating members, resetting access, deactivating people, setting retention. The vault record enforces the same rule as the console, so a member cannot promote themselves just by calling the server directly. Personal and team data never share a folder, and never share a policy."
     },
     {
       "id": "06-close",
       "title": "Yours, on any host",
-      "narration": "Postgres on Supabase. Pooled connections for everyday queries, direct connections for migrations, and the same build runs on Render, Railway, Fly, Vercel, or your own Docker host. Health checks tell you when the database is ready, and no local disk holds anyone's data, so a redeploy cannot lose an account. That is UCXP Messenger: encrypted chat that stays yours."
+      "narration": "No database server at all. Every account, mailbox and team lives in an encrypted file vault on the host, and the vault itself is mirrored to GitHub: every signup becomes a commit within seconds, encrypted, append-only. Redeploy the app, wipe the container, move hosts, and the vault comes back from GitHub on boot, with every account in place. Health checks tell you it is ready. That is UCXP Messenger: encrypted chat that stays yours, on any host."
     }
   ]
 }
