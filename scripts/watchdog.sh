@@ -45,8 +45,9 @@ while true; do
   chmod 600 /home/z/my-project/db/sync/sync-token /home/z/my-project/db/sync/vapid.json 2>/dev/null
 
   # 0) Auto-sync daemon supervision — a live signup must ALWAYS be pulled
-  #    into the workspace DB (durability loop). Restart when absent.
-  if ! pgrep -f "auto-sync-live.mjs" >/dev/null 2>&1; then
+  #    into the workspace vault (durability loop). Restart when absent.
+  #    (pgrep must match what start_auto_sync actually launches.)
+  if ! pgrep -f "git-autosync.mjs" >/dev/null 2>&1; then
     start_auto_sync
   fi
 

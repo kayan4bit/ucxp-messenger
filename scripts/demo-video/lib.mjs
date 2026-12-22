@@ -2,12 +2,16 @@
 // and the little cursor dot that makes a headless recording readable.
 import { chromium } from 'playwright-core'
 
-export const BASE = process.env.DEMO_BASE_URL || 'http://127.0.0.1:7861'
-export const CHROME = process.env.DEMO_CHROMIUM || '/usr/bin/chromium'
+export const BASE = process.env.DEMO_BASE_URL || 'http://127.0.0.1:3000'
+export const CHROME =
+  process.env.DEMO_CHROMIUM ||
+  process.env.PLAYWRIGHT_CHROMIUM ||
+  '/home/z/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome'
 
 export const CREDS = {
-  ava: { handle: 'ava', password: 'Ava!Secure2026' },
-  ben: { handle: 'ben', password: 'Ben!Secure2026' },
+  // Handles as registered in the vault (display names became the handles):
+  ava: { handle: 'avalaurent', password: 'Ava!Secure2026' },
+  ben: { handle: 'benokafor', password: 'Ben!Secure2026' },
   alex: { handle: 'alex@acme', password: 'Alex!Team2026', team: true },
 }
 
@@ -59,10 +63,33 @@ export async function fillSlowly(locator, text, delay = 55) {
   await locator.type(text, { delay })
 }
 
-/** Accept the post-login terms gate and step into the messenger. */
-export async function enterMessenger(page, timeout = 60_000) {
+/** Accept the post-login gates and step into the messenger.
+ *  Handles BOTH gates: the vault-unseal screen (password + remember-keys
+ *  toggle) and the beta terms gate. Pass the account password. */
+export async function enterMessenger(page, opts = {}) {
+  const timeout = opts.timeout ?? 60_000
+  const password = opts.password ?? null
+
   await page.waitForURL(/\/(chat|team\/(chat|console))/, { timeout })
   await wait(page, 1200)
+
+  // Gate 1 — vault unseal (only when keys were not remembered).
+  if (password) {
+    const pwField = page.locator('form input[type=password]').first()
+    if (await pwField.count()) {
+      // Flip "remember keys" ON so later contexts skip this screen.
+      const sw = page.locator('button[role=switch]').first()
+      if ((await sw.count()) && (await sw.getAttribute('aria-checked')) !== 'true') {
+        await sw.click({ force: true }).catch(() => {})
+        await wait(page, 350)
+      }
+      await pwField.fill(password)
+      await page.locator('form button[type=submit]').first().click().catch(() => {})
+      await wait(page, 3000)
+    }
+  }
+
+  // Gate 2 — beta terms switches.
   for (let i = 0; i < 15; i++) {
     const sw = page.locator('button[role=switch]').first()
     if (!(await sw.count())) break

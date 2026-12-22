@@ -60,12 +60,18 @@ if (process.env.UCXP_AUTO_MIGRATE === '1') {
 // REAL project root — not inside .next/standalone, where a redeploy would
 // wipe them. Guarantee the folders exist and pin DATABASE_URL to the root
 // file before the app process is launched.
+//
+// On hosts whose package dir is read-only or ephemeral (ZCode cloud),
+// UCXP_PROJECT_ROOT points the app at a writable $DATA_DIR subtree; the
+// durable copy of the vault still survives because the vault-bridge mirrors
+// it to GitHub (and restores it on boot, below).
+const storageRoot = process.env.UCXP_PROJECT_ROOT?.trim() || root
 const vaultDirs = [
-  path.join(root, 'db'),
-  path.join(root, 'data'),
-  path.join(root, 'data', 'users'),
-  path.join(root, 'data', 'groups'),
-  path.join(root, 'data', 'teams'),
+  path.join(storageRoot, 'db'),
+  path.join(storageRoot, 'data'),
+  path.join(storageRoot, 'data', 'users'),
+  path.join(storageRoot, 'data', 'groups'),
+  path.join(storageRoot, 'data', 'teams'),
 ]
 for (const dir of vaultDirs) {
   try {
@@ -75,8 +81,32 @@ for (const dir of vaultDirs) {
   }
 }
 if (!process.env.DATABASE_URL || !/^file:/.test(process.env.DATABASE_URL)) {
-  process.env.DATABASE_URL = 'file:' + path.join(root, 'db', 'custom.db')
+  process.env.DATABASE_URL = 'file:' + path.join(storageRoot, 'db', 'custom.db')
   log(`DATABASE_URL pinned to the local SQLite file`)
+}
+
+// ── VAULT BRIDGE — GitHub connector for stages without .git ───
+// A packaged cloud stage has no git checkout, so git-autosync idles there.
+// When .vault-remote.json (or UCXP_VAULT_TOKEN + UCXP_VAULT_REPO) is
+// present, the bridge restores the whole vault FROM GitHub before the app
+// boots (a redeploy starts with every account in place), then runs as a
+// child that mirrors vault writes back to GitHub in seconds.
+const bridgeEntry = path.join(root, 'scripts', 'vault-bridge.mjs')
+const bridgeConfigPath =
+  process.env.UCXP_VAULT_REMOTE_JSON ||
+  (existsSync(path.join(root, '.vault-remote.json')) ? path.join(root, '.vault-remote.json') : null)
+const bridgeEnv = {
+  ...process.env,
+  UCXP_VAULT_DIR: process.env.UCXP_VAULT_DIR || path.join(storageRoot, 'data'),
+}
+if (process.env.UCXP_VAULT_BRIDGE !== '0' && existsSync(bridgeEntry) && (bridgeConfigPath || (process.env.UCXP_VAULT_TOKEN && process.env.UCXP_VAULT_REPO))) {
+  log(`vault bridge configured — restoring the vault from GitHub before boot`)
+  const res = spawnSync(process.execPath, [bridgeEntry, '--restore'], {
+    stdio: 'inherit',
+    env: bridgeEnv,
+    timeout: 90_000,
+  })
+  if (res.status !== 0) log('vault bridge restore exited non-zero — continuing with the local vault')
 }
 
 const children = []
@@ -172,6 +202,14 @@ if (process.env.UCXP_GIT_SYNC === '0') {
   launch('vault-sync', process.execPath, [autosyncEntry], { NODE_ENV: 'production' })
 } else {
   log('scripts/git-autosync.mjs not present — vault git sync disabled')
+}
+
+// ── vault bridge (GitHub API connector — packaged/cloud stages) ──
+// Runs wherever the stage carries .vault-remote.json but no .git: it
+// pulls remote vault commits and pushes local ones via the GitHub REST
+// API, keeping the live site and the operator machine in lockstep.
+if (process.env.UCXP_VAULT_BRIDGE !== '0' && existsSync(bridgeEntry) && (bridgeConfigPath || (process.env.UCXP_VAULT_TOKEN && process.env.UCXP_VAULT_REPO))) {
+  launch('vault-bridge', process.execPath, [bridgeEntry], bridgeEnv)
 }
 
 // ── proxy ────────────────────────────────────────────────────

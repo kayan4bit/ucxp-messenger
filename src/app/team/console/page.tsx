@@ -101,15 +101,27 @@ export default function TeamConsolePage() {
 
   if (loading) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#0b1020]">
-        <p className="text-[13px] font-bold text-[#98a3bd]">Loading manager console…</p>
+      <div
+        className="grid min-h-dvh place-items-center"
+        style={{ background: 'linear-gradient(180deg,#07070c 0%,#040407 100%)' }}
+      >
+        <div className="flex items-center gap-3">
+          <span
+            className="h-4 w-4 animate-spin rounded-full"
+            style={{ border: '2px solid rgba(255,255,255,0.12)', borderTopColor: '#8f74ff' }}
+          />
+          <p className="text-[13px] font-semibold text-white/40">Loading manager console…</p>
+        </div>
       </div>
     )
   }
 
   if (!team || !me) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#0b1020] px-5">
+      <div
+        className="grid min-h-dvh place-items-center px-5"
+        style={{ background: 'linear-gradient(180deg,#07070c 0%,#040407 100%)' }}
+      >
         <div className="w-full max-w-sm space-y-3">
           {error && <Alert tone="error">{error}</Alert>}
           <Link href="/team/signin" className={buttonPrimary}>
@@ -198,12 +210,12 @@ export default function TeamConsolePage() {
               />
             </Field>
             <div className="flex items-end gap-3">
-              <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#a6b0c9]">
+              <label className="flex items-center gap-2.5 text-[12.5px] font-medium text-white/60">
                 <input
                   type="checkbox"
                   checked={activateNow}
                   onChange={(e) => setActivateNow(e.target.checked)}
-                  className="h-4 w-4 rounded border-black/20"
+                  className="h-4 w-4 rounded border-white/20 bg-white/[0.04] accent-[#8f74ff]"
                 />
                 Activate immediately
               </label>
@@ -226,48 +238,57 @@ export default function TeamConsolePage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-left text-[13px]">
               <thead>
-                <tr className="text-[10.5px] uppercase tracking-[0.12em] text-[#6f7a95]">
-                  <th className="pb-2">Handle</th>
-                  <th className="pb-2">Name</th>
-                  <th className="pb-2">Role</th>
-                  <th className="pb-2">Status</th>
-                  <th className="pb-2">Last sign-in</th>
-                  <th className="pb-2 text-right">Actions</th>
+                <tr className="text-[10.5px] uppercase tracking-[0.14em] text-white/30">
+                  <th className="pb-3 font-semibold">Handle</th>
+                  <th className="pb-3 font-semibold">Name</th>
+                  <th className="pb-3 font-semibold">Role</th>
+                  <th className="pb-3 font-semibold">Status</th>
+                  <th className="pb-3 font-semibold">Last sign-in</th>
+                  <th className="pb-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-black/5">
+              <tbody className="divide-y divide-white/[0.05]">
                 {members.map((member) => (
-                  <tr key={member.id} className="align-middle">
-                    <td className="py-2.5 font-bold text-[#eef1fb]">{member.handle}</td>
-                    <td className="py-2.5 text-[#a6b0c9]">{member.displayName}</td>
-                    <td className="py-2.5">
+                  <tr key={member.id} className="align-middle transition-colors duration-150 hover:bg-white/[0.02]">
+                    <td className="py-3 font-semibold text-white/95">{member.handle}</td>
+                    <td className="py-3 text-white/55">{member.displayName}</td>
+                    <td className="py-3">
                       <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-black ${
+                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold tracking-wide ${
                           member.role === 'MANAGER'
-                            ? 'bg-[#8b6cff]/12 text-[#b3a2ff]'
-                            : 'bg-black/5 text-[#98a3bd]'
+                            ? 'bg-[#8f74ff]/15 text-[#c9bcff] ring-1 ring-[#8f74ff]/25'
+                            : 'bg-white/[0.05] text-white/45 ring-1 ring-white/[0.07]'
                         }`}
                       >
                         {member.role}
                       </span>
                     </td>
-                    <td className="py-2.5">
+                    <td className="py-3">
                       <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-black ${
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10.5px] font-bold tracking-wide ${
                           member.status === 'ACTIVE'
-                            ? 'bg-[#248068]/12 text-[#1c6553]'
+                            ? 'bg-[#34d399]/10 text-[#8ff0c8] ring-1 ring-[#34d399]/20'
                             : member.status === 'INVITED'
-                              ? 'bg-[#ffb703]/15 text-[#8a5a00]'
-                              : 'bg-[#d71921]/10 text-[#a5101a]'
+                              ? 'bg-[#ffb703]/10 text-[#ffd47f] ring-1 ring-[#ffb703]/25'
+                              : 'bg-[#ff5c5c]/10 text-[#ffb4b4] ring-1 ring-[#ff5c5c]/20'
                         }`}
                       >
+                        <span
+                          className={`h-1 w-1 rounded-full ${
+                            member.status === 'ACTIVE'
+                              ? 'bg-[#34d399]'
+                              : member.status === 'INVITED'
+                                ? 'bg-[#ffb703]'
+                                : 'bg-[#ff5c5c]'
+                          }`}
+                        />
                         {member.status}
                       </span>
                     </td>
-                    <td className="py-2.5 text-[#98a3bd]">
+                    <td className="py-3 text-white/40">
                       {member.lastLoginAt ? new Date(member.lastLoginAt).toLocaleString() : '—'}
                     </td>
-                    <td className="py-2.5">
+                    <td className="py-3">
                       <div className="flex flex-wrap justify-end gap-1.5">
                         {member.status === 'INVITED' && (
                           <button
@@ -425,21 +446,21 @@ export default function TeamConsolePage() {
                   />
                 </Field>
               </div>
-              <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#a6b0c9]">
+              <label className="flex items-center gap-2.5 text-[12.5px] font-medium text-white/60">
                 <input
                   type="checkbox"
                   checked={requireApproval}
                   onChange={(e) => setRequireApproval(e.target.checked)}
-                  className="h-4 w-4 rounded border-black/20"
+                  className="h-4 w-4 rounded border-white/20 bg-white/[0.04] accent-[#8f74ff]"
                 />
                 New members need my approval before they can sign in
               </label>
-              <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#a6b0c9]">
+              <label className="flex items-center gap-2.5 text-[12.5px] font-medium text-white/60">
                 <input
                   type="checkbox"
                   checked={allowChannels}
                   onChange={(e) => setAllowChannels(e.target.checked)}
-                  className="h-4 w-4 rounded border-black/20"
+                  className="h-4 w-4 rounded border-white/20 bg-white/[0.04] accent-[#8f74ff]"
                 />
                 Members may create their own channels
               </label>
@@ -453,12 +474,12 @@ export default function TeamConsolePage() {
             {events.length === 0 ? (
               <p className="text-[12.5px] text-[#6f7a95]">No events yet.</p>
             ) : (
-              <ul className="max-h-72 space-y-2 overflow-y-auto text-[12.5px]">
+              <ul className="max-h-72 space-y-2.5 overflow-y-auto pr-1 text-[12.5px]">
                 {events.map((event) => (
-                  <li key={event.id} className="flex gap-2 border-b border-black/5 pb-2 last:border-0">
-                    <span className="font-black text-[#b3a2ff]">{event.action}</span>
-                    <span className="text-[#98a3bd]">{event.detail}</span>
-                    <span className="ml-auto shrink-0 text-[11px] text-[#6f7a95]">
+                  <li key={event.id} className="flex gap-2 border-b border-white/[0.05] pb-2.5 last:border-0">
+                    <span className="font-semibold text-[#c9bcff]">{event.action}</span>
+                    <span className="text-white/50">{event.detail}</span>
+                    <span className="ml-auto shrink-0 text-[11px] text-white/25">
                       {new Date(event.createdAt).toLocaleString()}
                     </span>
                   </li>

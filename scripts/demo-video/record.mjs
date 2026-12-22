@@ -1,7 +1,7 @@
 // Records one WebM clip per scene against a running instance, paced to the
 // narration length so the editor can line them up without guessing.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { launch, newContext, enterMessenger, glide, wait, BASE } from './lib.mjs'
+import { launch, newContext, enterMessenger, glide, wait, BASE, CREDS } from './lib.mjs'
 
 const OUT = process.argv[2] || '/tmp/demo/raw'
 const STATES = process.argv[3] || '/tmp/demo/states'
@@ -86,17 +86,17 @@ let sidekick
 await record(browser, '03-realtime', async (p) => {
   const pace = pacer(target('03-realtime'))
   await p.goto(`${BASE}/chat`, { waitUntil: 'networkidle' })
-  await enterMessenger(p).catch(() => {})
+  await enterMessenger(p, { password: CREDS.ava.password }).catch(() => {})
   await wait(p, 1500)
-  await p.getByRole('button', { name: /Ben Osei/i }).first().click().catch(() => {})
+  await p.getByRole('button', { name: /Ben Okafor/i }).first().click().catch(() => {})
   await pace(p, 2600)
 
   // A second signed-in device answers mid-sentence — real socket delivery.
   sidekick = await newContext(browser, { storageState: `${STATES}/ben.json` })
   const ben = await sidekick.newPage()
   await ben.goto(`${BASE}/chat`, { waitUntil: 'networkidle' })
-  await enterMessenger(ben).catch(() => {})
-  await ben.getByRole('button', { name: /Ava Lindqvist/i }).first().click().catch(() => {})
+  await enterMessenger(ben, { password: CREDS.ben.password }).catch(() => {})
+  await ben.getByRole('button', { name: /Ava Laurent/i }).first().click().catch(() => {})
   await wait(ben, 1500)
 
   const box = p.locator('textarea').first()
@@ -120,7 +120,7 @@ if (sidekick) await sidekick.close()
 await record(browser, '04-privacy', async (p) => {
   const pace = pacer(target('04-privacy'))
   await p.goto(`${BASE}/chat`, { waitUntil: 'networkidle' })
-  await enterMessenger(p).catch(() => {})
+  await enterMessenger(p, { password: CREDS.ava.password }).catch(() => {})
   await wait(p, 1200)
   await p.getByRole('button', { name: /^Privacy$/i }).first().click().catch(() => {})
   await pace(p, 2500)

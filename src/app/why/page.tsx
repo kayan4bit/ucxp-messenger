@@ -181,7 +181,7 @@ export default function WhyPage() {
           <ul className="mt-3 space-y-2 text-[13.5px] leading-relaxed text-[#3c445e]">
             <li>• It has not received an independent security audit, and it does not claim Signal-equivalent guarantees.</li>
             <li>• Metadata is visible to the server: who talks to whom, when, and how much. Anonymity of the social graph is not a feature.</li>
-            <li>• Team channels are manager-governed: retention and removal are enforceable precisely because they are not end-to-end encrypted.</li>
+            <li>• Team channels are manager-governed rather than end-to-end encrypted: the manager can enforce retention limits and removals directly, so governance is real instead of promised.</li>
             <li>• A forgotten password means the vault cannot be reopened — recovery means re-provisioning the identity, and old ciphertexts legitimately no longer decrypt.</li>
           </ul>
         </div>
