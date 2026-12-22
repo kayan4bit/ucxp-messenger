@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// teams/vaultworks/conversations.jsonc · format v1 · written 2026-12-22T12:44:03.019Z
+// teams/vaultworks/conversations.jsonc · format v1 · written 2026-12-22T12:44:29.429Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -17,15 +17,26 @@
         {
           "memberId": "cmxyp3rcy001wolru7boer07m",
           "joinedAt": "2026-12-22T12:44:03.012Z",
-          "lastReadAt": "2026-12-22T12:44:03.012Z"
+          "lastReadAt": "2026-12-22T12:44:18.969Z"
         }
       ],
-      "messages": []
+      "messages": [
+        {
+          "id": "cmxyp4bqm0026olruc8hbks7a",
+          "kind": "TEXT",
+          "senderId": "cmxyp3rcy001wolru7boer07m",
+          "body": "enc1:L4R81AHGMOx1QVzu:rSnYsGobKhtEw+L9dGb3Kg==:oXOcEiGU2onhS4a/MVfj4uYasHEGSPYkRTYwOLXiNehxxdE9Th8xsMO+BNbt7DDgRLSNw3uEOmVxTp0/PAay+fm27t7lmZpdaHJDlbSTMgcXy77j",
+          "bodyFormat": "sealed-v1",
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-22T12:44:29.422Z"
+        }
+      ]
     }
   ],
   "kind": "team-conversations",
   "slug": "vaultworks",
   "teamId": "cmxyp3rcx001uolru0g34s0ca",
   "version": 1,
-  "digest": "bd941516f2fd380aa7e5ce3b50b6c7e11bbc92483ef816ed820b57ca754bc12f"
+  "digest": "3ba0028e71721fc17e0ae087f4d105a05363736c930108e8415b1bd287a88bad"
 }
