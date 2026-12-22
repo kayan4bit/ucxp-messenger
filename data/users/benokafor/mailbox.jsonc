@@ -1,0 +1,15 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/benokafor/mailbox.jsonc · format v2 · written 2026-12-22T15:10:18.947Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "contacts": [],
+  "conversations": [],
+  "kind": "mailbox",
+  "userId": "cmxyubuwn000xps0p4c3dz7az",
+  "username": "benokafor",
+  "version": 2,
+  "digest": "35dcb02383097fa199e5afcb958bf09a547e84e3f412f55fde44b848a911cd59"
+}
