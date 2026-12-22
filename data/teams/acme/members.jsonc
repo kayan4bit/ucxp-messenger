@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/acme/members.jsonc · format v1 · written 2026-12-22T15:11:26.040Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "kind": "team-members",
+  "members": [
+    {
+      "id": "cmxyudaoc001qps0pmwqzcal1",
+      "username": "alex",
+      "displayName": "Alex Doe",
+      "role": "MANAGER",
+      "status": "ACTIVE",
+      "passwordHash": "scrypt2$32768$8$1$98b693404b42ec25c958de3f6bb32a22$4d5a919233c83cabfac60e63bd71932314eda3f8ba23317f26dca20a4bd334c4b6330d43396979793a75f1cdd015e5ada52a4578f301e1047808d497fdcb5b6e",
+      "mustChangePassword": false,
+      "createdAt": "2026-12-22T15:11:26.029Z",
+      "lastLoginAt": null,
+      "lockedUntil": null
+    }
+  ],
+  "slug": "acme",
+  "teamId": "cmxyudaob001ops0p9k086nq8",
+  "version": 1,
+  "digest": "63fda8beaefa664fa40b484936ecd3951559590d81349205c5fe73aba2f9f545"
+}
