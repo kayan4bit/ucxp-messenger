@@ -1,0 +1,31 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/vaultworks/conversations.jsonc · format v1 · written 2026-12-22T12:44:03.019Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "conversations": [
+    {
+      "id": "cmxyp3rcz001yolrupzfntkya",
+      "name": "general",
+      "topic": "Team-wide channel",
+      "kindOf": "CHANNEL",
+      "archived": false,
+      "createdBy": "cmxyp3rcy001wolru7boer07m",
+      "members": [
+        {
+          "memberId": "cmxyp3rcy001wolru7boer07m",
+          "joinedAt": "2026-12-22T12:44:03.012Z",
+          "lastReadAt": "2026-12-22T12:44:03.012Z"
+        }
+      ],
+      "messages": []
+    }
+  ],
+  "kind": "team-conversations",
+  "slug": "vaultworks",
+  "teamId": "cmxyp3rcx001uolru0g34s0ca",
+  "version": 1,
+  "digest": "bd941516f2fd380aa7e5ce3b50b6c7e11bbc92483ef816ed820b57ca754bc12f"
+}
