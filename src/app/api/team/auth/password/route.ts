@@ -12,6 +12,7 @@ import {
   verifyPassword,
 } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { writeTeamMembersFile } from '@/lib/entity-store'
 import { logTeamAudit, requireTeamMember } from '@/lib/teams'
 
 export async function POST(req: NextRequest) {
@@ -38,6 +39,7 @@ export async function POST(req: NextRequest) {
       data: { passwordHash: hashPassword(next), mustChangePassword: false },
     })
     await logTeamAudit(team.id, member.id, 'PASSWORD_ROTATED', 'member rotated own credential')
+    await writeTeamMembersFile(team.id)
     return NextResponse.json({ ok: true })
   } catch (err) {
     return errorResponse(err)

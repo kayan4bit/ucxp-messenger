@@ -21,6 +21,7 @@ import {
 import { LoginBody, AuthPayload } from '@/lib/contracts'
 import { signalAccount } from '@/lib/account-durability'
 import { db, assertDatabaseConfigured } from '@/lib/db'
+import { ensureUserSpace } from '@/lib/entity-store'
 import { scryptSync } from 'crypto'
 import { issueTotpLoginToken } from '@/lib/totp'
 import { pushSecurityAlert } from '@/lib/push'
@@ -176,6 +177,11 @@ export async function POST(req: NextRequest) {
         })
       }
     }
+
+    // FILE-FIRST VAULT: every sign-in guarantees the user's own folder
+    // exists on this machine (data/users/<handle>/, identity mirror
+    // refreshed, git-mirrored, redeploy-proof).
+    await ensureUserSpace(user.id)
 
     const payload: AuthPayload = {
       user: { ...toPublicUser(user), settings: toSettings(user) },

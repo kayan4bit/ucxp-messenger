@@ -21,6 +21,7 @@ import {
   errorResponse,
 } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { syncTeamConversationFiles } from '@/lib/entity-store'
 import { openAtRest, sealAtRest } from '@/lib/at-rest'
 import {
   assertConversationMembership,
@@ -159,6 +160,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await db.teamConversation
       .update({ where: { id }, data: { updatedAt: new Date() } })
       .catch(() => undefined)
+    await syncTeamConversationFiles(id)
 
     return NextResponse.json({ message: toDTO(created, team.slug) })
   } catch (err) {

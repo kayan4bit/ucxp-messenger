@@ -67,9 +67,12 @@ type ConversationAggregates = {
 }
 
 /**
- * Two queries for N conversations instead of two per conversation. The
- * per-conversation form cost ~2 round trips each against the Supabase pooler
- * (~100ms apiece), which turned a plain conversation list into a 30s request.
+ * SQLite FILE-FIRST: unread counts are computed with typed Prisma queries
+ * instead of PostgreSQL-flavoured raw SQL (`count(*)::int` and `now()` do
+ * not exist in SQLite). Against a local file database the per-conversation
+ * count is sub-millisecond, so the loop keeps the same batching shape
+ * (one member fetch + one key fetch + N bounded counts) without any
+ * dialect-specific SQL.
  */
 async function loadConversationAggregates(
   ids: string[],
@@ -79,24 +82,33 @@ async function loadConversationAggregates(
   const keys = new Map<string, Array<{ forUserId: string; keyVersion: number }>>()
   if (ids.length === 0) return { unread, keys }
 
-  const [unreadRows, keyRows] = await Promise.all([
-    db.$queryRaw<Array<{ conversationId: string; unread: number }>>`
-      SELECT m."conversationId" AS "conversationId", count(*)::int AS unread
-      FROM "Message" m
-      JOIN "ConversationMember" cm
-        ON cm."conversationId" = m."conversationId" AND cm."userId" = ${meId}
-      WHERE m."conversationId" IN (${Prisma.join(ids)})
-        AND m."senderId" <> ${meId}
-        AND m."createdAt" > cm."lastReadAt"
-        AND (m."expiresAt" IS NULL OR m."expiresAt" > now())
-      GROUP BY m."conversationId"
-    `,
+  const [members, keyRows] = await Promise.all([
+    db.conversationMember.findMany({
+      where: { conversationId: { in: ids }, userId: meId },
+      select: { conversationId: true, lastReadAt: true },
+    }),
     db.conversationKey.findMany({
       where: { conversationId: { in: ids } },
       select: { conversationId: true, forUserId: true, keyVersion: true },
     }),
   ])
-  for (const row of unreadRows) unread.set(row.conversationId, Number(row.unread))
+  const lastRead = new Map(members.map((m) => [m.conversationId, m.lastReadAt]))
+  const now = new Date()
+  await Promise.all(
+    ids.map(async (conversationId) => {
+      const since = lastRead.get(conversationId)
+      if (!since) return
+      const count = await db.message.count({
+        where: {
+          conversationId,
+          senderId: { not: meId },
+          createdAt: { gt: since },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+      })
+      if (count > 0) unread.set(conversationId, count)
+    }),
+  )
   for (const k of keyRows) {
     const list = keys.get(k.conversationId) ?? []
     list.push({ forUserId: k.forUserId, keyVersion: k.keyVersion })

@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { HttpError, assertBoundedBody, assertSameOrigin, errorResponse } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { syncTeamFiles } from '@/lib/entity-store'
 import { logTeamAudit, requireTeamManager } from '@/lib/teams'
 
 export async function POST(req: NextRequest) {
@@ -37,6 +38,7 @@ export async function POST(req: NextRequest) {
         },
       })
     })
+    await syncTeamFiles(team.id)
     return NextResponse.json({ ok: true, managerId: target.id })
   } catch (err) {
     return errorResponse(err)
