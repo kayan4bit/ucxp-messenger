@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   alternates: { canonical: '/story' },
   openGraph: {
     title: 'The UCXP build story',
-    description: '85 commits, 8 migrations, one deploy that refused to start — and what fixed it.',
+    description: '80+ commits, 8 migrations, one deploy that refused to start — and what fixed it.',
     type: 'article',
   },
 }
@@ -81,7 +81,7 @@ const DEPLOY_FIXES: [string, string][] = [
 ]
 
 const STATS: [string, string][] = [
-  ['85', 'commits on main'],
+  ['80+', 'commits on main'],
   ['8', 'versioned migrations'],
   ['42', 'interface themes'],
   ['6', 'languages, full parity'],
