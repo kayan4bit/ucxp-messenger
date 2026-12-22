@@ -155,3 +155,17 @@ Steps for whoever holds the z.ai session:
 
 Until then the live site is down for reasons outside the repository, and no
 amount of pushing will change that.
+
+### Follow-up, 16:55 UTC
+
+One real deploy risk was found and removed: the demo recorder had added
+`playwright-core` to `package.json`/`package-lock.json`, which changes the graph
+the Space's `bun install` resolves. The recorder now imports it dynamically, so
+the deployed dependency graph matches the last build that came up.
+
+That did not bring the Space back either. Between 16:05 and 16:55 five pushes to
+`main` produced at most one "Deploying" page and then "Failed" again, and the
+failure page is served for `/api/health` too — i.e. the app never runs. The
+pattern (one automatic attempt, then nothing) means this Space is not rebuilding
+per push; it needs the redeploy action from its own generation page, which needs
+the owner's z.ai session. Nothing in the repository can substitute for that.
