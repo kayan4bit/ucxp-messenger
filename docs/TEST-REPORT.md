@@ -75,3 +75,25 @@ Bugs found and fixed during this round:
 - WebAuthn ceremony — no platform authenticator in the sandbox (TOTP covered).
 - The 708-round historical audit program remains a standing request from an
   earlier session; it was NOT re-run here (documented, not silently skipped).
+
+## 9. Persistence + connector pass — 2026-12-22
+
+Everything below was run on the classic (file-vault) route, not Supabase.
+
+| Check | Command | Result |
+|---|---|---|
+| Production build | `npm run build` | **exit 0** |
+| Boot from an empty SQLite file | standalone artifact, `db/custom.db` with 0 tables | instrumentation applied the embedded DDL, `/api/health` → `schema: ok` |
+| Redeploy restore | standalone artifact with `data/users` deleted | `[VAULT] sealed restore: restored 4 file(s)` → hydration `users=2` |
+| HTTP e2e, fresh DB | `BASE_URL=http://127.0.0.1:3102 node tests/team-e2e.mjs` | **75 passed, 0 failed** |
+| Realtime through the gateway | `BASE_URL=http://127.0.0.1:7861 node tests/realtime.mjs` | **2 passed, 0 failed** |
+| Postgres RLS harness | `node tests/rls-policies.mjs` | **SKIP** — provider is sqlite; the policies are Postgres-only |
+| Vault seal / restore | `node scripts/vault-seal.mjs seal|restore` | wrong key → `unable to authenticate data`; restore → `RESTORE-IDENTICAL` |
+| Connector latency | isolated clone + bare origin | write → push **2.0 s**, remote → local **≤12 s** |
+
+Two notes on the older sections above: `test:rls` used to fail with
+`ERR_MODULE_NOT_FOUND @prisma/adapter-pg` on any checkout without Postgres, and
+`tests/_guard.mjs` refused every local run because `.env.local` still carried a
+Supabase URL. Both now resolve the Prisma provider first: a SQLite checkout skips
+the Postgres-only suite instead of erroring, and a stale remote URL is no longer
+treated as a production target when the app cannot reach it.

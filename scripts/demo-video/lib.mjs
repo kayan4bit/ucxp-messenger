@@ -104,6 +104,19 @@ export async function enterMessenger(page, opts = {}) {
   }
 }
 
+/** File-first builds gate a key-less device behind the vault unlock screen. */
+export async function unlockVault(page, who) {
+  const c = CREDS[who]
+  if (!c) return
+  const gate = page.getByText(/Unlock your vault/i).first()
+  if (!(await gate.count())) return
+  const pw = page.locator('input[type=password]').first()
+  if (await pw.count()) await pw.fill(c.password)
+  const btn = page.getByRole('button', { name: /Unlock/i }).first()
+  if (await btn.count()) await btn.click({ force: true }).catch(() => {})
+  await wait(page, 3000)
+}
+
 export async function signIn(page, who) {
   const c = CREDS[who]
   await page.goto(`${BASE}${c.team ? '/team/signin' : '/signin'}`, { waitUntil: 'networkidle' })
