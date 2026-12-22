@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// users/nova/identity.jsonc · format v4 · written 2026-12-22T12:40:55.202Z
+// users/nova/identity.jsonc · format v4 · written 2026-12-22T12:44:56.202Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -8,7 +8,7 @@
   "accent": "#D71921",
   "avatar": null,
   "bannedReason": null,
-  "bio": null,
+  "bio": "File-first messenger demo.",
   "createdAt": "2026-12-22T12:40:55.188Z",
   "displayName": "Nova Demo",
   "id": "cmxyozqfn0000olruce711od1",
@@ -23,5 +23,5 @@
   "vaultBlob": "eyJ2IjoxLCJpdGVycyI6NjAwMDAwLCJpdiI6Iithd1NaQlpxZDBlNzR6d1ciLCJjdCI6IldENGhodWNoZVQ5bUtMREdmQ2U0YXlvcXRDUERTZDZYak5ZT0phRktDTDN6RUlENE5aSytIQkNjeFhjZC9GdXE3b05saFJacHBqSWpXZFFQbVNMSjcycDc5M1NteDFKRmlhYU50djkwNC8xS1NYbXpzN1paWFkzYjRJSVpBLzhoeUM5ZHJyNkVkM1NER3V6OURQUW5QZWVvMkF5QkQ3bWtvcDN5TlJwOWR3bWp6Y25pN3QxRUFjd0xqVW8wYUVNYzJMcUFaanlwa3UvS0N6TW0rU0wvdlBkL0dNUU1FMDZnOHA0d1RYTkVIbjNzWCtwZ29uYVpGR2NHNStnRldySFFhRE5yYk5VMFUwSmJjcjhHc1lTdVNnL041b2s2Mis5ZVNxRWt1MS9CNTdjdGVnU1R6Y3RYZkdSZTgrTy9DbEVnaHVSMjNnbmNtK3BHMFBpV29wMldaV2NYWmllQlRrM2d1K2FVS2J2WW9WdG1qNDNoamJpTy9nOGFxZG9ZWkZMeU00aG1kZVJHQjVlaE9nUGE5blpqc29mQ3VTS3lrWDcwek5MUHdRRDJhM0hXUi9zY20vLzM2TGwwNGlBM1hTSzkzYTR3MklUYTBxcUlhbkZnMlUvS3pycnRzTDE5UUJCN0dWMjAveHhiQ2tNdlNrcDdhQVhyZkNDSFNhbWV2clkrcC9rR1k3UVBNc0JKOXdheGxJV0RZdWxIdGI3QUQzcW9ORU40OFR4TjdCMjMwdTROMGpkS243bGI0R250TVdmNUVsNHlNZjZBSUNrZmNqQ2kyY1A4azZLRjIzQ3J4TWdmeE9YODkra2Zmc2JJbk5ROXNHdm5GOTBoeTg4aWFVZS96K0V1M3c9PSJ9",
   "vaultSalt": "8/LZwIa8GycRQ/OBZdrQ6A==",
   "version": 4,
-  "digest": "660bdce3b649233a2c1204102c7702eec05e697d4501c3482d19e3b47786c9c7"
+  "digest": "dfb5e44d201bb650905bb0a9e291ff105b6913bfd8be6f04817cdf6791e1fb9d"
 }
