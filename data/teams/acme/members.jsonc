@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// teams/acme/members.jsonc · format v1 · written 2026-12-22T15:11:26.040Z
+// teams/acme/members.jsonc · format v1 · written 2026-12-22T15:20:17.680Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -16,6 +16,18 @@
       "passwordHash": "scrypt2$32768$8$1$98b693404b42ec25c958de3f6bb32a22$4d5a919233c83cabfac60e63bd71932314eda3f8ba23317f26dca20a4bd334c4b6330d43396979793a75f1cdd015e5ada52a4578f301e1047808d497fdcb5b6e",
       "mustChangePassword": false,
       "createdAt": "2026-12-22T15:11:26.029Z",
+      "lastLoginAt": "2026-12-22T15:20:09.039Z",
+      "lockedUntil": null
+    },
+    {
+      "id": "cmxyuoov7005sps0pio0ogbzb",
+      "username": "noor49",
+      "displayName": "Noor Haddad",
+      "role": "MEMBER",
+      "status": "ACTIVE",
+      "passwordHash": "scrypt2$32768$8$1$0937852ae4ea5ca4d8ee1c7794e4301e$b52010992b9f315dda8d01af819a67e0999606545089a697f372727d8e4fbf3a1ca38fbdb8162c505c4354a0820d5127e5fe5bc38caea603187828f46b47a3c6",
+      "mustChangePassword": true,
+      "createdAt": "2026-12-22T15:20:17.635Z",
       "lastLoginAt": null,
       "lockedUntil": null
     }
@@ -23,5 +35,5 @@
   "slug": "acme",
   "teamId": "cmxyudaob001ops0p9k086nq8",
   "version": 1,
-  "digest": "63fda8beaefa664fa40b484936ecd3951559590d81349205c5fe73aba2f9f545"
+  "digest": "293853f42dbf2c728d6f45d62e4a42c3926ec28dda99024d1bfd3bd6973ec11b"
 }
