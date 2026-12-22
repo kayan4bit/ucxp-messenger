@@ -4,7 +4,10 @@ Notes for anyone (human or agent) picking this repository up.
 
 ## Stack
 
-Next.js 16 (App Router) + TypeScript + Prisma 6 on PostgreSQL (Supabase).
+Next.js 16 (App Router) + TypeScript + Prisma 6 on a local **SQLite file**.
+No external database: the durable copy of every entity is the **JSONC vault**
+under `data/` (per-user and per-team folders, E2EE-ciphertext-only, git-mirrored),
+and boot hydration rebuilds the SQLite file from that vault.
 Single-port runtime: `scripts/serve.mjs` binds `$PORT` (default 7860), runs the
 Next server on 3000 and the socket.io relay (`mini-services/erkama-realtime`) on
 3005, and proxies `?XTransformPort=3005` (including the WebSocket upgrade).
@@ -15,27 +18,24 @@ Next server on 3000 and the socket.io relay (`mini-services/erkama-realtime`) on
 npm run dev                    # Next dev server
 npm run build && PORT=7860 npm start   # production, single port
 npx tsc --noEmit               # typecheck (must stay clean)
-npm run db:validate            # prisma validate
-npm run test:rls               # 39 RLS assertions (needs DATABASE_URL)
-npm run test:e2e               # 75 HTTP + team assertions (needs BASE_URL)
-node tests/api-security-e2e.mjs        # 37 isolation/deletion/team/RLS checks
+npm run db:push                # apply prisma/schema.prisma to the local SQLite file
+npm run vault:sync             # the data/ git-mirror daemon (serve.mjs starts it too)
 node tests/realtime.mjs                # relay reachable + rejects bad tokens
 node tests/relay-auth-timeout.mjs      # relay survives a hung auth endpoint
 ```
 
-Local run against Supabase:
+Local run (no secrets needed):
 
 ```bash
-DATABASE_URL=... DIRECT_URL=... UCXP_AT_REST_KEY=... PORT=7860 \
-  NODE_ENV=production node scripts/serve.mjs
+PORT=7860 NODE_ENV=production node scripts/serve.mjs
 ```
 
 ## Environment (names only — never commit values)
 
-`DATABASE_URL` (pooler, 6543) · `DIRECT_URL` (5432, migrations only) ·
-`NEXT_PUBLIC_SUPABASE_URL` · `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (both
-public/browser-safe) · `UCXP_AT_REST_KEY` · `UCXP_SYNC_TOKEN` ·
-`UCXP_ALLOWED_ORIGINS` · `UCXP_PG_ADAPTER` · `DATABASE_CONNECTION_LIMIT` ·
+`DATABASE_URL` (optional; defaults to the local SQLite file — a postgres://
+value is deliberately ignored) · `UCXP_AT_REST_KEY` · `UCXP_SYNC_TOKEN` ·
+`UCXP_ALLOWED_ORIGINS` · `UCXP_DISK_MIRROR=0` (opt out of the vault) ·
+`UCXP_GIT_SYNC=0` (opt out of the git mirror) ·
 `PORT` / `UCXP_APP_PORT` / `UCXP_REALTIME_PORT` / `UCXP_SOCKET_AUTH_URL` ·
 `UCXP_VAPID_*`. Full list with explanations: `.env.example`.
 
@@ -48,30 +48,38 @@ public/browser-safe) · `UCXP_AT_REST_KEY` · `UCXP_SYNC_TOKEN` ·
 - **Realtime relay dies on unhandled rejections.** Any promise started from the
   socket auth path must be awaited or `.catch()`-ed; a discarded `.finally()`
   once killed the whole relay (see `tests/relay-auth-timeout.mjs`).
-- **Prisma through the Supabase pooler is ~5x slower with the native engine**
-  than with the pg driver adapter. The adapter is the default; `UCXP_PG_ADAPTER=0`
-  reverts.
-- **RLS denies everything by direct PostgREST access** on purpose. The browser
-  never talks to Postgres; the Next server enforces membership and team-manager
-  rules and queries with the privileged connection.
+- **SQLite + standalone output:** the app resolves the project root by walking
+  up from cwd (`src/lib/paths.ts`), so `db/custom.db` and the `data/` vault
+  always live in the REPO ROOT even when cwd is `.next/standalone`. Never use
+  `process.cwd()` for data paths.
+- **Hydration is CREATE-ONLY.** Vault files rebuild missing DB rows after a
+  loss; they never overwrite live rows (a stale file once reverted password
+  changes and lifted bans). Digest mismatches are skipped loudly.
+- **The JSONC vault is git-tracked on purpose.** Message bodies are E2EE
+  ciphertext (client-side) or at-rest-sealed (`enc1:`); `git-autosync.mjs`
+  secret-scans staged files before committing. Keep it that way.
 - **Team identity is a separate universe** (`Team`, `TeamMember`, `TeamSession`,
-  `TeamConversation`, `TeamMessage`). Never join those tables to consumer
+  `TeamConversation`, `TeamMessage`) with its own vault folder
+  (`data/teams/<slug>/`). Never join those tables to consumer
   `User`/`Conversation`/`Message` rows.
-- **Only one `MANAGER` per team** — enforced by a unique partial index and
-  triggers, plus `requireTeamManager()` in the API layer.
+- **Only one `MANAGER` per team** — enforced by `requireTeamManager()` in the
+  API layer.
 - E2EE identity is sealed with a key derived from the password. Moving auth to
-  Supabase Auth would break existing ciphertexts; see
-  `docs/SUPABASE-LIVE-VERIFICATION.md` §5 before attempting it.
+  a hosted IdP would break existing ciphertexts.
 
 ## Where things live
 
 - `src/lib/store.ts` — the whole client store (auth, conversations, E2EE send
   path `sendText`, boot resync in `postAuthInit`).
 - `src/lib/e2ee/` — X3DH, ratchet, composite seals.
+- `src/lib/entity-store.ts` — the JSONC vault: writers, JSONC parser, digests,
+  per-user/per-team folders, boot hydration.
+- `src/lib/paths.ts` — project-root/data-dir resolution (standalone-safe).
+- `scripts/git-autosync.mjs` — vault git mirror (commit+push `data/`).
 - `src/app/api/` — auth, conversations, messages, media, team, owner, health.
 - `src/components/shell/` — the messenger UI (chat, list, details, chrome).
 - `src/app/team/` — team sign-in/sign-up/console/chat.
-- `prisma/migrations/` — versioned SQL, including the RLS policies.
+- `data/README.jsonc` — the vault layout contract.
 - `docs/` — architecture, encryption, operations, verification reports.
 
 ## Operational notes (session learnings)
