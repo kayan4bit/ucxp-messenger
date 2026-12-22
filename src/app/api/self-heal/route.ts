@@ -15,9 +15,12 @@
 //  H5 zombie prekeys       — Prekey rows for deleted users
 //  H6 owner self-heal      — owner must never be BANNED (structural immunity)
 //  H7 KT chain head        — the ledger count must match the KT count per user
-//  H8 database connectivity — verify the PostgreSQL connection is responsive
+//  H8 storage connectivity — verify the embedded SQLite engine AND the
+//     JSONC vault directory both answer (file-first: vault is the durable copy)
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from 'next/server'
+import { accessSync, constants } from 'node:fs'
+import { dataDir } from '@/lib/paths'
 import {
   HttpError,
   requireUser,
@@ -152,15 +155,29 @@ export async function POST(req: NextRequest) {
       results.push({ check: 'H7 KT chain parity', status: 'fail', detail: String(e) })
     }
 
-    // H8 — PostgreSQL connectivity
+    // H8 — storage connectivity (embedded engine + file vault)
     try {
       await db.$queryRaw`SELECT 1`
-      results.push({ check: 'H8 PostgreSQL connectivity', status: 'ok', detail: 'database query succeeded' })
+      const vaultOk = (() => {
+        try {
+          accessSync(dataDir(), constants.W_OK)
+          return true
+        } catch {
+          return false
+        }
+      })()
+      results.push({
+        check: 'H8 storage connectivity',
+        status: vaultOk ? 'ok' : 'fail',
+        detail: vaultOk
+          ? 'embedded SQLite engine answers and the JSONC vault is writable'
+          : 'SQLite engine answers but the JSONC vault directory is NOT writable — persistence at risk',
+      })
     } catch (e) {
       results.push({
-        check: 'H8 PostgreSQL connectivity',
+        check: 'H8 storage connectivity',
         status: 'fail',
-        detail: e instanceof Error ? e.name : 'unknown database error',
+        detail: e instanceof Error ? e.name : 'unknown storage error',
       })
     }
 

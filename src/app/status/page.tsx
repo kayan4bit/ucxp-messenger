@@ -6,29 +6,29 @@ import { StatusBoard } from './status-board'
 export const metadata: Metadata = {
   title: 'System status — UCXP Messenger',
   description:
-    'Live readiness of UCXP Messenger: application process, PostgreSQL round-trip, migration state, pooled and direct connection configuration, and attachment storage. Served from the same probe the hosting platforms use.',
+    'Live readiness of UCXP Messenger: application process, the embedded SQLite query engine and schema, the file vault mirror, and attachment storage. Served from the same probe the hosting platforms use.',
   robots: { index: true, follow: true },
 }
 
 const notGreen: Array<[string, string]> = [
   [
     'A green build proves the compiler was happy',
-    'It cannot prove a database answers. Next.js will happily compile a bundle that has no DATABASE_URL and fail every write at runtime — that failure used to look identical to a broken deploy.',
+    'It cannot prove the storage answers. Next.js will happily compile a bundle that cannot open its SQLite engine or its vault, and fail every write at runtime — that failure used to look identical to a broken deploy.',
   ],
   [
-    'Database green proves a query ran, not that data is yours',
-    'The probe runs a real round-trip, but only your own account proves ownership. If accounts vanished after a redeploy, the database was never the one you think it was.',
+    'Engine green proves a query ran, not that data is yours',
+    'The probe runs a real round-trip, but only your own account proves ownership. A green engine means the storage answers — not that the records are yours.',
   ],
   [
     'Red here is specific on purpose',
-    'Each row names the exact thing that is missing — a URL, a migration, a table — instead of collapsing everything into one "something went wrong".',
+    'Each row names the exact thing that is missing — an engine file, a table, a mirror flag — instead of collapsing everything into one "something went wrong".',
   ],
 ]
 
 const recovery: Array<[string, string]> = [
-  ['PostgreSQL red', 'The deployment has no reachable database. Set DATABASE_URL to the pooled (6543) runtime URI from the provider, then redeploy.'],
-  ['Schema red', 'The database answers but this build\'s tables are missing. Run `npx prisma migrate deploy` from a trusted machine against DIRECT_URL — never `db push` on production.'],
-  ['Pooled or direct URL "missing"', 'The variable is absent from the environment. Both are required: one for requests, one for migrations.'],
+  ['SQLite engine red', 'The deployment cannot open or query the embedded database under db/. Read the platform logs at the timestamp shown above, then redeploy — boot hydration rebuilds the engine from the vault.'],
+  ['Schema red', 'The engine answers but this build\'s tables are missing — the embedded bootstrap DDL did not apply. Redeploy so boot applies it and hydration refills the engine from the vault.'],
+  ['Vault mirror disabled', 'The mirror reports disabled only when UCXP_DISK_MIRROR=0 is set explicitly — that flag switches off the disk and git mirror that make storage survive redeploys. Remove it unless the opt-out was deliberate.'],
   ['Application red', 'The process is up but reporting its own failure — read the platform logs at the timestamp shown above.'],
 ]
 

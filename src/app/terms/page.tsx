@@ -12,7 +12,7 @@ export default function TermsPage() {
   return (
     <LegalLayout
       title="Terms of Service"
-      updated="20 December 2026"
+      updated="22 December 2026"
       intro="By creating an account or using a team workspace you agree to these terms. If you do not agree, do not use the service."
     >
       <LegalSection heading="1. Accounts">
@@ -59,8 +59,9 @@ export default function TermsPage() {
       <LegalSection heading="4. Availability and changes">
         <p>
           The service is provided as-is, without warranties. Features may change or be withdrawn.
-          Free-tier hosting may sleep or restart instances; data persists because it is stored in
-          PostgreSQL, but requests may be slower after an idle period.
+          Free-tier hosting may sleep or restart instances; data persists because every record lives in
+          the E2EE file vault mirrored to git, and with no external database there is no cold start to
+          wait out.
         </p>
       </LegalSection>
 
