@@ -749,14 +749,23 @@ const g = globalThis as unknown as { ucxDurabilityBooted?: boolean }
  * update/removal can never outlive the accounts.
  */
 export async function bootDurability(): Promise<void> {
-  // Disk snapshots are opt-in; the ledger itself lives in PostgreSQL.
-  if (!diskMirrorEnabled()) return
+  // The early-return used to be `if (!diskMirrorEnabled()) return`, which
+  // skipped the LEDGER replay too — even though the ledger lives in the
+  // database, not on disk, and `/api/account/durability` happily calls the
+  // same reconcile with the mirror off. On a link-rotated or partially
+  // restored database that meant boot never healed accounts unless the
+  // operator had also enabled disk snapshots. Reconcile is always safe to
+  // run: the disk tiers gate themselves inside reconcileAccounts().
   if (g.ucxDurabilityBooted) return
   g.ucxDurabilityBooted = true
   const report = await reconcileAccounts()
   console.log(
     `[DURABILITY] boot reconcile: checked=${report.checkedUsers} restored=${report.restoredFromLedger.length + report.restoredFromDisk.length} backfilled=${report.backfilled.length} fresh=${report.snapshotsFresh} ok=${report.ok}`,
   )
+  // Hourly refreshes only matter when snapshots are being written; without a
+  // mirror the boot pass above is enough and a recurring full scan of the
+  // ledger would be wasted I/O on a big deployment.
+  if (!diskMirrorEnabled()) return
   setInterval(
     () => {
       void reconcileAccounts().catch((e) => console.error('[DURABILITY] periodic reconcile failed:', e))
