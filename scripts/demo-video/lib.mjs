@@ -1,6 +1,15 @@
 // Shared helpers for the demo recording: login, silent auth-state capture,
 // and the little cursor dot that makes a headless recording readable.
-import { chromium } from 'playwright-core'
+// playwright-core is intentionally NOT a project dependency: the deploy build
+// runs `bun install` and an extra dev dependency there is a build risk. Install
+// it ad hoc when re-recording (`npm i --no-save playwright-core`).
+let chromium
+try {
+  ;({ chromium } = await import('playwright-core'))
+} catch {
+  console.error('playwright-core is not installed — run: npm i --no-save playwright-core')
+  process.exit(1)
+}
 
 export const BASE = process.env.DEMO_BASE_URL || 'http://127.0.0.1:3000'
 export const CHROME =
