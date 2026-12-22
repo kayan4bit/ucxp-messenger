@@ -1,0 +1,10 @@
+var R=require("../../../../../chunks/[turbopack]_runtime.js")("server/app/api/team/auth/password/route.js")
+R.c("server/chunks/[externals]__0ym--mhgv02fv._.js")
+R.c("server/chunks/src_lib_150_s-y-50_3t._.js")
+R.c("server/chunks/src_lib_teams_ts_0hk19zvxva8g1._.js")
+R.c("server/chunks/_1yeug1mn2x_23._.js")
+R.c("server/chunks/[root-of-the-server]__1f3n-e-3ufi0b._.js")
+R.c("server/chunks/_0m3gjjbmqgg3-._.js")
+R.c("server/chunks/_next-internal_server_app_api_team_auth_password_route_actions_mjs_1yph0zbt-6e-q._.js")
+R.m(74502)
+module.exports=R.m(74502).exports

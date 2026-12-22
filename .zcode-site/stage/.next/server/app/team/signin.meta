@@ -1,0 +1,39 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/team/layout,_N_T_/team/signin/layout,_N_T_/team/signin/page,_N_T_/team/signin"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_index",
+    "/team/signin/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 0,
+    "slots": {
+      "children": {
+        "hints": 64,
+        "slots": {
+          "children": {
+            "hints": 96,
+            "slots": {
+              "children": {
+                "hints": 160,
+                "slots": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/ba0b9a8ba9e13fc637da1ca984b3b2140bb6d0595463e45d28f99d2cccc97410/$/team/signin",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/team/signin/page"
+    },
+    "isFallback": false
+  }
+}

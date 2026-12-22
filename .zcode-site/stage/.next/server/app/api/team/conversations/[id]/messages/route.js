@@ -1,0 +1,10 @@
+var R=require("../../../../../../chunks/[turbopack]_runtime.js")("server/app/api/team/conversations/[id]/messages/route.js")
+R.c("server/chunks/src_lib_teams_ts_0hk19zvxva8g1._.js")
+R.c("server/chunks/_1qj3r9n2_7b2r._.js")
+R.c("server/chunks/[root-of-the-server]__18fog_6zjs3zb._.js")
+R.c("server/chunks/[root-of-the-server]__1f3n-e-3ufi0b._.js")
+R.c("server/chunks/_1yeug1mn2x_23._.js")
+R.c("server/chunks/src_lib_150_s-y-50_3t._.js")
+R.c("server/chunks/1oeh_server_app_api_team_conversations_[id]_messages_route_actions_mjs_0ipmmypf3xa2m._.js")
+R.m(62116)
+module.exports=R.m(62116).exports

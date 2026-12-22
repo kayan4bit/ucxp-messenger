@@ -11,6 +11,16 @@ type Entry = { date: string; title: string; items: string[] }
 const ENTRIES: Entry[] = [
   {
     date: '22 December 2026',
+    title: 'The deploy finally ships: Prisma made self-contained',
+    items: [
+      'Root cause of the recurring “there was a problem deploying the code” found with a diagnostic deployment: the generated Prisma client required its runtime by a bare specifier that only resolves when the bundle sits inside a checkout — on a deploy host the package root is the filesystem root, the instrumentation hook failed to load, and every request answered 500.',
+      'The build now vendors @prisma/client into the generated client and rewrites the bare requires to relative paths (scripts/stage-prisma-runtime.mjs, wired after prune-standalone) — the standalone bundle depends on nothing outside its own directory.',
+      'Start scripts never abort on a read-only /app: the writable location is $DATA_DIR and directory creation is best-effort.',
+      'Diagnosis notes recorded in docs/ZAI-DEPLOY-DIAGNOSIS.md, including the finding that site-to-site HTTPS inside the platform is blocked.',
+    ],
+  },
+  {
+    date: '22 December 2026',
     title: 'The settings page, the build story, and a cleaner boot',
     items: [
       'New /settings route: the full settings surface (profile, privacy, notifications, sounds, security, sessions, data export, danger zone) now lives at a real URL, mounting the messenger shell with the sheet already open. Anonymous visitors are bounced to /signin by the same cookie-presence contract as /chat.',

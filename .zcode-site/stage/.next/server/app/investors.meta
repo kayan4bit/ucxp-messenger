@@ -1,0 +1,34 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/investors/layout,_N_T_/investors/page,_N_T_/investors"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_index",
+    "/investors/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 0,
+    "slots": {
+      "children": {
+        "hints": 64,
+        "slots": {
+          "children": {
+            "hints": 160,
+            "slots": null
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/6b5fe47a18bd2913b024ac01a7b3c0876d8825ed40c815889931fb66ef952e0b/$/investors",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/investors/page"
+    },
+    "isFallback": false
+  }
+}
