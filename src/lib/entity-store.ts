@@ -1,41 +1,62 @@
 import 'server-only'
 // ─────────────────────────────────────────────────────────────
-// UCXP MESSENGER — ENTITY-STORE (three-tier disk persistence)
+// UCXP MESSENGER — ENTITY-STORE (the JSONC vault, file-first)
 //
-// Every mutation atomically mirrors its entity into a per-entity JSON
-// file on disk, and every boot hydrates the SQLite DB from those files
-// (zero-loss even if the DB is wiped):
+// THE CANONICAL DURABLE COPY OF EVERYTHING LIVES HERE, ON DISK, AS
+// HUMAN-READABLE JSONC FILES THAT ARE MIRRORED TO GIT — so every
+// account, mailbox, group and team survives redeploys by construction.
+// Every new user gets their own folder at sign-up; every team gets
+// its own separate folder at team creation; the two universes never
+// touch (teams are a separate identity space by design).
 //
-//   db/accounts/<userId>.json  — full user row (v3)
-//   db/messages/<userId>.json  — the user's own mailbox: contacts +
-//                                every DIRECT conversation + last 500
-//                                ciphertext-only messages each
-//   db/groups/<groupId>.json   — group conversations: members (with
-//                                roles), keyEpoch, last 500 messages
+//   data/users/<handle>/identity.jsonc   — the user's account row (v4)
+//   data/users/<handle>/mailbox.jsonc    — their contacts + every DIRECT
+//                                          conversation + last 500
+//                                          ciphertext-only messages each
+//   data/groups/<convId>.jsonc           — group conversations
+//   data/teams/<slug>/team.jsonc         — the team row (v1)
+//   data/teams/<slug>/members.jsonc      — members, roles, credentials
+//   data/teams/<slug>/conversations.jsonc— channels + members + last 500
+//                                          messages (bodies sealed at rest)
+//   data/index.jsonc                     — handle → id registry
 //
-// Writes are atomic (write `<path>.tmp` then renameSync) and NEVER
-// throw into API responses — failures are logged with the
-// [ENTITY-STORE] prefix and swallowed. Digests are SHA-256 over the
-// canonical JSON (stable, sorted key order) of every field except
-// `digest` itself, so tampering is provable on hydration.
+// E2EE INVARIANT: message content is NEVER plaintext in these files.
+// Consumer DMs are client-side AES-256-GCM ciphertext (X3DH + ratchet);
+// vault blobs are password-sealed client-side; team bodies are sealed
+// server-side with the deployment key ('sealed-v1' rows).
+//
+// FORMAT: JSONC (JSON + comment headers). Writes are atomic
+// (`<path>.tmp` then rename) and NEVER throw into API responses —
+// failures are logged with the [ENTITY-STORE] prefix and swallowed.
+// Digests are SHA-256 over the canonical JSON (sorted keys) of every
+// field except `digest`, so tampering is provable on hydration.
+// Hydration is CREATE-ONLY: live DB rows are never overwritten from
+// files (files only rebuild what is missing after a DB loss).
 // ─────────────────────────────────────────────────────────────
 import { createHash } from 'crypto'
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { db } from '@/lib/db'
-import { sealAtRest, openAtRest } from '@/lib/at-rest'
+import { openAtRest } from '@/lib/at-rest'
 import { diskMirrorEnabled } from '@/lib/storage-mode'
+import { dataDir, projectRoot } from '@/lib/paths'
 
-const ACCOUNTS_DIR = join(process.cwd(), 'db', 'accounts')
-const MAILBOX_DIR = join(process.cwd(), 'db', 'messages')
-const GROUPS_DIR = join(process.cwd(), 'db', 'groups')
+const ROOT = dataDir()
+const USERS_DIR = join(ROOT, 'users')
+const GROUPS_DIR = join(ROOT, 'groups')
+const TEAMS_DIR = join(ROOT, 'teams')
+const INDEX_PATH = join(ROOT, 'index.jsonc')
 
-/** Module-load: ensure all three tiers' directories exist (never throws).
- *  Skipped entirely when the disk mirror is disabled (the default) — a
- *  stateless host must not create directories it cannot keep. */
+// Pre-file-first mirrors (PostgreSQL era, sealed with the machine key).
+// Hydration still reads them so old snapshots keep restoring; new writes
+// go exclusively to the JSONC layout above.
+const LEGACY_ACCOUNTS_DIR = join(projectRoot(), 'db', 'accounts')
+const LEGACY_MAILBOX_DIR = join(projectRoot(), 'db', 'messages')
+const LEGACY_GROUPS_DIR = join(projectRoot(), 'db', 'groups')
+
 function ensureDirs(): void {
   if (!diskMirrorEnabled()) return
-  for (const dir of [ACCOUNTS_DIR, MAILBOX_DIR, GROUPS_DIR]) {
+  for (const dir of [ROOT, USERS_DIR, GROUPS_DIR, TEAMS_DIR]) {
     try {
       mkdirSync(dir, { recursive: true })
     } catch (err) {
@@ -45,19 +66,74 @@ function ensureDirs(): void {
 }
 ensureDirs()
 
-/** userId / conversationId are cuids — safe filenames; defense-in-depth anyway. */
-function safeName(id: string): string {
-  return `${id.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`
+// ── JSONC — comments + JSON, string-aware, tamper-evident ─────
+
+/**
+ * Strip JSONC syntax WITHOUT corrupting string contents. Base64
+ * ciphertext routinely contains `//`, so comment stripping MUST be
+ * aware of string context; the same pass drops trailing commas.
+ */
+function stripJsonc(src: string): string {
+  const out: string[] = []
+  const n = src.length
+  let i = 0
+  let inStr = false
+  while (i < n) {
+    const c = src[i]
+    if (inStr) {
+      out.push(c)
+      if (c === '\\') {
+        if (i + 1 < n) {
+          out.push(src[i + 1])
+          i += 2
+          continue
+        }
+        i++
+        continue
+      }
+      if (c === '"') inStr = false
+      i++
+      continue
+    }
+    if (c === '"') {
+      inStr = true
+      out.push(c)
+      i++
+      continue
+    }
+    if (c === '/' && i + 1 < n && src[i + 1] === '/') {
+      while (i < n && src[i] !== '\n') i++
+      continue
+    }
+    if (c === '/' && i + 1 < n && src[i + 1] === '*') {
+      i += 2
+      while (i + 1 < n && !(src[i] === '*' && src[i + 1] === '/')) i++
+      i += 2
+      continue
+    }
+    if (c === ',') {
+      let j = i + 1
+      while (j < n && /\s/.test(src[j])) j++
+      if (j < n && (src[j] === '}' || src[j] === ']')) {
+        i++
+        continue
+      }
+    }
+    out.push(c)
+    i++
+  }
+  return out.join('')
 }
 
-function accountPath(userId: string): string {
-  return join(ACCOUNTS_DIR, safeName(userId))
-}
-function mailboxPath(userId: string): string {
-  return join(MAILBOX_DIR, safeName(userId))
-}
-function groupPath(conversationId: string): string {
-  return join(GROUPS_DIR, safeName(conversationId))
+/** Parse a JSONC vault file (comments + trailing commas tolerated). */
+function parseJsonc(raw: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(stripJsonc(raw.replace(/^\uFEFF/, ''))) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    return parsed as Record<string, unknown>
+  } catch {
+    return null
+  }
 }
 
 // ── canonical JSON + digests ───────────────────────────────
@@ -97,18 +173,123 @@ function atomicWriteSync(filePath: string, contents: string): void {
   renameSync(tmp, filePath)
 }
 
-function writeFileEntity(filePath: string, body: Record<string, unknown>): void {
+function vaultHeader(relName: string, format: number): string {
+  return [
+    '// ── UCXP MESSENGER VAULT ───────────────────────────────────────',
+    `// ${relName} · format v${format} · written ${new Date().toISOString()}`,
+    '// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side',
+    '// E2EE ciphertext (or sealed blobs). Safe to mirror to git.',
+    '// The digest detects tampering; hydration is create-only.',
+    '// ───────────────────────────────────────────────────────────────',
+  ].join('\n')
+}
+
+/** Write one vault entity as JSONC with digest verification. Never throws. */
+function writeJsonc(
+  filePath: string,
+  relName: string,
+  format: number,
+  body: Record<string, unknown>,
+): void {
+  try {
+    mkdirSync(join(filePath, '..'), { recursive: true })
+  } catch {
+    /* ensureDirs already made the tier dirs; per-file dirs for user spaces */
+  }
   const digest = createHash('sha256').update(canonicalJson(body)).digest('hex')
   const file: Record<string, unknown> = { ...orderedClone(body) }
-  // digest LAST so plain JSON.stringify of the parsed file preserves the
+  // digest LAST so plain JSON.stringify of the parsed body preserves the
   // canonical key order for every other reader in the codebase.
   file.digest = digest
-  // AT-REST ENCRYPTION: the whole file body is sealed with the machine-local
-  // AES-256-GCM key (db/.machine-key). These tiers carry scrypt hashes,
-  // sealed vaults and contact graphs — nothing on disk is readable without
-  // the machine key. Legacy plaintext files keep reading via openAtRest
-  // passthrough and are re-sealed on their next write.
-  atomicWriteSync(filePath, sealAtRest(JSON.stringify(file, null, 2)))
+  atomicWriteSync(filePath, `${vaultHeader(relName, format)}\n${JSON.stringify(file, null, 2)}\n`)
+}
+
+/** Read + digest-verify one vault entity. Returns null when tampered/unreadable. */
+function readJsonc(filePath: string): Record<string, unknown> | null {
+  try {
+    const raw = readFileSync(filePath, 'utf8')
+    const parsed = parseJsonc(raw)
+    if (!parsed) return null
+    const digest = typeof parsed.digest === 'string' ? parsed.digest : null
+    if (!digest || digestOf(parsed) !== digest) {
+      console.warn(`[ENTITY-STORE] digest mismatch — ignoring ${filePath}`)
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+/** Legacy (PostgreSQL-era) files: machine-sealed or plain JSON. */
+function readLegacyJson(dir: string, file: string): Record<string, unknown> | null {
+  try {
+    const raw = readFileSync(join(dir, file), 'utf8')
+    const body = openAtRest(raw)
+    if (!body) return null
+    const parsed = parseJsonc(body)
+    if (!parsed) return null
+    const digest = typeof parsed.digest === 'string' ? parsed.digest : null
+    if (!digest || digestOf(parsed) !== digest) {
+      console.warn(`[ENTITY-STORE] digest mismatch — skipping legacy ${file}`)
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+// ── space naming (folders live under data/) ─────────────────
+
+/** Handles are the folder names; legacy rows without one get _legacy/<id>. */
+function userSpaceName(username: string | null | undefined, id: string): string {
+  const handle = (username ?? '').toLowerCase()
+  if (handle && /^[a-z0-9_]{1,32}$/.test(handle)) return handle
+  return join('_legacy', id.replace(/[^a-zA-Z0-9_-]/g, '_'))
+}
+
+function teamSpaceName(slug: string): string {
+  return slug.toLowerCase().replace(/[^a-z0-9-]/g, '_')
+}
+
+function userSpacePath(username: string | null | undefined, id: string): string {
+  return join(USERS_DIR, userSpaceName(username, id))
+}
+
+// ── index.jsonc — the human-readable registry ───────────────
+
+function upsertIndex(scope: 'users' | 'teams', key: string, id: string): void {
+  if (!diskMirrorEnabled()) return
+  try {
+    const current = (readJsonc(INDEX_PATH) ?? {}) as Record<string, unknown>
+    const users = (current.users as Record<string, string> | undefined) ?? {}
+    const teams = (current.teams as Record<string, string> | undefined) ?? {}
+    if (scope === 'users') users[key] = id
+    else teams[key] = id
+    writeJsonc(INDEX_PATH, 'index.jsonc', 1, {
+      version: 1,
+      kind: 'index',
+      users,
+      teams,
+    })
+  } catch (err) {
+    console.error('[ENTITY-STORE] index update failed:', err)
+  }
+}
+
+function removeFromIndex(scope: 'users' | 'teams', key: string): void {
+  if (!diskMirrorEnabled()) return
+  try {
+    const current = (readJsonc(INDEX_PATH) ?? {}) as Record<string, unknown>
+    const users = (current.users as Record<string, string> | undefined) ?? {}
+    const teams = (current.teams as Record<string, string> | undefined) ?? {}
+    if (scope === 'users') delete users[key]
+    else delete teams[key]
+    writeJsonc(INDEX_PATH, 'index.jsonc', 1, { version: 1, kind: 'index', users, teams })
+  } catch {
+    /* best-effort */
+  }
 }
 
 // ── file row shapes ─────────────────────────────────────────
@@ -154,20 +335,46 @@ function toFileMessage(m: FileMessageSource): FileMessageRow {
   }
 }
 
-// ── TIER 1: user files (db/accounts/<userId>.json, v3) ───────
+interface FileTeamMessageRow {
+  id: string
+  kind: string
+  senderId: string
+  body: string
+  bodyFormat: string
+  replyToId: string | null
+  ttlSeconds: number | null
+  createdAt: string
+}
+
+const MESSAGE_SELECT = {
+  id: true,
+  kind: true,
+  senderId: true,
+  ciphertext: true,
+  iv: true,
+  signature: true,
+  mediaId: true,
+  replyToId: true,
+  ttlSeconds: true,
+  createdAt: true,
+} as const
+
+// ── TIER 1: identity files (data/users/<handle>/identity.jsonc, v4) ──
 
 /**
- * Mirrors the FULL user row into db/accounts/<userId>.json.
- * Called after every user mutation (register, profile patch, key
- * rotation, reprovision, ban enforcement, settings change).
+ * Mirrors the FULL user row into the user's own vault folder. This is
+ * the "place on the machine" every account gets at sign-up (and it is
+ * refreshed at sign-in, profile edits, key rotation, bans, settings).
  */
 export async function writeUserFile(userId: string): Promise<void> {
   if (!diskMirrorEnabled()) return
   try {
     const user = await db.user.findUnique({ where: { id: userId } })
     if (!user) return
+    const space = userSpaceName(user.username, user.id)
     const body: Record<string, unknown> = {
-      version: 3,
+      version: 4,
+      kind: 'identity',
       id: user.id,
       username: user.username,
       passwordHash: user.passwordHash,
@@ -185,13 +392,22 @@ export async function writeUserFile(userId: string): Promise<void> {
       status: user.status,
       bannedReason: user.bannedReason,
     }
-    writeFileEntity(accountPath(user.id), body)
+    writeJsonc(join(userSpacePath(user.username, user.id), 'identity.jsonc'), `users/${space}/identity.jsonc`, 4, body)
+    if (user.username) upsertIndex('users', user.username, user.id)
   } catch (err) {
     console.error('[ENTITY-STORE] writeUserFile failed:', userId, err)
   }
 }
 
-// ── TIER 2: mailbox files (db/messages/<userId>.json, v1) ────
+/**
+ * Sign-up / sign-in hook: guarantees the user's own folder exists on
+ * this machine even before any other mutation mirrors it.
+ */
+export async function ensureUserSpace(userId: string): Promise<void> {
+  await writeUserFile(userId)
+}
+
+// ── TIER 2: mailbox files (data/users/<handle>/mailbox.jsonc, v2) ──
 
 /**
  * Mirrors one user's own mailbox: their saved contacts plus every DIRECT
@@ -201,7 +417,8 @@ export async function writeUserFile(userId: string): Promise<void> {
 export async function writeMailboxFile(userId: string): Promise<void> {
   if (!diskMirrorEnabled()) return
   try {
-    const [contacts, directConvs] = await Promise.all([
+    const [user, contacts, directConvs] = await Promise.all([
+      db.user.findUnique({ where: { id: userId }, select: { username: true } }),
       db.contact.findMany({ where: { ownerId: userId }, orderBy: { createdAt: 'asc' } }),
       db.conversation.findMany({
         where: { type: 'DIRECT', members: { some: { userId } } },
@@ -209,6 +426,7 @@ export async function writeMailboxFile(userId: string): Promise<void> {
         orderBy: { createdAt: 'asc' },
       }),
     ])
+    if (!user) return
 
     const conversations = await Promise.all(
       directConvs.map(async (conv) => {
@@ -217,18 +435,7 @@ export async function writeMailboxFile(userId: string): Promise<void> {
           where: { conversationId: conv.id },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 500,
-          select: {
-            id: true,
-            kind: true,
-            senderId: true,
-            ciphertext: true,
-            iv: true,
-            signature: true,
-            mediaId: true,
-            replyToId: true,
-            ttlSeconds: true,
-            createdAt: true,
-          },
+          select: MESSAGE_SELECT,
         })
         rows.reverse() // chronological inside the file
         return {
@@ -240,9 +447,12 @@ export async function writeMailboxFile(userId: string): Promise<void> {
       }),
     )
 
+    const space = userSpaceName(user.username, userId)
     const body: Record<string, unknown> = {
-      version: 1,
+      version: 2,
+      kind: 'mailbox',
       userId,
+      username: user.username,
       contacts: contacts.map((c) => ({
         targetUserId: c.targetUserId,
         nickname: c.nickname,
@@ -250,13 +460,13 @@ export async function writeMailboxFile(userId: string): Promise<void> {
       })),
       conversations,
     }
-    writeFileEntity(mailboxPath(userId), body)
+    writeJsonc(join(userSpacePath(user.username, userId), 'mailbox.jsonc'), `users/${space}/mailbox.jsonc`, 2, body)
   } catch (err) {
     console.error('[ENTITY-STORE] writeMailboxFile failed:', userId, err)
   }
 }
 
-// ── TIER 3: group files (db/groups/<conversationId>.json, v1) ──
+// ── TIER 3: group files (data/groups/<convId>.jsonc, v2) ─────
 
 /**
  * Mirrors a GROUP conversation: name, avatar, keyEpoch, members with
@@ -282,18 +492,7 @@ export async function writeGroupFile(conversationId: string): Promise<void> {
         where: { conversationId },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 500,
-        select: {
-          id: true,
-          kind: true,
-          senderId: true,
-          ciphertext: true,
-          iv: true,
-          signature: true,
-          mediaId: true,
-          replyToId: true,
-          ttlSeconds: true,
-          createdAt: true,
-        },
+        select: MESSAGE_SELECT,
       }),
     ])
     rows.reverse()
@@ -301,7 +500,8 @@ export async function writeGroupFile(conversationId: string): Promise<void> {
     const keyVersion = keys.reduce((max, k) => Math.max(max, k.keyVersion), 0)
 
     const body: Record<string, unknown> = {
-      version: 1,
+      version: 2,
+      kind: 'group',
       groupId: conv.id,
       name: conv.name,
       avatar: conv.avatar,
@@ -315,9 +515,168 @@ export async function writeGroupFile(conversationId: string): Promise<void> {
       })),
       messages: rows.map((m) => toFileMessage(m as FileMessageSource)),
     }
-    writeFileEntity(groupPath(conv.id), body)
+    writeJsonc(join(GROUPS_DIR, `${conv.id.replace(/[^a-zA-Z0-9_-]/g, '_')}.jsonc`), `groups/${conv.id}.jsonc`, 2, body)
   } catch (err) {
     console.error('[ENTITY-STORE] writeGroupFile failed:', conversationId, err)
+  }
+}
+
+// ── TIER 4: team files (data/teams/<slug>/, v1) ──────────────
+// Teams are a SEPARATE identity universe: their own folder, their own
+// files, never joined to consumer rows.
+
+/** The team row + manager-controlled settings. */
+export async function writeTeamFile(teamId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
+  try {
+    const team = await db.team.findUnique({ where: { id: teamId } })
+    if (!team) return
+    const space = teamSpaceName(team.slug)
+    const body: Record<string, unknown> = {
+      version: 1,
+      kind: 'team',
+      teamId: team.id,
+      slug: team.slug,
+      name: team.name,
+      status: team.status,
+      messageRetentionDays: team.messageRetentionDays,
+      requireMemberApproval: team.requireMemberApproval,
+      allowMemberChannelCreate: team.allowMemberChannelCreate,
+      maxMembers: team.maxMembers,
+      defaultMessageTtlSeconds: team.defaultMessageTtlSeconds,
+      createdAt: team.createdAt.toISOString(),
+    }
+    writeJsonc(join(TEAMS_DIR, space, 'team.jsonc'), `teams/${space}/team.jsonc`, 1, body)
+    upsertIndex('teams', team.slug, team.id)
+  } catch (err) {
+    console.error('[ENTITY-STORE] writeTeamFile failed:', teamId, err)
+  }
+}
+
+/** Members with roles + status + credential hashes (restore-safe). */
+export async function writeTeamMembersFile(teamId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
+  try {
+    const team = await db.team.findUnique({ where: { id: teamId }, select: { slug: true } })
+    if (!team) return
+    const space = teamSpaceName(team.slug)
+    const members = await db.teamMember.findMany({
+      where: { teamId },
+      orderBy: { createdAt: 'asc' },
+    })
+    const body: Record<string, unknown> = {
+      version: 1,
+      kind: 'team-members',
+      teamId,
+      slug: team.slug,
+      members: members.map((m) => ({
+        id: m.id,
+        username: m.username,
+        displayName: m.displayName,
+        role: m.role,
+        status: m.status,
+        passwordHash: m.passwordHash,
+        mustChangePassword: m.mustChangePassword,
+        createdAt: m.createdAt.toISOString(),
+        lastLoginAt: m.lastLoginAt ? m.lastLoginAt.toISOString() : null,
+        lockedUntil: m.lockedUntil ? m.lockedUntil.toISOString() : null,
+      })),
+    }
+    writeJsonc(join(TEAMS_DIR, space, 'members.jsonc'), `teams/${space}/members.jsonc`, 1, body)
+  } catch (err) {
+    console.error('[ENTITY-STORE] writeTeamMembersFile failed:', teamId, err)
+  }
+}
+
+/** Channels + channel members (read state) + last 500 messages each. */
+export async function writeTeamConversationsFile(teamId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
+  try {
+    const team = await db.team.findUnique({ where: { id: teamId }, select: { slug: true } })
+    if (!team) return
+    const space = teamSpaceName(team.slug)
+    const convs = await db.teamConversation.findMany({
+      where: { teamId },
+      include: { members: { orderBy: { joinedAt: 'asc' } } },
+      orderBy: { createdAt: 'asc' },
+    })
+    const conversations = await Promise.all(
+      convs.map(async (conv) => {
+        const rows = await db.teamMessage.findMany({
+          where: { conversationId: conv.id },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 500,
+          select: {
+            id: true,
+            kind: true,
+            senderId: true,
+            body: true,
+            bodyFormat: true,
+            replyToId: true,
+            ttlSeconds: true,
+            createdAt: true,
+          },
+        })
+        rows.reverse()
+        const messages: FileTeamMessageRow[] = rows.map((m) => ({
+          id: m.id,
+          kind: m.kind,
+          senderId: m.senderId,
+          body: m.body,
+          bodyFormat: m.bodyFormat,
+          replyToId: m.replyToId,
+          ttlSeconds: m.ttlSeconds,
+          createdAt: m.createdAt.toISOString(),
+        }))
+        return {
+          id: conv.id,
+          name: conv.name,
+          topic: conv.topic,
+          kindOf: conv.kind,
+          archived: conv.archived,
+          createdBy: conv.createdBy,
+          members: conv.members.map((cm) => ({
+            memberId: cm.memberId,
+            joinedAt: cm.joinedAt.toISOString(),
+            lastReadAt: cm.lastReadAt.toISOString(),
+          })),
+          messages,
+        }
+      }),
+    )
+    const body: Record<string, unknown> = {
+      version: 1,
+      kind: 'team-conversations',
+      teamId,
+      slug: team.slug,
+      conversations,
+    }
+    writeJsonc(join(TEAMS_DIR, space, 'conversations.jsonc'), `teams/${space}/conversations.jsonc`, 1, body)
+  } catch (err) {
+    console.error('[ENTITY-STORE] writeTeamConversationsFile failed:', teamId, err)
+  }
+}
+
+/** One call after any team mutation: refreshes all three team files. */
+export async function syncTeamFiles(teamId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
+  await writeTeamFile(teamId)
+  await writeTeamMembersFile(teamId)
+  await writeTeamConversationsFile(teamId)
+}
+
+/** After a message/read/archival mutation inside one team conversation. */
+export async function syncTeamConversationFiles(teamConversationId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
+  try {
+    const conv = await db.teamConversation.findUnique({
+      where: { id: teamConversationId },
+      select: { teamId: true },
+    })
+    if (!conv) return
+    await writeTeamConversationsFile(conv.teamId)
+  } catch (err) {
+    console.error('[ENTITY-STORE] syncTeamConversationFiles failed:', teamConversationId, err)
   }
 }
 
@@ -349,72 +708,89 @@ export async function syncConversationFiles(conversationId: string): Promise<voi
   }
 }
 
-// ── purges (account deletion / group disband) ───────────────
+// ── purges (test-account deletion / disband) ─────────────────
 
-/** Removes a user's account + mailbox mirror files (ignores missing). */
+/** Removes a user's vault folder (identity + mailbox) + index entry. */
 export function purgeUserFiles(userId: string): void {
   if (!diskMirrorEnabled()) return
-  for (const p of [accountPath(userId), mailboxPath(userId)]) {
+  // Folder names derive from the username when present, so sweep the
+  // vault for the folder whose identity file carries this id.
+  try {
+    const entries = readdirSync(USERS_DIR, { withFileTypes: true })
+    for (const e of entries) {
+      if (!e.isDirectory()) continue
+      const marker = join(USERS_DIR, e.name, 'identity.jsonc')
+      const rec = readJsonc(marker)
+      if (rec && rec.id === userId) {
+        rmSync(join(USERS_DIR, e.name), { recursive: true, force: true })
+        if (/^[a-z0-9_]{1,32}$/.test(e.name)) removeFromIndex('users', e.name)
+        return
+      }
+    }
+  } catch (err) {
+    console.error('[ENTITY-STORE] purgeUserFiles sweep failed:', err)
+  }
+  // Legacy locations (best-effort).
+  for (const p of [
+    join(LEGACY_ACCOUNTS_DIR, `${userId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`),
+    join(LEGACY_MAILBOX_DIR, `${userId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`),
+  ]) {
     try {
       rmSync(p, { force: true })
-    } catch (err) {
-      console.error('[ENTITY-STORE] purgeUserFiles failed:', p, err)
+    } catch {
+      /* ignore */
     }
   }
 }
 
-/** Removes a group's mirror file (ignores missing). */
+/** Removes a group's vault file (ignores missing). */
 export function purgeGroupFile(conversationId: string): void {
   if (!diskMirrorEnabled()) return
   try {
-    rmSync(groupPath(conversationId), { force: true })
+    rmSync(join(GROUPS_DIR, `${conversationId.replace(/[^a-zA-Z0-9_-]/g, '_')}.jsonc`), { force: true })
   } catch (err) {
-    console.error('[ENTITY-STORE] purgeGroupFile failed:', conversationId, err)
+    console.error('[ENTITY-STORE] purgeGroupFile failed:', err)
   }
 }
 
-// ── HYDRATION — boot-time restore from the disk tiers ────────
+/** Removes a team's whole vault folder + index entry. */
+export function purgeTeamFiles(teamId: string): void {
+  if (!diskMirrorEnabled()) return
+  try {
+    const entries = readdirSync(TEAMS_DIR, { withFileTypes: true })
+    for (const e of entries) {
+      if (!e.isDirectory()) continue
+      const rec = readJsonc(join(TEAMS_DIR, e.name, 'team.jsonc'))
+      if (rec && rec.teamId === teamId) {
+        rmSync(join(TEAMS_DIR, e.name), { recursive: true, force: true })
+        if (/^[a-z0-9-_]{1,64}$/.test(e.name)) removeFromIndex('teams', e.name)
+        return
+      }
+    }
+  } catch (err) {
+    console.error('[ENTITY-STORE] purgeTeamFiles failed:', err)
+  }
+}
+
+// ── HYDRATION — boot-time restore from the vault ─────────────
 
 interface HydrationCounts {
   users: number
   contacts: number
   convs: number
   messages: number
-  accountFiles: number
-  mailboxFiles: number
-  groupFiles: number
+  teams: number
+  teamMembers: number
+  teamConvs: number
+  teamMessages: number
+  files: number
 }
 
-function safeListDir(dir: string): string[] {
+function safeListDir(dir: string, ext: '.json' | '.jsonc'): string[] {
   try {
-    return readdirSync(dir).filter((f) => f.endsWith('.json') && !f.endsWith('.tmp'))
+    return readdirSync(dir).filter((f) => f.endsWith(ext) && !f.endsWith('.tmp'))
   } catch {
     return []
-  }
-}
-
-/** Parse + digest-verify one entity-store file record (expected version).
- *  Foreign files at the same path (the durability layer's version-1
- *  account snapshots) are skipped without warnings. */
-function parseFileRecord(dir: string, file: string, version: number): Record<string, unknown> | null {
-  try {
-    const raw = readFileSync(join(dir, file), 'utf8')
-    // AT-REST: open the machine-sealed body first (legacy plaintext passes
-    // through unchanged, so pre-encryption files stay hydratable).
-    const body = openAtRest(raw)
-    if (!body) return null
-    const parsed = JSON.parse(body) as Record<string, unknown>
-    if (!parsed || typeof parsed !== 'object') return null
-    if (parsed.version !== version) return null
-    const digest = typeof parsed.digest === 'string' ? parsed.digest : null
-    if (!digest || digestOf(parsed) !== digest) {
-      console.warn(`[ENTITY-STORE] digest mismatch — skipping ${file}`)
-      return null
-    }
-    return parsed
-  } catch (err) {
-    console.warn(`[ENTITY-STORE] unreadable file ${file}:`, err instanceof Error ? err.message : err)
-    return null
   }
 }
 
@@ -426,6 +802,14 @@ function asDate(v: unknown): Date | null {
   if (typeof v !== 'string') return null
   const d = new Date(v)
   return Number.isNaN(d.getTime()) ? null : d
+}
+
+function asBool(v: unknown, fallback: boolean): boolean {
+  return typeof v === 'boolean' ? v : fallback
+}
+
+function asInt(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : fallback
 }
 
 /** Rebuild one Message row from a file row (create-only; callers check existence). */
@@ -454,11 +838,8 @@ async function restoreMessage(
       : null
   // FK safety (audit C1-F7): mirrors keep only the LAST 500 messages per
   // conversation, but replyToId can point at an OLDER message outside that
-  // window. Inserting a dangling FK throws a Prisma error which, at the
-  // conversation-loop level, used to abort every REMAINING message of that
-  // conversation (history loss on the recovery path). Verify the target
-  // exists — otherwise the reply link is dropped (schema uses SetNull
-  // semantics for retraction anyway).
+  // window. Verify the target exists — otherwise the reply link is dropped
+  // (the schema uses SetNull semantics for retraction anyway).
   let replyToId: string | null = asString(row.replyToId)
   if (replyToId) {
     const target = await db.message.findUnique({ where: { id: replyToId }, select: { id: true } })
@@ -483,38 +864,69 @@ async function restoreMessage(
   return true
 }
 
+/** Rebuild one TeamMessage row (create-only; callers check existence). */
+async function restoreTeamMessage(
+  row: Record<string, unknown>,
+  conversationId: string,
+  teamId: string,
+): Promise<boolean> {
+  const id = asString(row.id)
+  const senderId = asString(row.senderId)
+  const body = asString(row.body)
+  if (!id || !senderId || !body) return false
+  const sender = await db.teamMember.findUnique({ where: { id: senderId }, select: { id: true } })
+  if (!sender) return false
+  const createdAt = asDate(row.createdAt) ?? new Date()
+  const ttlSeconds =
+    typeof row.ttlSeconds === 'number' && Number.isFinite(row.ttlSeconds) && row.ttlSeconds > 0
+      ? Math.floor(row.ttlSeconds)
+      : null
+  let replyToId: string | null = asString(row.replyToId)
+  if (replyToId) {
+    const target = await db.teamMessage.findUnique({ where: { id: replyToId }, select: { id: true } })
+    if (!target) replyToId = null
+  }
+  await db.teamMessage.create({
+    data: {
+      id,
+      teamId,
+      conversationId,
+      senderId,
+      kind: asString(row.kind) ?? 'TEXT',
+      body,
+      bodyFormat: asString(row.bodyFormat) ?? 'sealed-v1',
+      replyToId,
+      ttlSeconds,
+      expiresAt: ttlSeconds ? new Date(createdAt.getTime() + ttlSeconds * 1000) : null,
+      createdAt,
+    },
+  })
+  return true
+}
+
 const hydrationFlag = globalThis as unknown as { ucxHydrationBooted?: boolean }
 
 /**
  * Boot-time hydration: rebuilds User / Contact / Conversation /
- * ConversationMember / Message rows from the three disk tiers.
- * Idempotent — existing rows are NEVER overwritten (messages are
- * restored by id; conversations/members are upserted only when absent).
- * Safe on every boot; all failures are logged and swallowed.
+ * ConversationMember / Message + the whole Team universe from the JSONC
+ * vault (and the legacy sealed mirrors). Idempotent — existing rows are
+ * NEVER overwritten (create-only). Safe on every boot; all failures are
+ * logged and swallowed.
  */
 export async function hydrateFromDisk(): Promise<HydrationCounts> {
-  if (!diskMirrorEnabled()) {
-    return { users: 0, contacts: 0, convs: 0, messages: 0, accountFiles: 0, mailboxFiles: 0, groupFiles: 0 }
+  const empty: HydrationCounts = {
+    users: 0, contacts: 0, convs: 0, messages: 0,
+    teams: 0, teamMembers: 0, teamConvs: 0, teamMessages: 0, files: 0,
   }
-  const counts: HydrationCounts = {
-    users: 0,
-    contacts: 0,
-    convs: 0,
-    messages: 0,
-    accountFiles: 0,
-    mailboxFiles: 0,
-    groupFiles: 0,
-  }
+  if (!diskMirrorEnabled()) return empty
+  const counts = { ...empty }
   if (hydrationFlag.ucxHydrationBooted) return counts
   hydrationFlag.ucxHydrationBooted = true
 
   try {
-    // ── Tier 1: users (db/accounts/*.json, version 3) ──
-    const accountFiles = safeListDir(ACCOUNTS_DIR)
-    counts.accountFiles = accountFiles.length
+    // ── Users: data/users/*/identity.jsonc (v4) + legacy db/accounts (v3) ──
     // TOMBSTONE GUARD: users whose AccountLedger ends in DELETED must never
-    // resurrect from a stale tier file — deletion is permanent. Build the
-    // latest-kind map once (ledger rows are few) and consult it per file.
+    // resurrect from a stale tier file — deletion is permanent.
     const latestLedgerKind = new Map<string, string>()
     try {
       const ledgerRows = await db.accountLedger.findMany({
@@ -525,21 +937,38 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
     } catch {
       /* ledger unavailable — hydration proceeds without the guard */
     }
-    for (const file of accountFiles) {
-      const rec = parseFileRecord(ACCOUNTS_DIR, file, 3)
-      if (!rec) continue
+
+    const identityRecords: Array<{ rec: Record<string, unknown>; label: string; legacyDir?: string; legacyFile?: string }> = []
+    try {
+      for (const entry of readdirSync(USERS_DIR, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue
+        const rec = readJsonc(join(USERS_DIR, entry.name, 'identity.jsonc'))
+        if (rec && rec.version === 4) identityRecords.push({ rec, label: `users/${entry.name}/identity.jsonc` })
+      }
+    } catch {
+      /* no users dir yet */
+    }
+    for (const file of safeListDir(LEGACY_ACCOUNTS_DIR, '.json')) {
+      const rec = readLegacyJson(LEGACY_ACCOUNTS_DIR, file)
+      if (rec && rec.version === 3) identityRecords.push({ rec, label: `legacy:${file}`, legacyDir: LEGACY_ACCOUNTS_DIR, legacyFile: file })
+    }
+    counts.files += identityRecords.length
+
+    for (const { rec, label, legacyDir, legacyFile } of identityRecords) {
       const id = asString(rec.id)
       const passwordHash = asString(rec.passwordHash)
       if (!id || !passwordHash || !asString(rec.publicIdentityKey) || !asString(rec.signingPublicKey)) {
-        console.warn(`[ENTITY-STORE] invalid account file — skipping ${file}`)
+        console.warn(`[ENTITY-STORE] invalid identity file — skipping ${label}`)
         continue
       }
       if (latestLedgerKind.get(id) === 'DELETED') {
-        // Tombstoned user — the file is a resurrection path. Remove it.
-        console.warn(`[ENTITY-STORE] tombstoned user ${id} has a tier file — purging ${file}`)
+        console.warn(`[ENTITY-STORE] tombstoned user ${id} has a vault file — purging ${label}`)
         try {
-          rmSync(join(ACCOUNTS_DIR, file), { force: true })
-          rmSync(join(MAILBOX_DIR, safeName(id)), { force: true })
+          if (legacyDir && legacyFile) {
+            rmSync(join(legacyDir, legacyFile), { force: true })
+          } else {
+            rmSync(join(USERS_DIR, label.split('/')[1]), { recursive: true, force: true })
+          }
         } catch {
           /* best-effort */
         }
@@ -548,11 +977,10 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
       const username = asString(rec.username)
       try {
         // Collision guard: never steal another user's handle.
-        // AUDIT C5-L5: log ids only — never handle text in server logs.
         if (username) {
           const clash = await db.user.findUnique({ where: { username } })
           if (clash && clash.id !== id) {
-            console.warn(`[ENTITY-STORE] username collision (→ ${clash.id}) — skipping ${file}`)
+            console.warn(`[ENTITY-STORE] username collision (→ ${clash.id}) — skipping ${label}`)
             continue
           }
         }
@@ -579,33 +1007,47 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
         if (existing) {
           // CREATE-ONLY (durability audit 6-c#1): the LIVE DB is the single
           // source of truth for users that already exist. Overwriting from a
-          // tier file here has REVERTED password changes and lifted BANNED
-          // status whenever the file was stale (crash between DB write and
-          // file write, or an older snapshot imported by the sync daemon).
-          // Tier files exist to rebuild MISSING rows after a DB loss — the
-          // create branch below. Existing rows are never touched.
-          console.warn(`[ENTITY-STORE] user ${id} already in DB — tier file kept as recovery artifact only`)
+          // vault file here has REVERTED password changes and lifted BANNED
+          // status whenever the file was stale. Vault files exist to rebuild
+          // MISSING rows after a DB loss — never to rewrite live ones.
+          console.warn(`[ENTITY-STORE] user ${id} already in DB — vault file kept as recovery artifact only`)
         } else {
           await db.user.create({ data })
+          counts.users++
         }
-        counts.users++
       } catch (err) {
-        console.error('[ENTITY-STORE] user hydration failed:', file, err)
+        console.error('[ENTITY-STORE] user hydration failed:', label, err)
       }
     }
 
-    // ── Tier 2: mailboxes (db/messages/*.json) ──
-    const mailboxFiles = safeListDir(MAILBOX_DIR)
-    counts.mailboxFiles = mailboxFiles.length
-    for (const file of mailboxFiles) {
-      const rec = parseFileRecord(MAILBOX_DIR, file, 1)
-      if (!rec) continue
+    // ── Mailboxes: data/users/*/mailbox.jsonc (v2) + legacy (v1) ──
+    interface MailboxRecord {
+      rec: Record<string, unknown>
+      label: string
+    }
+    const mailboxRecords: MailboxRecord[] = []
+    try {
+      for (const entry of readdirSync(USERS_DIR, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue
+        const rec = readJsonc(join(USERS_DIR, entry.name, 'mailbox.jsonc'))
+        if (rec && (rec.version === 2 || rec.version === 1)) mailboxRecords.push({ rec, label: `users/${entry.name}/mailbox.jsonc` })
+      }
+    } catch {
+      /* none yet */
+    }
+    for (const file of safeListDir(LEGACY_MAILBOX_DIR, '.json')) {
+      const rec = readLegacyJson(LEGACY_MAILBOX_DIR, file)
+      if (rec && rec.version === 1) mailboxRecords.push({ rec, label: `legacy:${file}` })
+    }
+    counts.files += mailboxRecords.length
+
+    for (const { rec, label } of mailboxRecords) {
       const ownerId = asString(rec.userId)
       if (!ownerId) continue
       try {
         const owner = await db.user.findUnique({ where: { id: ownerId }, select: { id: true } })
         if (!owner) {
-          console.warn(`[ENTITY-STORE] mailbox owner missing — skipping ${file}`)
+          console.warn(`[ENTITY-STORE] mailbox owner missing — skipping ${label}`)
           continue
         }
 
@@ -674,26 +1116,34 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
           }
         }
       } catch (err) {
-        console.error('[ENTITY-STORE] mailbox hydration failed:', file, err)
+        console.error('[ENTITY-STORE] mailbox hydration failed:', label, err)
       }
     }
 
-    // ── Tier 3: groups (db/groups/*.json) ──
-    const groupFiles = safeListDir(GROUPS_DIR)
-    counts.groupFiles = groupFiles.length
-    for (const file of groupFiles) {
-      const rec = parseFileRecord(GROUPS_DIR, file, 1)
-      if (!rec) continue
+    // ── Groups: data/groups/*.jsonc (v2) + legacy db/groups (v1) ──
+    interface GroupRecord {
+      rec: Record<string, unknown>
+      label: string
+    }
+    const groupRecords: GroupRecord[] = []
+    for (const file of safeListDir(GROUPS_DIR, '.jsonc')) {
+      const rec = readJsonc(join(GROUPS_DIR, file))
+      if (rec && (rec.version === 2 || rec.version === 1)) groupRecords.push({ rec, label: `groups/${file}` })
+    }
+    for (const file of safeListDir(LEGACY_GROUPS_DIR, '.json')) {
+      const rec = readLegacyJson(LEGACY_GROUPS_DIR, file)
+      if (rec && rec.version === 1) groupRecords.push({ rec, label: `legacy:${file}` })
+    }
+    counts.files += groupRecords.length
+
+    for (const { rec, label } of groupRecords) {
       const groupId = asString(rec.groupId)
       if (!groupId) continue
       try {
         const name = asString(rec.name)
         const avatar = asString(rec.avatar)
-        const isPublic = rec.isPublic === true
-        const keyEpoch =
-          typeof rec.keyEpoch === 'number' && Number.isFinite(rec.keyEpoch) && rec.keyEpoch >= 1
-            ? Math.floor(rec.keyEpoch)
-            : 1
+        const isPublic = asBool(rec.isPublic, false)
+        const keyEpoch = Math.max(1, asInt(rec.keyEpoch, 1))
         const existing = await db.conversation.findUnique({ where: { id: groupId } })
         const created = !existing
         if (created) {
@@ -703,21 +1153,9 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
           counts.convs++
         }
         // AUDIT C1-F6: EXISTING groups are NO LONGER updated from the mirror
-        // file. A file written before a rename / avatar change / keyEpoch bump
-        // (crash between DB commit and file write, failed purge before
-        // disband) used to be replayed OVER the live DB on every boot —
-        // flipping names back, resurrecting disbanded groups, and regressing
-        // keyEpoch (which silently cancels membership-removal rotations).
-        // The DB is the source of truth for LIVE rows; files only CREATE
-        // what is missing (same create-only rule as users since audit F-x).
+        // file — a stale file must never replay a rename/kick/keyEpoch bump
+        // over the live DB. Files only CREATE what is missing.
 
-        // BUG SWEEP R2-F5: the member replay below now ALSO honors the
-        // create-only policy. It used to run for pre-existing groups too —
-        // a mirror file written before a kick / role change resurrected the
-        // removed member and overwrote OWNER/ADMIN roles on every boot
-        // (crash between DB commit and file write = permanent role flip).
-        // Member restore is only meaningful for groups THIS hydration
-        // created; live membership of existing groups comes from the DB.
         if (created) {
           const members = Array.isArray(rec.members) ? rec.members : []
           for (const m of members) {
@@ -752,7 +1190,153 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
           if (await restoreMessage(mrow, groupId)) counts.messages++
         }
       } catch (err) {
-        console.error('[ENTITY-STORE] group hydration failed:', file, err)
+        console.error('[ENTITY-STORE] group hydration failed:', label, err)
+      }
+    }
+
+    // ── Teams: data/teams/<slug>/ (team + members + conversations) ──
+    // Separate identity universe: restored independently, never joined
+    // to consumer rows.
+    const teamSlugs: string[] = []
+    try {
+      for (const entry of readdirSync(TEAMS_DIR, { withFileTypes: true })) {
+        if (entry.isDirectory()) teamSlugs.push(entry.name)
+      }
+    } catch {
+      /* none yet */
+    }
+
+    for (const slug of teamSlugs) {
+      const teamRec = readJsonc(join(TEAMS_DIR, slug, 'team.jsonc'))
+      if (!teamRec || teamRec.version !== 1) continue
+      counts.files++
+      const teamId = asString(teamRec.teamId)
+      const teamSlug = asString(teamRec.slug) ?? slug
+      if (!teamId) continue
+      try {
+        // Collision guard: slugs are unique across teams.
+        const slugClash = await db.team.findUnique({ where: { slug: teamSlug } })
+        if (slugClash && slugClash.id !== teamId) {
+          console.warn(`[ENTITY-STORE] team slug collision (${slugClash.id}) — skipping ${slug}`)
+          continue
+        }
+        const existingTeam = await db.team.findUnique({ where: { id: teamId }, select: { id: true } })
+        if (!existingTeam) {
+          await db.team.create({
+            data: {
+              id: teamId,
+              slug: teamSlug,
+              name: asString(teamRec.name) ?? teamSlug,
+              status: asString(teamRec.status) ?? 'ACTIVE',
+              messageRetentionDays: asInt(teamRec.messageRetentionDays, 0),
+              requireMemberApproval: asBool(teamRec.requireMemberApproval, true),
+              allowMemberChannelCreate: asBool(teamRec.allowMemberChannelCreate, false),
+              maxMembers: asInt(teamRec.maxMembers, 50),
+              defaultMessageTtlSeconds: asInt(teamRec.defaultMessageTtlSeconds, 0),
+              createdAt: asDate(teamRec.createdAt) ?? new Date(),
+            },
+          })
+          counts.teams++
+        }
+
+        // Members (create-only by (teamId, username)).
+        const membersRec = readJsonc(join(TEAMS_DIR, slug, 'members.jsonc'))
+        if (membersRec && membersRec.version === 1) counts.files++
+        const members = Array.isArray(membersRec?.members) ? membersRec.members : []
+        const memberIds = new Set<string>()
+        for (const m of members) {
+          if (!m || typeof m !== 'object') continue
+          const row = m as Record<string, unknown>
+          const memberId = asString(row.id)
+          const username = asString(row.username)
+          const passwordHash = asString(row.passwordHash)
+          if (!memberId || !username || !passwordHash) continue
+          memberIds.add(memberId)
+          const clash = await db.teamMember.findUnique({
+            where: { teamId_username: { teamId, username } },
+            select: { id: true },
+          })
+          if (clash) continue
+          await db.teamMember.create({
+            data: {
+              id: memberId,
+              teamId,
+              username,
+              passwordHash,
+              displayName: asString(row.displayName) ?? username,
+              role: asString(row.role) ?? 'MEMBER',
+              status: asString(row.status) ?? 'INVITED',
+              mustChangePassword: asBool(row.mustChangePassword, true),
+              createdAt: asDate(row.createdAt) ?? new Date(),
+              lastLoginAt: asDate(row.lastLoginAt),
+              lockedUntil: asDate(row.lockedUntil),
+            },
+          })
+          counts.teamMembers++
+        }
+
+        // Channels + channel members + messages (create-only).
+        const convsRec = readJsonc(join(TEAMS_DIR, slug, 'conversations.jsonc'))
+        if (convsRec && convsRec.version === 1) counts.files++
+        const conversations = Array.isArray(convsRec?.conversations) ? convsRec.conversations : []
+        for (const c of conversations) {
+          if (!c || typeof c !== 'object') continue
+          const row = c as Record<string, unknown>
+          const convId = asString(row.id)
+          if (!convId) continue
+          try {
+            let conv = await db.teamConversation.findUnique({ where: { id: convId } })
+            if (!conv) {
+              conv = await db.teamConversation.create({
+                data: {
+                  id: convId,
+                  teamId,
+                  name: asString(row.name) ?? 'channel',
+                  topic: asString(row.topic),
+                  kind: asString(row.kindOf) ?? 'CHANNEL',
+                  archived: asBool(row.archived, false),
+                  createdBy: asString(row.createdBy) ?? '',
+                  createdAt: new Date(),
+                },
+              })
+              counts.teamConvs++
+            }
+            const convMembers = Array.isArray(row.members) ? row.members : []
+            for (const cm of convMembers) {
+              if (!cm || typeof cm !== 'object') continue
+              const cmRow = cm as Record<string, unknown>
+              const memberId = asString(cmRow.memberId)
+              if (!memberId || !memberIds.has(memberId)) continue
+              const existingCm = await db.teamConversationMember.findUnique({
+                where: { conversationId_memberId: { conversationId: conv.id, memberId } },
+                select: { id: true },
+              })
+              if (existingCm) continue
+              await db.teamConversationMember.create({
+                data: {
+                  conversationId: conv.id,
+                  memberId,
+                  joinedAt: asDate(cmRow.joinedAt) ?? new Date(),
+                  lastReadAt: asDate(cmRow.lastReadAt) ?? new Date(),
+                },
+              })
+            }
+            const messages = Array.isArray(row.messages) ? row.messages : []
+            for (const m of messages) {
+              if (!m || typeof m !== 'object') continue
+              const mrow = m as Record<string, unknown>
+              const mid = asString(mrow.id)
+              if (!mid) continue
+              const exists = await db.teamMessage.findUnique({ where: { id: mid }, select: { id: true } })
+              if (exists) continue
+              if (await restoreTeamMessage(mrow, conv.id, teamId)) counts.teamMessages++
+            }
+          } catch (err) {
+            console.error('[ENTITY-STORE] team conversation hydration failed:', convId, err)
+          }
+        }
+      } catch (err) {
+        console.error('[ENTITY-STORE] team hydration failed:', slug, err)
       }
     }
   } catch (err) {
@@ -760,7 +1344,7 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
   }
 
   console.log(
-    `[ENTITY-STORE] hydration users=${counts.users} contacts=${counts.contacts} convs=${counts.convs} messages=${counts.messages} files=accounts:${counts.accountFiles} mailboxes:${counts.mailboxFiles} groups:${counts.groupFiles}`,
+    `[ENTITY-STORE] hydration users=${counts.users} contacts=${counts.contacts} convs=${counts.convs} messages=${counts.messages} teams=${counts.teams} teamMembers=${counts.teamMembers} teamConvs=${counts.teamConvs} teamMessages=${counts.teamMessages} vaultFiles=${counts.files}`,
   )
   return counts
 }

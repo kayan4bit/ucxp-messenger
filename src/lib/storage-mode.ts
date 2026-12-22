@@ -1,26 +1,24 @@
 import 'server-only'
 
 // ─────────────────────────────────────────────────────────────
-// STORAGE MODE — one place that decides whether this deployment may
-// touch the local filesystem at all.
+// STORAGE MODE — how this deployment persists data.
 //
-// Canonical records live in Supabase PostgreSQL. Every disk path in
-// this codebase is a *recovery mirror* or a *large-upload buffer*,
-// and both are lost on redeploys of any ephemeral-disk host (Vercel,
-// Render free, Railway, Fly without a volume). They are therefore
-// OFF unless an operator explicitly opts in on a host with a
-// persistent volume.
+// FILE-FIRST (the current architecture): the JSONC vault under `data/`
+// is the durable copy of every account, mailbox, group and team, and it
+// is mirrored to git — so it survives redeploys by construction. The
+// disk mirror is therefore ON by default; only an operator who truly
+// wants a stateless host (UCXP_DISK_MIRROR=0) can turn it off.
 //
-//   UCXP_DISK_MIRROR=1        enable db/accounts, db/messages, db/groups
-//                             mirrors + boot hydration
+//   UCXP_DISK_MIRROR=0        disable data/ vault writes + boot hydration
 //   UCXP_UPLOAD_STORAGE=disk  enable disk-backed chunked uploads (up to 5 GB)
 //
-// Defaults are the portable, stateless behaviour: PostgreSQL only,
-// inline (DB-stored) encrypted media, chunked uploads answered 503.
+// Chunked uploads still default to inline (DB-stored encrypted media)
+// because they can grow unbounded; the vault mirrors ciphertext message
+// rows only, never media blobs.
 // ─────────────────────────────────────────────────────────────
 
 export function diskMirrorEnabled(): boolean {
-  return process.env.UCXP_DISK_MIRROR === '1'
+  return process.env.UCXP_DISK_MIRROR !== '0'
 }
 
 export function uploadStorageMode(): 'inline' | 'disk' {

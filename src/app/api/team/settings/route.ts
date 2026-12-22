@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { HttpError, assertBoundedBody, assertSameOrigin, errorResponse } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { writeTeamFile } from '@/lib/entity-store'
 import { logTeamAudit, requireTeamManager, toTeamDTO } from '@/lib/teams'
 
 export async function PATCH(req: NextRequest) {
@@ -53,6 +54,7 @@ export async function PATCH(req: NextRequest) {
       'SETTINGS_UPDATED',
       JSON.stringify(patch),
     )
+    await writeTeamFile(team.id)
     return NextResponse.json({ team: toTeamDTO(updated) })
   } catch (err) {
     return errorResponse(err)

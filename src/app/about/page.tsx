@@ -28,6 +28,21 @@ export default function AboutPage() {
         </p>
       </LegalSection>
 
+      <LegalSection heading="Your data is a folder, not a cloud row">
+        <p>
+          UCXP has dropped Supabase/PostgreSQL entirely. Accounts, mailboxes, groups and teams now
+          live as E2EE-ciphertext JSONC files in per-user and per-team folders under{' '}
+          <code>data/</code> on the server machine — <code>data/users/&lt;handle&gt;/</code> for
+          identity and mailbox, <code>data/teams/&lt;slug&gt;/</code> for each workspace.
+        </p>
+        <p>
+          Boot hydration rebuilds the working database from the vault after any loss, and a
+          git-mirror daemon commits and pushes the whole vault to GitHub. That is what makes the
+          storage survive redeploys — and it means the owner can push the vault anywhere and read
+          every file in it.
+        </p>
+      </LegalSection>
+
       <LegalSection heading="Personal messenger">
         <p>
           Personal accounts are username-only: there is no email column anywhere in the system, and

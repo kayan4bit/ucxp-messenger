@@ -92,6 +92,13 @@ export async function GET(req: NextRequest) {
         ORDER BY "createdAt" DESC
       `
       const ranked = rows
+        .map((u) => ({
+          // SQLite $queryRaw hands DATETIME columns back as strings in some
+          // builds — normalize BEFORE toPublicUser calls .toISOString().
+          ...u,
+          createdAt: new Date(u.createdAt as unknown as string | Date),
+          lastSeenAt: u.lastSeenAt ? new Date(u.lastSeenAt as unknown as string | Date) : null,
+        }))
         .map((u) => {
           const un = (u.username ?? '').toLowerCase()
           const dn = u.displayName.toLowerCase()

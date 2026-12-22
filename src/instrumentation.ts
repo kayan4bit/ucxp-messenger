@@ -23,15 +23,27 @@ export async function register(): Promise<void> {
     console.error('[AT-REST] key source check failed:', err)
   }
 
-  // Deploys apply versioned Prisma migrations before starting the web process.
-  // A missing schema is reported by /api/health (503, schema: error) rather than
-  // killing the process: a dead container hides the reason behind a platform 412.
+  // Deploys start with a fresh SQLite file on a new host. A missing table
+  // is repaired IN-PROCESS from the embedded from-empty DDL (generated from
+  // prisma/schema.prisma by scripts/gen-db-bootstrap.mjs) and then verified
+  // again. If that fails, /api/health reports 503 (schema: error) rather
+  // than killing the process: a dead container hides the reason behind a
+  // platform 412.
   try {
     await db.$queryRaw`SELECT "id" FROM "User" LIMIT 0`
   } catch {
-    console.error(
-      '[DATABASE] schema check failed — run `npx prisma migrate deploy`. Public pages stay up; data routes will 503.',
-    )
+    try {
+      const { BOOTSTRAP_STATEMENTS } = await import('@/lib/db-bootstrap')
+      for (const stmt of BOOTSTRAP_STATEMENTS) {
+        await db.$executeRawUnsafe(stmt)
+      }
+      console.log('[DATABASE] embedded bootstrap DDL applied to the empty SQLite file')
+    } catch (bootErr) {
+      console.error(
+        '[DATABASE] schema bootstrap failed — data routes will 503 until the schema exists.',
+        bootErr instanceof Error ? bootErr.name : '',
+      )
+    }
   }
 
   try {

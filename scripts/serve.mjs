@@ -18,7 +18,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
@@ -53,6 +53,30 @@ if (process.env.UCXP_AUTO_MIGRATE === '1') {
     const res = spawnSync(process.execPath, [migrate], { stdio: 'inherit', env: process.env })
     if (res.status !== 0) log('migration step exited non-zero — continuing; /api/health reports the schema state')
   }
+}
+
+// ── FILE-FIRST STORAGE boot prep ────────────────────────────
+// The JSONC vault (data/) and the SQLite file (db/custom.db) live in the
+// REAL project root — not inside .next/standalone, where a redeploy would
+// wipe them. Guarantee the folders exist and pin DATABASE_URL to the root
+// file before the app process is launched.
+const vaultDirs = [
+  path.join(root, 'db'),
+  path.join(root, 'data'),
+  path.join(root, 'data', 'users'),
+  path.join(root, 'data', 'groups'),
+  path.join(root, 'data', 'teams'),
+]
+for (const dir of vaultDirs) {
+  try {
+    mkdirSync(dir, { recursive: true })
+  } catch (err) {
+    log(`could not create ${dir}: ${err.message}`)
+  }
+}
+if (!process.env.DATABASE_URL || !/^file:/.test(process.env.DATABASE_URL)) {
+  process.env.DATABASE_URL = 'file:' + path.join(root, 'db', 'custom.db')
+  log(`DATABASE_URL pinned to the local SQLite file`)
 }
 
 const children = []
@@ -128,6 +152,18 @@ if (existsSync(realtimeEntry)) {
   }
 } else {
   log('mini-services/erkama-realtime not present — realtime relay disabled')
+}
+
+// ── vault git sync ───────────────────────────────────────────
+// Debounced commit+push of data/ so every account, mailbox, group and
+// team survives even a total workspace replacement (git IS the backup).
+const autosyncEntry = path.join(root, 'scripts', 'git-autosync.mjs')
+if (process.env.UCXP_GIT_SYNC === '0') {
+  log('vault git sync disabled (UCXP_GIT_SYNC=0)')
+} else if (existsSync(autosyncEntry)) {
+  launch('vault-sync', process.execPath, [autosyncEntry], { NODE_ENV: 'production' })
+} else {
+  log('scripts/git-autosync.mjs not present — vault git sync disabled')
 }
 
 // ── proxy ────────────────────────────────────────────────────
