@@ -28,6 +28,14 @@ function fromEnvFile(name) {
   return null
 }
 
+/** Provider declared in prisma/schema.prisma — the store the app really uses. */
+export function schemaProvider() {
+  const path = join(ROOT, 'prisma', 'schema.prisma')
+  if (!existsSync(path)) return null
+  const m = /^\s*provider\s*=\s*"(\w+)"/m.exec(readFileSync(path, 'utf8'))
+  return m ? m[1] : null
+}
+
 export function databaseHost() {
   const raw = process.env.DATABASE_URL ?? fromEnvFile('DATABASE_URL')
   if (!raw) return null
@@ -41,6 +49,9 @@ export function databaseHost() {
 /** Exit unless the target database is local or the operator said yes. */
 export function assertTestDatabase(scriptName) {
   if (process.env.UCXP_ALLOW_REMOTE_TESTS === '1') return
+  // A SQLite checkout cannot reach a remote database at all, so a stale
+  // postgres URL left in .env.local is not a production risk here.
+  if (schemaProvider() === 'sqlite') return
   const host = databaseHost()
   if (!host || LOCAL_HOSTS.has(host)) return
   console.error(`\n✘ ${scriptName} refuses to run.`)

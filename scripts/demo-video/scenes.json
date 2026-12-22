@@ -4,32 +4,32 @@
     {
       "id": "01-landing",
       "title": "Private by construction",
-      "narration": "Every messenger asks for the same thing: your trust. UCXP Messenger would rather earn it. Each message is sealed on your own device, before it ever touches a network, so the server keeps ciphertext, a handle, and a password hash, and very little else. Scroll this page, and the whole product unfolds in real depth: the chat, the calls, the team console, the parts most apps keep hidden. No lock icon to take on faith — the architecture is described in plain language on the security page, limits included."
+      "narration": "Every messenger asks for the same thing: your trust. UCXP Messenger would rather earn it. Messages are sealed on your own device before they touch a network, so the server keeps ciphertext, a handle and a password hash, and very little else. Scroll, and the product unfolds in depth: the chat, the calls, the team console, the parts most apps keep hidden. There is no lock icon to take on faith; the architecture is written out in plain language, limits included."
     },
     {
       "id": "02-signup",
       "title": "An account in three fields",
-      "narration": "An account takes three fields and about a second. Your key pair is generated here, on this device, and it never leaves. There is no password reset that can quietly hand your history to someone else, because nobody else holds the key. Step inside, and the interface is quiet on purpose: one column of conversations, one place to type, nothing competing for your attention."
+      "narration": "An account takes three fields and about a second. Your key pair is generated here, on this device, and it never leaves. There is no password reset that can quietly hand your history to someone else, because nobody else holds the key. Step inside, and the interface stays quiet on purpose: one column of conversations, one place to type, nothing competing for your attention."
     },
     {
       "id": "03-realtime",
       "title": "Live, and instantly revocable",
-      "narration": "Messages land live, in about half a second, on every device the account is signed into. Reply threads pull the side conversations out of the main line. Reactions are one tap, and typing indicators only travel to the people actually in the room. If someone is removed from a conversation, their socket is dropped immediately, not on the next reconnect."
+      "narration": "Messages land live, in about half a second, on every device the account is signed into. Reply threads pull side conversations out of the main line. Reactions are one tap, and typing indicators only travel to the people actually in the room. If someone is removed from a conversation, their socket is dropped immediately, not on the next reconnect. Duplicate delivery is impossible: every message carries a client id, and the server drops the second copy."
     },
     {
       "id": "04-privacy",
       "title": "A clock on every secret",
-      "narration": "Disappearing messages put a timer on a conversation. When the clock runs out, the ciphertext is deleted on the server, not hidden behind a toggle. Active sessions are listed device by device, and revoking one ends it on the spot. Read receipts are optional, per conversation. And when you want your history, you export it yourself, to a file you own."
+      "narration": "Disappearing messages put a timer on a conversation. When the clock runs out, the ciphertext is deleted on the server, not hidden behind a toggle. Active sessions are listed device by device, and revoking one ends it on the spot. Read receipts are optional, per conversation. And when you want your history, you export it yourself, to a file you own, encrypted with a key only you hold."
     },
     {
       "id": "05-teams",
       "title": "Teams, walled off",
-      "narration": "Teams live in their own walled world. Credentials look like alex at acme: a handle and a tenant, never a personal account. One manager governs each workspace: creating members, resetting access, deactivating people, setting retention. The database enforces the same rule as the console, so a member cannot promote themselves just by calling the server directly. Personal and team data never share a row, and never share a policy."
+      "narration": "Teams live in their own walled world. Credentials look like alex at acme: a handle and a tenant, never a personal account. One manager governs each workspace: creating members, resetting access, deactivating people, setting retention. The server enforces the same rule as the console, so a member cannot promote themselves by calling the API directly. Personal and team data never share a table, and never share a permission."
     },
     {
       "id": "06-close",
       "title": "Yours, on any host",
-      "narration": "Postgres on Supabase. Pooled connections for everyday queries, direct connections for migrations, and the same build runs on Render, Railway, Fly, Vercel, or your own Docker host. Health checks tell you when the database is ready, and no local disk holds anyone's data, so a redeploy cannot lose an account. That is UCXP Messenger: encrypted chat that stays yours."
+      "narration": "Where the data lives is the part most products hide. Here it is the file vault, and it mirrors itself to a private repository within two seconds of a registration, in a sealed snapshot that hides even the handles. Any machine that pulls that repository comes back with every account intact, so a redeploy cannot erase anyone. The same build runs on the hosting platform, on Render, on Railway, on Fly, or in your own Docker host. That is UCXP Messenger: encrypted chat that stays yours."
     }
   ]
 }

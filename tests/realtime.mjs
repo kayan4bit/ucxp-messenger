@@ -41,7 +41,8 @@ function waitFor(socket, event, ms = TIMEOUT) {
   })
 }
 
-const socket = io(`${BASE}/?XTransformPort=3005`, {
+const RELAY_PORT = process.env.UCXP_REALTIME_PORT || '3005'
+const socket = io(`${BASE}/?XTransformPort=${RELAY_PORT}`, {
   transports: ['websocket', 'polling'],
   forceNew: true,
   reconnection: false,
