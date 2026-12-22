@@ -37,7 +37,6 @@ export default function PressPage() {
               className="group rounded-2xl bg-white p-4 ring-1 ring-black/5 transition hover:ring-[#0078fc]/40"
             >
               <div className="flex h-16 items-center justify-center rounded-xl bg-[#f7f9fc]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={href} alt={name} className="max-h-12 w-auto" />
               </div>
               <p className="mt-3 text-[13px] font-bold text-[#18232f]">{name}</p>

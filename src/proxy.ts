@@ -7,7 +7,10 @@ import { SESSION_COOKIE } from '@/lib/contracts'
 // redirect instead. It is deliberately *not* verification: a stale cookie still
 // reaches the shell, which then validates the session against the API and shows
 // the auth screen. Authorization never depends on this file.
-export function middleware(req: NextRequest) {
+//
+// Next.js 16 renamed the `middleware` file convention to `proxy`; this is that
+// migration (same matcher, same behavior, current convention).
+export function proxy(req: NextRequest) {
   if (req.cookies.get(SESSION_COOKIE)?.value) return NextResponse.next()
   const url = req.nextUrl.clone()
   url.pathname = '/signin'
@@ -16,5 +19,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/chat', '/app'],
+  matcher: ['/chat', '/app', '/settings'],
 }

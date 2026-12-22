@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { checkRate, errorResponse, HttpError, rateKeyFromRequest } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { assertDatabaseConfigured, db } from '@/lib/db'
 
 // ─────────────────────────────────────────────────────────────
 // GET /api/stats — PUBLIC live user counter.
@@ -25,6 +25,10 @@ export async function GET(req: NextRequest) {
     if (!checkRate(`stats:${rateKeyFromRequest(req)}`, 120, 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')
     }
+    // Degraded-mode contract (same as every data route): when the deployment
+    // has no database configured the answer is a readable 503, not a raw
+    // Prisma error leaking a 500.
+    assertDatabaseConfigured()
     // BUG SWEEP R2-F8: the old `Math.max(0, registered - banned)` was dead
     // arithmetic — `registered` already counts only ACTIVE accounts, so
     // subtracting the (disjoint) BANNED count could never change anything.
