@@ -64,13 +64,23 @@ const server = createServer((req, res) => {
   const port = toRelay ? RELAY_PORT : NEXT_PORT
   const path = toRelay ? cleanUrl(req.url) : req.url
   try {
+    const headers = { ...req.headers, host: `127.0.0.1:${port}` }
+    // PRESERVE THE ORIGINAL HOST for the relay: its same-origin gate
+    // compares the browser's Origin against the Host it is served.
+    // Rewriting Host to the internal address (as Caddy never did — it
+    // forwarded `Host {host}`) made every BROWSER socket fail the check
+    // with 403, which the app surfaces as "REALTIME OFFLINE".
+    if (toRelay) {
+      const fwd = req.headers['x-forwarded-host']
+      headers.host = (typeof fwd === 'string' && fwd.length > 0 ? fwd.split(',')[0].trim() : req.headers.host) ?? headers.host
+    }
     const preq = httpRequest(
       {
         host: '127.0.0.1',
         port,
         path,
         method: req.method,
-        headers: { ...req.headers, host: `127.0.0.1:${port}` },
+        headers,
       },
       (pres) => {
         if (!res.headersSent) res.writeHead(pres.statusCode ?? 502, pres.headers)
@@ -94,12 +104,18 @@ server.on('upgrade', (req, socket, head) => {
     const port = toRelay ? RELAY_PORT : NEXT_PORT
     const path = toRelay ? cleanUrl(req.url) : req.url
     const upstream = connect(port, '127.0.0.1', () => {
+      // Same-origin gate: the relay compares Origin against Host, so relay
+      // upgrades must carry the ORIGINAL Host (Caddy parity — `header_up
+      // Host {host}`). Next upgrades keep the internal host.
+      const fwdHost = req.headers['x-forwarded-host']
+      const originalHost = typeof fwdHost === 'string' && fwdHost.length > 0 ? fwdHost.split(',')[0].trim() : req.headers.host
+      const hostValue = toRelay ? (originalHost ?? `127.0.0.1:${port}`) : `127.0.0.1:${port}`
       let raw = `${req.method} ${path} HTTP/1.1\r\n`
       for (let i = 0; i < req.rawHeaders.length; i += 2) {
         if (req.rawHeaders[i].toLowerCase() === 'host') continue
         raw += `${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}\r\n`
       }
-      raw += `host: 127.0.0.1:${port}\r\n\r\n`
+      raw += `host: ${hostValue}\r\n\r\n`
       upstream.write(raw)
       if (head?.length) upstream.write(head)
       upstream.pipe(socket)
