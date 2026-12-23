@@ -25,32 +25,32 @@ export function SiteHeader() {
         </span>
       </Link>
 
-      <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-        <Link href="/#features" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+      <nav aria-label="Primary" className="hidden items-center gap-0.5 md:flex">
+        <Link href="/#features" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Product
         </Link>
-        <Link href="/team" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/team" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Teams
         </Link>
-        <Link href="/#themes" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/#themes" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Themes
         </Link>
-        <Link href="/#privacy" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/#privacy" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Privacy
         </Link>
-        <Link href="/why" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/why" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Why UCXP
         </Link>
-        <Link href="/about" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/about" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           About
         </Link>
-        <Link href="/features" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/features" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Features
         </Link>
-        <Link href="/vault" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/vault" className="hidden whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5 xl:block">
           Vault explorer
         </Link>
-        <Link href="/investors" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/investors" className="hidden whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5 xl:block">
           Investors
         </Link>
       </nav>
