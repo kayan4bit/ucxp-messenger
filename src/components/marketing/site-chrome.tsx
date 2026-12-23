@@ -26,31 +26,31 @@ export function SiteHeader() {
       </Link>
 
       <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-        <Link href="/#features" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/#features" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Product
         </Link>
-        <Link href="/team" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/team" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Teams
         </Link>
-        <Link href="/#themes" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/#themes" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Themes
         </Link>
-        <Link href="/#privacy" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/#privacy" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Privacy
         </Link>
-        <Link href="/why" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/why" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Why UCXP
         </Link>
-        <Link href="/about" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/about" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           About
         </Link>
-        <Link href="/features" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/features" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Features
         </Link>
-        <Link href="/vault" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/vault" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Vault explorer
         </Link>
-        <Link href="/investors" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+        <Link href="/investors" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Investors
         </Link>
       </nav>
@@ -58,13 +58,13 @@ export function SiteHeader() {
       <div className="flex items-center gap-2">
         <Link
           href="/team/signin"
-          className="hidden rounded-xl px-3 py-2 text-sm font-bold text-[#3c445e] ring-1 ring-black/10 hover:bg-black/5 sm:block"
+          className="hidden whitespace-nowrap rounded-xl px-3 py-2 text-sm font-bold text-[#3c445e] ring-1 ring-black/10 hover:bg-black/5 sm:block"
         >
           Sign in for Teams
         </Link>
         <Link
           href="/signin"
-          className="rounded-xl bg-[#18232f] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#243447]"
+          className="whitespace-nowrap rounded-xl bg-[#18232f] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#243447]"
         >
           Sign in
         </Link>

@@ -67,6 +67,14 @@ fi
 if [ -f "./next-service-dist/server.js" ]; then
     echo "🚀 启动 Next.js 服务器..."
     cd next-service-dist/ || exit 1
+
+    # DB + vault bootstrap (same fix as the ZCode Sites entrypoint): the
+    # standalone trace does not always carry db/, and SQLite cannot create
+    # its file in a missing directory. DATABASE_URL is pinned to an ABSOLUTE
+    # path so a stale host env (relative file: URLs resolve against the
+    # schema dir) can never wedge the boot.
+    mkdir -p db data/users data/groups data/teams 2>/dev/null || true
+    export DATABASE_URL="file:$(pwd)/db/custom.db"
     
     # 设置环境变量
     export NODE_ENV=production
