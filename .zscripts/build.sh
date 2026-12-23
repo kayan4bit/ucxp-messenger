@@ -165,6 +165,19 @@ for secret_file in .persistence.conf .vault-at-rest.key; do
     fi
 done
 
+# Realtime sync token (presence push + instant membership revocation).
+# One durable secret file, gitignored, shared by the Next app and the
+# relay bundle; without it the relay boots with the revoke control
+# DISABLED and a removed member keeps the room until the TTL.
+if [ -f "$NEXTJS_PROJECT_DIR/db/sync/sync-token" ]; then
+    mkdir -p "$BUILD_DIR/db/sync" "$BUILD_DIR/next-service-dist/db/sync"
+    cp "$NEXTJS_PROJECT_DIR/db/sync/sync-token" "$BUILD_DIR/db/sync/sync-token"
+    cp "$NEXTJS_PROJECT_DIR/db/sync/sync-token" "$BUILD_DIR/next-service-dist/db/sync/sync-token"
+    chmod 600 "$BUILD_DIR/db/sync/sync-token" "$BUILD_DIR/next-service-dist/db/sync/sync-token" 2>/dev/null || true
+else
+    echo "WARN: db/sync/sync-token 缺失 — relay 的 presence/revocation 控制将停用" >&2
+fi
+
 # Python 不继承 workspace-agent 的 /home/z/.venv。若项目包含 Python 源码或
 # 依赖清单，在构建期将生产依赖固化到产物，并保持 Python 源码的项目相对路径。
 PROJECT_DIR="$NEXTJS_PROJECT_DIR" BUILD_DIR="$BUILD_DIR" \

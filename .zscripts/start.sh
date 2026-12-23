@@ -100,6 +100,21 @@ if [ -f "./next-service-dist/server.js" ]; then
         set +a
         chmod 600 ./.persistence.conf 2>/dev/null || true
     fi
+    # Realtime sync token: presence push + instant membership revocation.
+    # Exported so the Next app AND the relay child resolve the SAME value
+    # even if their file-lookup roots differ in this package layout.
+    for tokfile in ./db/sync/sync-token ../db/sync/sync-token; do
+        if [ -f "$tokfile" ]; then
+            UCXP_SYNC_TOKEN="$(cat "$tokfile")"
+            export UCXP_SYNC_TOKEN
+            export UCXP_REVOKE_TOKEN="$UCXP_SYNC_TOKEN"
+            chmod 600 "$tokfile" 2>/dev/null || true
+            break
+        fi
+    done
+    if [ -z "$UCXP_SYNC_TOKEN" ]; then
+        echo "WARN: no realtime sync token found — presence push and instant revocation stay disabled." >&2
+    fi
     if [ -n "$UCXP_PG_URL" ] && [ -f "./scripts/pg-vault-bridge.mjs" ]; then
         export UCXP_PG_BRIDGE="$(pwd)/scripts/pg-vault-bridge.mjs"
         echo "🗄️  Postgres vault RESTORE (pre-boot)..."
