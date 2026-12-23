@@ -147,6 +147,24 @@ if [ -d "scripts" ]; then
     done
 fi
 
+# ── DURABLE PERSISTENCE CONNECTOR (Postgres vault mirror) ──────────
+# The deployed host has an ephemeral disk and the platform injects no
+# secrets, so an account created on the live site used to vanish with the
+# container. The connection secret lives in the WORKSPACE ROOT only
+# (.persistence.conf / .vault-at-rest.key — gitignored, NEVER committed);
+# here it is COPIED into the build package so the deployed host can
+# restore the vault before boot and mirror every signup to Postgres.
+# The repository only ever sees the FILENAMES below — never the contents.
+for secret_file in .persistence.conf .vault-at-rest.key; do
+    if [ -f "$NEXTJS_PROJECT_DIR/$secret_file" ]; then
+        cp "$NEXTJS_PROJECT_DIR/$secret_file" "$BUILD_DIR/$secret_file"
+        cp "$NEXTJS_PROJECT_DIR/$secret_file" "$BUILD_DIR/next-service-dist/$secret_file" 2>/dev/null || true
+        chmod 600 "$BUILD_DIR/$secret_file" "$BUILD_DIR/next-service-dist/$secret_file" 2>/dev/null || true
+    else
+        echo "ℹ️  $secret_file 不存在（未配置 Postgres 持久化），跳过"
+    fi
+done
+
 # Python 不继承 workspace-agent 的 /home/z/.venv。若项目包含 Python 源码或
 # 依赖清单，在构建期将生产依赖固化到产物，并保持 Python 源码的项目相对路径。
 PROJECT_DIR="$NEXTJS_PROJECT_DIR" BUILD_DIR="$BUILD_DIR" \

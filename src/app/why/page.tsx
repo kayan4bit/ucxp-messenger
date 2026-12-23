@@ -47,7 +47,7 @@ const comparison: Array<{ capability: string; ucxp: string; typical: string; tea
   },
   {
     capability: 'Persistence model',
-    ucxp: 'Canonical records in the E2EE file vault mirrored to git — a redeploy cannot erase accounts or chats',
+    ucxp: 'Canonical records in the E2EE file vault mirrored to Postgres — a redeploy cannot erase accounts or chats',
     typical: 'Varies; container filesystems and caches often hold state',
     teamTools: 'Vendor-managed storage',
   },

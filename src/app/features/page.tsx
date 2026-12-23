@@ -63,7 +63,7 @@ const features: readonly FeatureDef[] = [
       'SHA-256 digest over every file’s canonical content — tampering is provable on hydration',
       'Atomic writes (temp file + rename) — a crash never leaves a half-written vault',
       'Boot hydration rebuilds the database from the vault after any loss',
-      'No cloud database — storage survives redeploys because the vault is mirrored to git',
+      'No plaintext cloud database — storage survives redeploys because the encrypted vault is mirrored to Postgres',
     ],
   },
   {

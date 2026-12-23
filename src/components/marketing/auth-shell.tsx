@@ -32,7 +32,7 @@ const COPY: Record<
       'Keys are generated on this device and never leave it. The server only ever stores ciphertext, your handle and a password hash.',
     points: [
       ['End-to-end encrypted', 'Messages are sealed before they leave the browser.'],
-      ['Redeploy-proof', 'Accounts and history live in the encrypted file vault, mirrored to git — a redeploy erases nothing.'],
+      ['Redeploy-proof', 'Accounts and history live in the encrypted file vault, mirrored to Postgres — a redeploy erases nothing.'],
       ['Isolated by design', 'Personal and team identities never share a folder.'],
     ],
     mockBubble: 'Ciphertext only, always.',

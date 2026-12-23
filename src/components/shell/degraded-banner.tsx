@@ -99,7 +99,7 @@ export function DegradedBanner() {
       : {
           title: 'Storage not answering',
           body:
-            'Sign-in and messaging pause until the local store answers. Nothing is lost — every record lives in the E2EE file vault, mirrored to git.',
+            'Sign-in and messaging pause until the local store answers. Nothing is lost — every record lives in the E2EE file vault, mirrored to Postgres.',
         }
 
   return (

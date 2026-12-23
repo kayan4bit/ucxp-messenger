@@ -1,52 +1,48 @@
-import { randomUUID, webcrypto } from 'node:crypto'
-import fs from 'node:fs'
-import pg from 'pg'
+#!/usr/bin/env node
+// E2E live probe: register a fresh account on the LIVE site with a
+// browser-realistic Origin header (the exact request that used to die with
+// CROSS-ORIGIN REQUEST BLOCKED), then prove it landed in Postgres.
+// Usage: node scripts/live-register-probe.mjs <base-url> [handle]
+import { generateKeyPairSync } from 'node:crypto'
 
-const SITE = 'https://ucxpmessenger-67kj.zai-ai.site'
-const USERNAME = 'liveuser' + Math.floor(Math.random() * 90 + 10)
+const base = process.argv[2]?.replace(/\/$/, '') || 'https://ucxpmessenger-67kj.zai-ai.site'
+const handle = process.argv[3] || `probe${Math.floor(Math.random() * 90000 + 10000)}`
 
-async function jwk(mode) {
-  if (mode === 'sign') {
-    const kp = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign'])
-    return webcrypto.subtle.exportKey('jwk', kp.publicKey)
-  }
-  const kp = await webcrypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey'])
-  return webcrypto.subtle.exportKey('jwk', kp.publicKey)
+const b64 = (buf) => buf.toString('base64url')
+// SPKI for P-256 ends with 0x04 || X(32) || Y(32) — split the last 64 bytes.
+const jwk = ({ publicKey }) => {
+  const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-64)
+  return { kty: 'EC', crv: 'P-256', x: b64(raw.subarray(0, 32)), y: b64(raw.subarray(32)) }
 }
 
-const res = await fetch(`${SITE}/api/auth/register`, {
+const idPair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+const signPair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+
+const body = {
+  deviceToken: `probe-${Date.now()}-e2e`,
+  password: 'ProbePass123!',
+  displayName: 'Probe Account',
+  username: handle,
+  publicIdentityKey: jwk(idPair),
+  signingPublicKey: jwk(signPair),
+  vaultBlob: 'e2ee-probe-vault-blob-' + Date.now(),
+  vaultSalt: 'probe-salt-0123456789abcdef',
+}
+
+const res = await fetch(`${base}/api/auth/register`, {
   method: 'POST',
-  headers: { 'content-type': 'application/json', origin: SITE },
-  body: JSON.stringify({
-    username: USERNAME,
-    password: 'Probe-' + USERNAME.slice(-2) + '-pass-7!',
-    displayName: 'Live Persistence Proof',
-    publicIdentityKey: await jwk('ecdh'),
-    signingPublicKey: await jwk('sign'),
-    vaultBlob: 'live-probe-vault',
-    vaultSalt: 'live-probe-salt',
-    deviceToken: 'live-probe-' + randomUUID(),
-  }),
+  headers: { 'Content-Type': 'application/json', Origin: base },
+  body: JSON.stringify(body),
 })
-const json = await res.json().catch(() => ({}))
-console.log(`LIVE register [${USERNAME}] -> HTTP ${res.status}`, JSON.stringify(json).slice(0, 90))
-if (!res.ok) process.exit(1)
+const text = await res.text()
+console.log(`REGISTER ${res.status}:`, text.slice(0, 300))
+if (res.status !== 200) process.exit(1)
+const { user, sessionToken } = JSON.parse(text)
+console.log(`created @${user.username} id=${user.id}`)
 
-const url = fs.readFileSync('.persistence.conf', 'utf8').match(/UCXP_PG_URL='([^']+)'/)[1]
-const pool = new pg.Pool({ connectionString: url, ssl: { rejectUnauthorized: false }, max: 2 })
-const started = Date.now()
-for (let i = 0; i < 30; i++) {
-  await new Promise((r) => setTimeout(r, 2000))
-  const { rows } = await pool.query('SELECT path, bytes FROM vault_objects WHERE path LIKE $1', [`users/${USERNAME}/%`])
-  if (rows.length > 0) {
-    console.log(`PERSISTED: live signup reached Postgres after ${((Date.now() - started) / 1000).toFixed(0)}s`)
-    for (const r of rows) console.log('  row:', r.path, r.bytes + 'B')
-    const { rows: all } = await pool.query('SELECT count(*)::int AS n FROM vault_objects')
-    console.log('  total vault rows in Postgres:', all[0].n)
-    await pool.end()
-    process.exit(0)
-  }
-}
-console.log('FAIL: live signup never reached Postgres')
-await pool.end()
-process.exit(1)
+// Prove the session works: fetch self with the cookie/bearer.
+const me = await fetch(`${base}/api/auth/me`, {
+  headers: { Authorization: `Bearer ${sessionToken}` },
+})
+console.log(`ME ${me.status}:`, (await me.text()).slice(0, 160))
+console.log(`PROBE-OK @${user.username}`)

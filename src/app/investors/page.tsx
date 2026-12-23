@@ -12,7 +12,7 @@ const SHIPPED = [
   ['Personal messenger', 'Client-side encrypted DMs, self-destructing messages, reactions, reply threads, session revocation, encrypted export.'],
   ['Teams universe', 'Isolated username@team workspaces with a single manager console, credentials, retention and security settings.'],
   ['Two identity regimes', 'A personal account never resolves inside a team, and a team member never resolves in the consumer surface.'],
-  ['File-first persistence', 'Every account and message lives in an E2EE JSONC vault mirrored to git — a redeploy cannot erase them.'],
+  ['File-first persistence', 'Every account and message lives in an E2EE JSONC vault mirrored to a hosted Postgres database — a redeploy cannot erase them.'],
   ['Digest-checked vault files', 'Every vault file is verified by digest — tampered files are ignored rather than trusted.'],
   ['Six languages, PWA', 'English, Nederlands, Deutsch, Türkçe, العربية, Русский, installable, offline shell.'],
 ]

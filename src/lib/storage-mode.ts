@@ -5,7 +5,7 @@ import 'server-only'
 //
 // FILE-FIRST (the current architecture): the JSONC vault under `data/`
 // is the durable copy of every account, mailbox, group and team, and it
-// is mirrored to git — so it survives redeploys by construction. The
+// is mirrored to Postgres — so it survives redeploys by construction. The
 // disk mirror is therefore ON by default; only an operator who truly
 // wants a stateless host (UCXP_DISK_MIRROR=0) can turn it off.
 //

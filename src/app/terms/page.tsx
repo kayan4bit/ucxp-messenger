@@ -60,7 +60,7 @@ export default function TermsPage() {
         <p>
           The service is provided as-is, without warranties. Features may change or be withdrawn.
           Free-tier hosting may sleep or restart instances; data persists because every record lives in
-          the E2EE file vault mirrored to git, and with no external database there is no cold start to
+          the E2EE file vault mirrored to Postgres, and with no external database there is no cold start to
           wait out.
         </p>
       </LegalSection>

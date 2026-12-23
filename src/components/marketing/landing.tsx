@@ -565,14 +565,14 @@ export default function Landing() {
               </h2>
               <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#3c445e]">
                 Every account, mailbox, group and team lives as an encrypted JSONC file in the
-                on-machine vault, mirrored to git — never trapped in a container filesystem. The
+                on-machine vault, mirrored to Postgres — never trapped in a container filesystem. The
                 embedded SQLite engine is rebuilt from the vault on boot, and a health probe proves
                 all of it.
               </p>
             </div>
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                ['The vault is the source of truth', 'Every account and message is a file, mirrored to git.'],
+                ['The vault is the source of truth', 'Every account and message is an encrypted file, mirrored to Postgres.'],
                 ['Per-user, per-team folders', 'Each signup gets data/users/<handle>/; each team gets data/teams/<slug>/.'],
                 ['Redeploys erase nothing', 'Boot hydration rebuilds the engine from the vault.'],
                 ['One health probe', '/api/health checks the engine, schema and the vault.'],
@@ -612,7 +612,7 @@ export default function Landing() {
               ],
               [
                 'What if the server goes down?',
-                'Canonical records live in the E2EE file vault, mirrored to git — not on a container disk. Sleeping, restarting or redeploying the app loses nothing; the public /api/health probe reports engine, schema and vault readiness at all times.',
+                'Canonical records live in the E2EE file vault, mirrored to Postgres — not on a container disk. Sleeping, restarting or redeploying the app loses nothing; the public /api/health probe reports engine, schema and vault readiness at all times.',
               ],
               [
                 'Has the code been independently audited?',
