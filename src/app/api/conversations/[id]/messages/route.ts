@@ -129,7 +129,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const rows = await db.message.findMany({
-      where: { conversationId: id },
+      // The purge above is throttled, so a TTL can expire between sweeps.
+      // Filtering here is what actually makes a message disappear on time.
+      where: {
+        conversationId: id,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       include: { sender: true, media: true },
@@ -246,6 +251,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const expiresAt = ttlSeconds ? new Date(Date.now() + ttlSeconds * 1000) : null
+
+    // IDEMPOTENT RETRY: the IV is random per encryption, so a second request
+    // carrying the same (ciphertext, iv) from the same sender is a retry of a
+    // send the client never saw acknowledged — not a new message. Returning the
+    // stored row keeps a flaky network from producing duplicates.
+    const replay = await db.message.findFirst({
+      where: {
+        conversationId: id,
+        senderId: me.id,
+        ciphertext: body.ciphertext,
+        iv: body.iv,
+        createdAt: { gte: new Date(Date.now() - 10 * 60_000) },
+      },
+      include: { sender: true, media: true },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (replay) return NextResponse.json({ message: toMessageDTO(replay), duplicate: true })
 
     const message = await db.message.create({
       data: {
