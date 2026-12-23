@@ -75,7 +75,40 @@ if [ -f "./next-service-dist/server.js" ]; then
     # schema dir) can never wedge the boot.
     mkdir -p db data/users data/groups data/teams 2>/dev/null || true
     export DATABASE_URL="file:$(pwd)/db/custom.db"
-    
+
+    # ── DURABLE PERSISTENCE CONNECTOR (Postgres vault mirror) ──────────
+    # The package ships .persistence.conf (Postgres URL, mode 600, NEVER
+    # committed) and .vault-at-rest.key (stable seal key). Sourced here so:
+    #   • sealed values survive redeploys (UCXP_AT_REST_KEY),
+    #   • the pre-boot RESTORE pulls every encrypted vault object from
+    #     Postgres BEFORE the app boots (accounts made on the live site
+    #     survive total container wipes),
+    #   • instrumentation finds the bridge script and supervises the
+    #     runtime daemon (UCXP_PG_BRIDGE + UCXP_PROJECT_ROOT).
+    export UCXP_PROJECT_ROOT="$(pwd)"
+    export UCXP_VAULT_DIR="$(pwd)/data"
+    export UCXP_DB_DIR="$(pwd)/db"
+    if [ -f "./.vault-at-rest.key" ]; then
+        UCXP_AT_REST_KEY="$(cat ./.vault-at-rest.key)"
+        export UCXP_AT_REST_KEY
+    fi
+    if [ -f "./.persistence.conf" ]; then
+        # set -a auto-exports every assignment sourced from the secret file —
+        # a plain source only sets a shell variable, which the app never sees.
+        set -a
+        . ./.persistence.conf
+        set +a
+        chmod 600 ./.persistence.conf 2>/dev/null || true
+    fi
+    if [ -n "$UCXP_PG_URL" ] && [ -f "./scripts/pg-vault-bridge.mjs" ]; then
+        export UCXP_PG_BRIDGE="$(pwd)/scripts/pg-vault-bridge.mjs"
+        echo "🗄️  Postgres vault RESTORE (pre-boot)..."
+        node ./scripts/pg-vault-bridge.mjs --restore || echo "WARN: pg vault restore failed — continuing with the packaged vault" >&2
+    elif [ -z "$UCXP_PG_URL" ]; then
+        echo "WARN: UCXP_PG_URL is not set — the Postgres durability mirror is OFF." >&2
+        echo "WARN: accounts will live only on this container's ephemeral disk." >&2
+    fi
+
     # 设置环境变量
     export NODE_ENV=production
     export PORT="${PORT:-3000}"
@@ -86,22 +119,16 @@ if [ -f "./next-service-dist/server.js" ]; then
     export HOSTNAME=0.0.0.0
     # Boot in degraded mode instead of exiting: a dead container answers 412
     # with no diagnosis, while a live one serves the marketing pages and
-    # reports exactly which variable is missing at /api/health.
+    # reports exactly which variable is missing at /api/health. The app runs
+    # on the embedded SQLite engine (absolute file: URL above) — a postgres
+    # DATABASE_URL is no longer required and would be ignored.
     case "${DATABASE_URL:-}" in
-        postgres://*|postgresql://*) ;;
+        file:*) ;;
         *)
-            echo "WARN: DATABASE_URL is missing or is not a PostgreSQL URL." >&2
+            echo "WARN: DATABASE_URL is missing or is not the embedded SQLite URL." >&2
             echo "WARN: starting in DEGRADED MODE — accounts and chat are unavailable." >&2
-            echo "WARN: set DATABASE_URL (pooled, port 6543) in the Space secrets." >&2
             ;;
     esac
-
-    if [ -z "${DIRECT_URL:-}" ]; then
-        echo "WARN: DIRECT_URL is not set — migrations cannot run from this container." >&2
-        echo "WARN: apply migrations from a trusted machine before deploying." >&2
-    fi
-
-    echo "🗄️  Database variables checked; migrations must be applied separately."
     
     # 后台启动 Next.js。standalone 的官方运行时是 Node：Prisma 的查询引擎与
     # @prisma/adapter-pg 都按 Node 的模块解析加载。z.ai 镜像里 bun 与 node 都在，

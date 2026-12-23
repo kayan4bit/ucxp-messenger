@@ -19,6 +19,17 @@ interface HealthPayload {
   time?: string
 }
 
+interface PersistencePayload {
+  connector?: string
+  configured?: boolean
+  secretFilePresent?: boolean
+  scriptPresent?: boolean
+  driverPresent?: boolean
+  daemon?: 'no-lock' | 'alive' | 'dead' | 'unknown'
+  lastStatus?: { objects?: number; pushed?: number; at?: string; connected?: boolean } | null
+  vaultUserFolders?: number | null
+}
+
 type Tone = 'ok' | 'warn' | 'bad' | 'idle'
 
 interface Row {
@@ -90,7 +101,7 @@ function rowsFrom(payload: HealthPayload | null): Row[] {
       label: 'File vault (data/)',
       what:
         vaultState === 'writable'
-          ? 'The durable copy of every account, mailbox, group and team — E2EE JSONC files, mirrored to git, so a redeploy erases nothing.'
+          ? 'The durable copy of every account, mailbox and team — E2EE JSONC files, mirrored to the hosted Postgres database, so a redeploy erases nothing.'
           : vaultState === 'disabled'
             ? 'Vault mirroring is switched off on this deployment (UCXP_DISK_MIRROR=0): storage does not survive redeploys.'
             : vaultState === 'read-only'
@@ -122,8 +133,51 @@ function rowsFrom(payload: HealthPayload | null): Row[] {
   ]
 }
 
+function pgRows(pg: PersistencePayload | null): Row[] {
+  if (!pg) {
+    return [
+      {
+        id: 'pgmirror',
+        label: 'Durable Postgres mirror',
+        what: 'Encrypted vault objects mirror to the hosted Postgres database so accounts survive redeploys.',
+        value: 'unknown',
+        tone: 'idle',
+      },
+    ]
+  }
+  const alive = pg.configured && pg.daemon === 'alive'
+  const daemon = pg.daemon ?? 'unknown'
+  const what = !pg.configured
+    ? 'The Postgres durability connector is not configured on this deployment — the vault lives only on the local disk.'
+    : alive
+      ? `The bridge daemon is running and mirroring every encrypted vault object to Postgres${pg.lastStatus?.objects ? ` (${pg.lastStatus.objects} objects last pass)` : ''} — a redeploy restores accounts before the app boots.`
+      : daemon === 'dead'
+        ? 'The mirror daemon is configured but not running — new signups are NOT reaching Postgres until it restarts.'
+        : 'The Postgres connector is configured; the daemon has not taken its first pass yet.'
+  return [
+    {
+      id: 'pgmirror',
+      label: 'Durable Postgres mirror',
+      what,
+      value: alive ? 'mirroring' : pg.configured ? daemon : 'not configured',
+      tone: alive ? 'ok' : pg.configured ? 'warn' : 'idle',
+    },
+    {
+      id: 'pgobjects',
+      label: 'Vault objects in Postgres',
+      what:
+        pg.lastStatus?.objects != null
+          ? `Number of encrypted vault objects (never plaintext) stored remotely. Accounts on this host: ${pg.vaultUserFolders ?? 'unknown'}.`
+          : 'The bridge has not reported a pass yet.',
+      value: pg.lastStatus?.objects != null ? String(pg.lastStatus.objects) : 'pending',
+      tone: pg.lastStatus?.objects != null ? 'ok' : 'idle',
+    },
+  ]
+}
+
 export function StatusBoard() {
   const [payload, setPayload] = useState<HealthPayload | null>(null)
+  const [pg, setPg] = useState<PersistencePayload | null>(null)
   const [unreachable, setUnreachable] = useState(false)
   const [checkedAt, setCheckedAt] = useState<Date | null>(null)
   const [busy, setBusy] = useState(false)
@@ -132,11 +186,18 @@ export function StatusBoard() {
   const load = useCallback(async () => {
     setBusy(true)
     try {
-      const res = await fetch('/api/health', { cache: 'no-store', credentials: 'same-origin' })
+      const [res, pgRes] = await Promise.all([
+        fetch('/api/health', { cache: 'no-store', credentials: 'same-origin' }),
+        fetch('/api/internal/persistence-status', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null),
+      ])
       // A non-200 is still a verdict: the probe answered, and the answer was "not ready".
       const body = (await res.json().catch(() => null)) as HealthPayload | null
+      const pgBody = pgRes?.ok
+        ? ((await pgRes.json().catch(() => null)) as PersistencePayload | null)
+        : null
       if (!alive.current) return
       setPayload(body ?? { status: res.ok ? 'ok' : 'error' })
+      setPg(pgBody)
       setUnreachable(false)
     } catch {
       if (!alive.current) return
@@ -164,7 +225,7 @@ export function StatusBoard() {
     }
   }, [load])
 
-  const rows = rowsFrom(payload)
+  const rows = [...rowsFrom(payload), ...pgRows(pg)]
   const firstBad = rows.find((r) => r.tone === 'bad')
   const anyWarn = rows.some((r) => r.tone === 'warn')
   const overall: Tone = unreachable

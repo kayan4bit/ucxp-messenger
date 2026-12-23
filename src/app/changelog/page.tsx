@@ -15,7 +15,7 @@ const ENTRIES: Entry[] = [
     items: [
       'PostgreSQL removed entirely — there is no external database service anymore. Canonical storage is file-first: every account, mailbox, group conversation and team lives as a human-readable JSONC file under data/ on the server, and all message content in those files is E2EE ciphertext only.',
       'Per-user and per-team folders: every new user gets data/users/<handle>/ at sign-up, and every team gets its own data/teams/<slug>/.',
-      'The vault is mirrored to git, so storage survives redeploys by construction — a redeploy cannot erase accounts or chats.',
+      'The vault is mirrored to a hosted Postgres database, so storage survives redeploys by construction — a redeploy cannot erase accounts or chats.',
       'An embedded SQLite file under db/ is the local query engine, and boot hydration rebuilds the database from the vault if it is ever lost.',
     ],
   },

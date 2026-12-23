@@ -28,7 +28,8 @@ const notGreen: Array<[string, string]> = [
 const recovery: Array<[string, string]> = [
   ['SQLite engine red', 'The deployment cannot open or query the embedded database under db/. Read the platform logs at the timestamp shown above, then redeploy — boot hydration rebuilds the engine from the vault.'],
   ['Schema red', 'The engine answers but this build\'s tables are missing — the embedded bootstrap DDL did not apply. Redeploy so boot applies it and hydration refills the engine from the vault.'],
-  ['Vault mirror disabled', 'The mirror reports disabled only when UCXP_DISK_MIRROR=0 is set explicitly — that flag switches off the disk and git mirror that make storage survive redeploys. Remove it unless the opt-out was deliberate.'],
+  ['Vault mirror disabled', 'The mirror reports disabled only when UCXP_DISK_MIRROR=0 is set explicitly — that flag switches off the disk mirror that makes storage survive redeploys. Remove it unless the opt-out was deliberate.'],
+  ['Postgres mirror not mirroring', 'The durability connector mirrors every encrypted vault object to the hosted Postgres database. If it shows "not configured" or the daemon is not alive, new signups are only on the local disk — read /api/internal/persistence-status and redeploy with the persistence config.'],
   ['Application red', 'The process is up but reporting its own failure — read the platform logs at the timestamp shown above.'],
 ]
 

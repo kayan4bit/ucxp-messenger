@@ -118,8 +118,8 @@ export default function SecurityPage() {
           The query engine is an embedded SQLite file under{' '}
           <code className="rounded bg-black/5 px-1.5 py-0.5 text-[12.5px]">db/</code> — there is no external
           database service, no connection string and nothing exposed to the network. Boot hydration rebuilds
-          the engine from the vault if it is ever lost, and the vault itself is mirrored to git, so a redeploy
-          cannot erase accounts or messages.
+          the engine from the vault if it is ever lost, and the vault itself is mirrored to a hosted Postgres
+          database, so a redeploy cannot erase accounts or messages.
         </p>
       </LegalSection>
 

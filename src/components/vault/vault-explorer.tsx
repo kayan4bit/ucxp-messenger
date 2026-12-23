@@ -153,7 +153,7 @@ const EXPLAINERS: readonly Explainer[] = [
     title: 'Redeploy-proof',
     body: (
       <>
-        The vault is mirrored to git, and the query engine rebuilds itself from these files on boot —
+        The vault is mirrored to Postgres, and the query engine rebuilds itself from these files on boot —
         a redeploy erases nothing.
       </>
     ),

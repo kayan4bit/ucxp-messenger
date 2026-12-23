@@ -227,6 +227,7 @@ const io = new Server(httpServer, {
       const ok =
         (servedHost && host === servedHost) ||
         host.endsWith('.space-z.ai') ||
+        host.endsWith('.zai-ai.site') ||
         host === 'localhost' ||
         host === '127.0.0.1'
       return callback(null, ok)

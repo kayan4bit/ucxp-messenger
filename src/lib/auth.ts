@@ -425,13 +425,20 @@ function hostCandidates(req: NextRequest): string[] {
 
 /** Extra origins the deployment legitimately serves on (live gateway chain
  *  may rewrite Host to an internal value the browser Origin can never match).
- *  UCXP_ALLOWED_ORIGINS env wins; our own public live origin is always trusted. */
+ *  UCXP_ALLOWED_ORIGINS env wins; our own public live origins are always
+ *  trusted — the platform recycles domains, so BOTH the current and the
+ *  previous public host stay accepted (a stale Origin header must never
+ *  lock a user out of a mutating request). */
 function allowedOriginCandidates(): string[] {
   const configured = (process.env.UCXP_ALLOWED_ORIGINS ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-  return [...configured, 'https://ucxpmessenger.space-z.ai']
+  return [
+    ...configured,
+    'https://ucxp-messenger.space-z.ai',
+    'https://ucxpmessenger-67kj.zai-ai.site',
+  ]
 }
 
 /**

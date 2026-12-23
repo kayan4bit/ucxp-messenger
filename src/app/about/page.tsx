@@ -4,7 +4,7 @@ import { LegalLayout, LegalSection } from '@/components/marketing/site-chrome'
 export const metadata: Metadata = {
   title: 'About — UCXP Messenger',
   description:
-    'How UCXP Messenger is built: client-side encryption for personal chats, an isolated teams universe, and file-first persistence in an E2EE JSONC vault mirrored to git.',
+    'How UCXP Messenger is built: client-side encryption for personal chats, an isolated teams universe, and file-first persistence in an E2EE JSONC vault mirrored to Postgres.',
 }
 
 export default function AboutPage() {
