@@ -216,7 +216,7 @@ export async function DELETE(req: NextRequest) {
     // KEEP KeyTransparencyEntry rows (hash-chain integrity, no plaintext
     // PII) and KEEP BanRecords (ban enforcement survives deletion).
     await signalAccount(me, 'DELETED', { force: true })
-    purgeUserFiles(me.id)
+    purgeUserFiles(me.id, me.username)
 
     // ── The row itself (cascades anything left behind) ─────────
     await db.user.delete({ where: { id: me.id } })

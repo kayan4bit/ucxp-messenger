@@ -278,21 +278,25 @@ const R11_ALLOW = ['src/app/layout.tsx', 'src/components/shell/overlays.tsx', 's
   round(32, 'CSP blocks eval in production', /unsafe-eval/.test(cfg) && /NODE_ENV === 'production'/.test(cfg))
 }
 
-// R33: db.ts invariants.
+// R33: db.ts invariants — FILE-FIRST architecture (local SQLite + JSONC
+// vault; the hosted-Postgres mirror is handled by pg-vault-bridge.mjs, not
+// by the Prisma client, which is why these rounds assert the file-store
+// guards that actually exist today).
 {
   const db = read(path.join(ROOT, 'src/lib/db.ts'))
-  round(33, 'pg driver adapter is the default path', /UCXP_PG_ADAPTER !== '0'/.test(db))
-  round(34, 'Supabase CA attached for pooler hosts', /supabaseSsl/.test(db) && /SUPABASE_CA/.test(db))
-  round(35, 'pool connect timeout is bounded', /connectionTimeoutMillis/.test(db))
-  round(36, 'boot readiness has a deadline (no infinite wait)', /DATABASE_BOOT_DEADLINE_MS|deadlineMs/.test(db))
-  round(37, 'placeholder DATABASE_URL (file:) healed from .env', /ensurePostgresDatabaseUrl/.test(db))
+  const paths = read(path.join(ROOT, 'src/lib/paths.ts'))
+  round(33, 'SQLite file URL is enforced as the default path', /ensureSqliteDatabaseUrl\(\)/.test(db))
+  round(34, 'stale non-SQLite DATABASE_URL is ignored loudly (boot never wedged)', /ignoring DATABASE_URL/.test(db))
+  round(35, 'db directory is created before the engine opens', /mkdirSync\(dbDir\(\)/.test(db))
+  round(36, 'default SQLite URL is pinned ABSOLUTE (join(dbDir()))', /'file:' \+ join\(dbDir\(\)/.test(paths))
+  round(37, 'file vault documented as source of truth for hydration', /source of truth/.test(db))
 }
 
 // R38: instrumentation fails loudly and checks the schema.
 {
   const ins = read(path.join(ROOT, 'src/instrumentation.ts'))
   round(38, 'boot verifies a real table, not just connectivity', /FROM "User"/.test(ins))
-  round(39, 'boot failure surfaces the migration error', /prisma migrate deploy/.test(ins))
+  round(39, 'empty-schema boot heals via embedded DDL and surfaces failures', /BOOTSTRAP_STATEMENTS/.test(ins) && /schema bootstrap failed/.test(ins))
 }
 
 // R40: serve.mjs keeps the relay supervised.

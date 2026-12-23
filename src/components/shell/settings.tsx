@@ -17,6 +17,7 @@ import * as React from 'react'
 import {
   Camera,
   ChevronRight,
+  DatabaseZap,
   FileText,
   Activity,
   KeyRound,
@@ -50,6 +51,7 @@ import {
 import { Avatar, Segmented, Toggle } from '@/components/shell/chrome'
 import { ThemePicker } from '@/components/ucxp/theme-picker'
 import { SystemHealthPanel } from '@/components/ucxp/self-healer'
+import { DurabilityPanel } from '@/components/ucxp/durability-panel'
 import {
   DEFAULT_SETTINGS,
   type GlyphPattern,
@@ -573,6 +575,7 @@ function SettingsBody({
   // ── sessions ──
   const [sessions, setSessions] = React.useState<SessionDTO[] | null>(null)
   const [healthPanelOpen, setHealthPanelOpen] = React.useState(false)
+  const [durabilityPanelOpen, setDurabilityPanelOpen] = React.useState(false)
   const [sessionsLoading, setSessionsLoading] = React.useState(true)
 
   // ── my data (live DB pull) ──
@@ -992,8 +995,14 @@ function SettingsBody({
               <MenuRow
                 icon={<Activity strokeWidth={2} />}
                 title="System self-heal"
-                sub="Run the 8-point auto-repair battery"
+                sub="Run the 10-point auto-repair battery"
                 onClick={() => setHealthPanelOpen(true)}
+              />
+              <MenuRow
+                icon={<DatabaseZap strokeWidth={2} />}
+                title="Account durability"
+                sub="Ledger chain, disk mirror, self-test"
+                onClick={() => setDurabilityPanelOpen(true)}
               />
             </>
           ) : null}
@@ -1002,6 +1011,11 @@ function SettingsBody({
         {healthPanelOpen ? (
           <div style={{ marginTop: 14 }}>
             <SystemHealthPanel onDone={() => undefined} />
+          </div>
+        ) : null}
+        {durabilityPanelOpen ? (
+          <div style={{ marginTop: 14 }}>
+            <DurabilityPanel />
           </div>
         ) : null}
 

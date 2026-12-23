@@ -9,9 +9,10 @@
 // leaves the host.
 // ─────────────────────────────────────────────────────────────
 import { NextResponse } from 'next/server'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { dbDir, projectRoot } from '@/lib/paths'
+import { dbDir, dataDir, projectRoot } from '@/lib/paths'
+import { errorResponse } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -36,6 +37,16 @@ function readJson(path: string): Record<string, unknown> | null {
 }
 
 export async function GET() {
+  try {
+    return NextResponse.json(await collectStatus())
+  } catch (err) {
+    // Controlled shape even on unexpected I/O failures — a broken probe must
+    // never surface an opaque stack trace to the network.
+    return errorResponse(err)
+  }
+}
+
+async function collectStatus() {
   const configured = !!process.env.UCXP_PG_URL?.trim()
   const scriptPath =
     process.env.UCXP_PG_BRIDGE || join(projectRoot(), 'scripts', 'pg-vault-bridge.mjs')
@@ -70,6 +81,26 @@ export async function GET() {
   const status = readJson(join(dbDir(), 'pg-bridge-status.json'))
   const statusRedacted = status ? JSON.parse(redact(JSON.stringify(status))) : null
 
+  // Purge receipt (machine-local, secret-free): lets the outside verify
+  // that account deletion actually removed the vault folder on this host —
+  // the purge silently misbehaved on the deployed host before this existed.
+  let lastPurge: { at?: string; removed?: boolean; had?: boolean; via?: string } | null = null
+  try {
+    lastPurge = readJson(join(dbDir(), 'purge-last.json')) as never
+  } catch {
+    lastPurge = null
+  }
+
+  // Vault folder count (NUMBER ONLY — no folder names cross this endpoint).
+  let vaultUserFolders: number | null = null
+  try {
+    vaultUserFolders = readdirSync(join(dataDir(), 'users'), { withFileTypes: true }).filter(
+      (e) => e.isDirectory(),
+    ).length
+  } catch {
+    vaultUserFolders = null
+  }
+
   // Last ~1.5 KB of the daemon log — module/crash errors from a packaged
   // host are otherwise invisible (no shell, no stderr).
   let daemonLog: string | null = null
@@ -80,7 +111,7 @@ export async function GET() {
     daemonLog = null
   }
 
-  return NextResponse.json({
+  return {
     connector: 'pg-vault-bridge',
     configured,
     secretFilePresent,
@@ -89,5 +120,7 @@ export async function GET() {
     daemon,
     lastStatus: statusRedacted,
     daemonLog,
-  })
+    lastPurge,
+    vaultUserFolders,
+  }
 }

@@ -39,7 +39,7 @@
 // Gates: UCXP_PG_BRIDGE=0 · UCXP_VAULT_DIR · UCXP_DB_DIR · UCXP_PG_POLL_MS
 // ─────────────────────────────────────────────────────────────
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
@@ -116,6 +116,17 @@ process.on('exit', () => {
     /* best-effort */
   }
 })
+// Crash WITH a trace: a silent death left the deployment un-mirrored until
+// the next container boot and nobody could tell why (observed live). The
+// supervisor in instrumentation.node.ts respawns on any exit.
+process.on('uncaughtException', (err) => {
+  try { log(`uncaughtException — exiting: ${String(err?.stack || err).slice(0, 400)}`) } catch { /* best-effort */ }
+  process.exit(1)
+})
+process.on('unhandledRejection', (err) => {
+  try { log(`unhandledRejection — exiting: ${String(err?.stack || err).slice(0, 400)}`) } catch { /* best-effort */ }
+  process.exit(1)
+})
 
 // ── secret guard (vault content is ciphertext-only by design) ──
 const SECRET_PATTERNS = [
@@ -152,15 +163,36 @@ function makePool() {
 }
 let pool = makePool()
 
+// Table override for test isolation (a shared live database means any
+// sandbox test otherwise fights the deployed daemon). Strictly validated.
+const TABLE = /^[a-z_][a-z0-9_]*$/.test(process.env.UCXP_PG_TABLE || '')
+  ? process.env.UCXP_PG_TABLE
+  : 'vault_objects'
+
 async function ensureSchema() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS vault_objects (
+  await pool.query(`CREATE TABLE IF NOT EXISTS ${TABLE} (
     path TEXT PRIMARY KEY,
     content TEXT NOT NULL,
     sha256 TEXT NOT NULL,
     bytes INTEGER NOT NULL DEFAULT 0,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`)
+  // TOMBSTONES — deletion must survive the two-way mirror. A plain row
+  // delete cannot propagate: a peer that still holds the file re-pushes
+  // it and the deleted account RESURRECTS (observed live with a probe
+  // account). A tombstone row tells every peer "this vault path is gone
+  // by authority of deletion" until a genuine local modification revives it.
+  await pool.query(
+    `ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS tombstoned BOOLEAN NOT NULL DEFAULT false`,
+  )
+  await pool.query(
+    `ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS tombstoned_at TIMESTAMPTZ`,
+  )
 }
+
+// Tombstone retention: rows marked deleted are kept 30 days so hosts that
+// were offline for weeks still converge, then garbage-collected.
+const TOMBSTONE_TTL_DAYS = 30
 
 // ── local vault snapshot: relPath → {content, sha, bytes} ─────
 function walkVault() {
@@ -203,6 +235,30 @@ function writeFileAtomic(rel, content) {
   renameSync(tmp, target)
 }
 
+// ── remote-key hygiene ───────────────────────────────────────
+// Remote rows are untrusted input: a misconfigured peer (e.g. a stage
+// build that nested the vault one level down) can mirror keys prefixed
+// with the vault's own directory name, and an attacker-controlled row
+// could carry `..` or absolute paths. NOTHING from Postgres is ever
+// written outside VAULT_DIR.
+const VAULT_TOP_LEVEL = new Set(['users', 'teams', 'groups', 'index.jsonc', 'README.jsonc'])
+function safeRelKey(path) {
+  if (typeof path !== 'string' || path.length === 0 || path.length > 512) return null
+  if (path.includes('\\0') || isAbsolute(path)) return null
+  const norm = normalize(path)
+  if (norm.startsWith('..') || norm === '..' || norm.startsWith('/') || norm.includes('\\')) return null
+  const parts = norm.split('/')
+  // Fixed vault schema: only the known top-level families may be written.
+  // Anything else (a "data/…" self-mirror from a nested stage copy, an
+  // unknown family, a stray probe) is rejected before touching the disk.
+  if (parts.length === 1) {
+    if (!VAULT_TOP_LEVEL.has(norm)) return null
+  } else if (!VAULT_TOP_LEVEL.has(parts[0])) {
+    return null
+  }
+  return norm
+}
+
 // ── status / state (machine-local, never committed) ───────────
 function writeStatus(status) {
   try {
@@ -241,21 +297,52 @@ function saveState(state) {
 // adopted by the pull pass (resurrect).
 async function pushPass() {
   const local = walkVault()
-  const { rows } = await pool.query('SELECT path, sha256 FROM vault_objects')
-  const remoteSha = new Map(rows.map((r) => [r.path, r.sha256]))
+  const { rows } = await pool.query(
+    `SELECT path, sha256, tombstoned FROM ${TABLE}`,
+  )
+  const remoteSha = new Map(
+    rows.filter((r) => !r.tombstoned).map((r) => [r.path, r.sha256]),
+  )
+  const remoteTombstones = new Set(
+    rows.filter((r) => r.tombstoned).map((r) => r.path),
+  )
   const state = loadState()
   const known = (state && state.known) || {}
   let pushed = 0
   let deletedRemote = 0
   let skippedUnknown = 0
+  let revivals = 0
   for (const [rel, entry] of local) {
+    if (remoteTombstones.has(rel) && known[rel] === entry.sha) {
+      // A tombstone stands: the file was deleted by authority of another
+      // host and this copy is UNCHANGED since we last saw it — pushing it
+      // would resurrect a deleted account. Do nothing.
+      continue
+    }
+    if (remoteTombstones.has(rel)) {
+      // Locally modified vs what we last saw → a genuine local change:
+      // modification revives the path and clears the tombstone.
+      scanForSecrets(entry.content, rel)
+      await pool.query(
+        `INSERT INTO ${TABLE} (path, content, sha256, bytes, updated_at, tombstoned, tombstoned_at)
+         VALUES ($1, $2, $3, $4, now(), false, NULL)
+         ON CONFLICT (path) DO UPDATE
+         SET content = EXCLUDED.content, sha256 = EXCLUDED.sha256,
+             bytes = EXCLUDED.bytes, updated_at = now(), tombstoned = false,
+             tombstoned_at = NULL`,
+        [rel, entry.content, entry.sha, entry.bytes],
+      )
+      known[rel] = entry.sha
+      revivals++
+      continue
+    }
     if (remoteSha.get(rel) === entry.sha) {
       known[rel] = entry.sha // remember the exact sha we just confirmed
       continue
     }
     scanForSecrets(entry.content, rel) // throws → this pass fails loudly
     await pool.query(
-      `INSERT INTO vault_objects (path, content, sha256, bytes, updated_at)
+      `INSERT INTO ${TABLE} (path, content, sha256, bytes, updated_at)
        VALUES ($1, $2, $3, $4, now())
        ON CONFLICT (path) DO UPDATE
        SET content = EXCLUDED.content, sha256 = EXCLUDED.sha256,
@@ -273,12 +360,31 @@ async function pushPass() {
       skippedUnknown++
       continue
     }
-    await pool.query('DELETE FROM vault_objects WHERE path = $1', [path])
+    // Deletion becomes a TOMBSTONE, not a row delete: peers that still
+    // hold the file must converge to "gone", and a tombstone is the only
+    // thing that stops their next push from resurrecting it.
+    await pool.query(
+      `UPDATE ${TABLE}
+       SET content = '', sha256 = '', bytes = 0, updated_at = now(),
+           tombstoned = true, tombstoned_at = now()
+       WHERE path = $1`,
+      [path],
+    )
     delete known[path]
     deletedRemote++
   }
+  // Garbage-collect expired tombstones so the table cannot grow forever.
+  try {
+    await pool.query(
+      `DELETE FROM ${TABLE}
+       WHERE tombstoned = true
+         AND tombstoned_at < now() - interval '${TOMBSTONE_TTL_DAYS} days'`,
+    )
+  } catch {
+    /* best-effort */
+  }
   saveState({ ...state, known })
-  return { objects: local.size, pushed, deletedRemote, skippedUnknown }
+  return { objects: local.size, pushed, deletedRemote, skippedUnknown, revivals }
 }
 
 // ── PULL: Postgres → local vault (two-way mirror) ─────────────
@@ -286,13 +392,42 @@ async function pushPass() {
 // since the last pass (known-sha guard) — a locally-dirty file is
 // never clobbered; its own push wins instead.
 async function pullPass(state) {
-  const { rows } = await pool.query('SELECT path, content, sha256 FROM vault_objects')
+  const { rows } = await pool.query(
+    `SELECT path, content, sha256 FROM ${TABLE} WHERE tombstoned = false`,
+  )
   const remote = new Map(rows.map((r) => [r.path, r]))
+  // Tombstones: deletion instructions, NOT data. Every peer must delete its
+  // local copy regardless of dirtiness — an account purge has to stick.
+  const { rows: tombRows } = await pool.query(
+    `SELECT path FROM ${TABLE} WHERE tombstoned = true`,
+  )
   const local = walkVault()
-  const nextKnown = {}
+  // Seed nextKnown from PRIOR knowledge: a file the app just purged is
+  // missing from the disk walk but its deletion must survive into the
+  // push pass — rebuilding nextKnown purely from the disk walk used to
+  // erase that entry, so the push pass saw "never seen here" and never
+  // tombstoned the remote row (the deleted account then resurrected).
+  const nextKnown = { ...(state.known || {}) }
   let adopted = 0
   let resurrected = 0
   let deletedLocal = 0
+  let tombstoneLocal = 0
+  const tombstonedRels = new Set()
+  for (const t of tombRows) {
+    const rel = safeRelKey(t.path)
+    if (!rel) continue
+    tombstonedRels.add(rel)
+    if (local.has(rel)) {
+      try {
+        rmSync(join(VAULT_DIR, rel))
+        tombstoneLocal++
+      } catch {
+        /* best-effort */
+      }
+      local.delete(rel)
+    }
+    delete nextKnown[rel]
+  }
   for (const [rel, entry] of local) {
     nextKnown[rel] = entry.sha
     const r = remote.get(rel)
@@ -306,9 +441,17 @@ async function pullPass(state) {
     // else: locally dirty — its push (previous pass) already wins
   }
   for (const [path, r] of remote) {
-    if (local.has(path)) continue
-    writeFileAtomic(path, r.content)
-    nextKnown[path] = r.sha256
+    const rel = safeRelKey(path)
+    if (!rel || local.has(rel)) continue
+    // RESURRECTION CAUSAL GUARD: a row this host ALREADY knew but whose
+    // local file is gone is a LOCAL DELETION in flight (the app purged a
+    // user) — resurrecting it here would undo the deletion one pass before
+    // the push pass tombstones it, and the deleted account would bounce
+    // back forever (observed live). Only rows this host has NEVER seen are
+    // genuine additions from other hosts.
+    if (state.known && rel in state.known) continue
+    writeFileAtomic(rel, r.content)
+    nextKnown[rel] = r.sha256
     resurrected++
   }
   for (const [rel, entry] of local) {
@@ -325,9 +468,20 @@ async function pullPass(state) {
     // else: locally modified file whose remote row is gone — the next
     // push re-creates it; leave the local copy alone
   }
+  // Forget knowledge of paths that exist neither locally nor remotely —
+  // nothing left to tombstone or resurrect. Entries for locally-purged
+  // files whose remote row still exists are KEPT (deletion in flight).
+  for (const rel of Object.keys(nextKnown)) {
+    if (!local.has(rel) && !remote.has(rel)) delete nextKnown[rel]
+  }
   state.known = nextKnown
   saveState(state)
-  return { objects: local.size, adopted, resurrected, deletedLocal }
+  return {
+    objects: local.size - tombstoneLocal,
+    adopted,
+    resurrected,
+    deletedLocal: deletedLocal + tombstoneLocal,
+  }
 }
 
 // ── RESTORE: pre-boot one-shot (Postgres wins over the snapshot) ─
@@ -341,30 +495,53 @@ async function restorePass() {
       /* best-effort */
     }
   }
-  const { rows } = await pool.query('SELECT path, content, sha256 FROM vault_objects')
-  if (rows.length === 0) {
-    log('Postgres vault is empty — nothing to restore (first boot seeds it from this host)')
-    writeStatus({ mode: 'restore', connected: true, restored: 0, objects: 0 })
-    return
+  const { rows } = await pool.query(
+    `SELECT path, content, sha256 FROM ${TABLE} WHERE tombstoned = false`,
+  )
+  // A host with stale local files must converge to the tombstones too.
+  const { rows: tombRows } = await pool.query(
+    `SELECT path FROM ${TABLE} WHERE tombstoned = true`,
+  )
+  for (const t of tombRows) {
+    const rel = safeRelKey(t.path)
+    if (!rel) continue
+    try {
+      rmSync(join(VAULT_DIR, rel), { force: true })
+    } catch {
+      /* best-effort */
+    }
   }
   const local = walkVault()
   let restored = 0
   let unchanged = 0
+  let rejected = 0
   for (const r of rows) {
-    const entry = local.get(r.path)
+    const rel = safeRelKey(r.path)
+    if (!rel) {
+      rejected++
+      continue
+    }
+    const entry = local.get(rel)
     if (entry && entry.sha === r.sha256) {
       unchanged++
       continue
     }
-    writeFileAtomic(r.path, r.content)
+    writeFileAtomic(rel, r.content)
     restored++
   }
   const state = loadState()
   state.known = state.known || {}
-  for (const r of rows) state.known[r.path] = r.sha256
+  for (const r of rows) {
+    const rel = safeRelKey(r.path)
+    if (rel) state.known[rel] = r.sha256
+  }
+  for (const t of tombRows) {
+    const rel = safeRelKey(t.path)
+    if (rel) delete state.known[rel]
+  }
   saveState(state)
-  log(`restore complete — ${restored} file(s) written, ${unchanged} already current`)
-  writeStatus({ mode: 'restore', connected: true, restored, unchanged, objects: rows.length })
+  log(`restore complete — ${restored} file(s) written, ${unchanged} already current${rejected ? `, ${rejected} unsafe key(s) rejected` : ''}${tombRows.length ? `, ${tombRows.length} tombstone(s) enforced` : ''}`)
+  writeStatus({ mode: 'restore', connected: true, restored, unchanged, rejected, objects: rows.length })
 }
 
 // ── run ───────────────────────────────────────────────────────
@@ -431,14 +608,15 @@ async function main() {
         objects: pushed.objects,
         pushed: pushed.pushed,
         deletedRemote: pushed.deletedRemote,
+        revivals: pushed.revivals,
         adopted: pulled.adopted,
         resurrected: pulled.resurrected,
         deletedLocal: pulled.deletedLocal,
         lastPassAt: new Date().toISOString(),
       })
-      if (pushed.pushed || pushed.deletedRemote || pulled.adopted || pulled.resurrected || pulled.deletedLocal) {
+      if (pushed.pushed || pushed.deletedRemote || pushed.revivals || pulled.adopted || pulled.resurrected || pulled.deletedLocal) {
         log(
-          `pushed=${pushed.pushed} delRemote=${pushed.deletedRemote} ` +
+          `pushed=${pushed.pushed} delRemote=${pushed.deletedRemote} revivals=${pushed.revivals} ` +
             `adopted=${pulled.adopted} resurrected=${pulled.resurrected} delLocal=${pulled.deletedLocal}`,
         )
       }
@@ -446,11 +624,15 @@ async function main() {
       const reason = err instanceof Error ? err.message : String(err)
       log(`pass failed — rebuilding pool, retrying in ${POLL_MS}ms: ${reason.slice(0, 160)}`)
       writeStatus({ mode: 'daemon', connected: false, error: reason.slice(0, 300) })
-      try {
-        await pool.end()
-      } catch {
-        /* best-effort */
-      }
+      // pool.end() waits for EVERY connection to be released — a query
+      // wedged on a half-dead socket never releases, so an unbounded await
+      // here froze the whole daemon while the pid looked perfectly alive
+      // (observed on the deployed host). Bound the close; abandon whatever
+      // doesn't close in time.
+      await Promise.race([
+        pool.end().catch(() => undefined),
+        new Promise((r) => setTimeout(r, 5_000)),
+      ])
       pool = makePool()
       schemaReady = false
     }
