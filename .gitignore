@@ -116,3 +116,7 @@ bun.lock
 .zcode-site/
 .vault-remote.json
 .vault-at-rest.key
+
+# durable persistence secrets (stage-only delivery, never committed)
+.persistence.env
+.vault-at-rest.key

@@ -55,9 +55,8 @@ export async function register(): Promise<void> {
   // A host that runs the standalone server.js (the z.ai Space) never executes
   // scripts/serve.mjs, so the vault has to be restored and mirrored from here.
   try {
-    const { restoreSealedVaultIfEmpty, startVaultSync } = await import('@/lib/vault-boot')
+    const { restoreSealedVaultIfEmpty } = await import('@/lib/vault-boot')
     restoreSealedVaultIfEmpty()
-    startVaultSync()
   } catch (err) {
     console.error('[VAULT] boot wiring failed:', err)
   }
@@ -74,17 +73,19 @@ export async function register(): Promise<void> {
     console.error('[MEDIA-GC] boot hook failed:', err)
   }
 
-  // ── VAULT SYNC DAEMONS (deployed hosts) ─────────────────────
+  // ── VAULT SYNC DAEMON (deployed hosts) ─────────────────────
   // The platform's start script boots the standalone server directly
   // (scripts/serve.mjs is not the entrypoint there), so the vault-sync
-  // daemons that keep live signups durable must be supervised from here —
+  // daemon that keeps live signups durable must be supervised from here —
   // the one hook that runs in EVERY boot (dev, serve.mjs and standalone).
-  //  • git-autosync — mirrors data/ to git when the host has a checkout.
-  //  • vault-bridge  — GitHub REST connector for packaged stages with no
-  //                    .git; restores the vault on boot and mirrors writes.
-  // Both daemons hold their own single-instance pid locks, so a double
-  // spawn (e.g. alongside serve.mjs) is a no-op. Never spawns in dev —
-  // the workspace watchdog supervises the daemons there.
+  //  • pg-vault-bridge — mirrors the encrypted vault to Postgres; a
+  //                      signup on the live site lands in the database
+  //                      within seconds and every redeploy restores it
+  //                      before the app boots. Spawns only when the
+  //                      Postgres connector is actually configured
+  //                      (.persistence.env / UCXP_PG_URL).
+  // Never spawns in dev — the workspace watchdog supervises the daemon
+  // there, and the workspace disk is already persistent.
   // The node-only implementation lives in instrumentation.node.ts,
   // imported ONLY inside the nodejs branch below: Next eliminates the
   // edge variant of this import, keeping node builtins out of the Edge

@@ -1,5 +1,5 @@
 import 'server-only'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { dataDir, projectRoot } from '@/lib/paths'
@@ -7,20 +7,15 @@ import { dataDir, projectRoot } from '@/lib/paths'
 // ─────────────────────────────────────────────────────────────
 // VAULT BOOT WIRING (deploy-proof accounts)
 //
-// Two things have to happen on a host that runs `next start` / the standalone
-// `server.js` instead of `scripts/serve.mjs` — which is exactly what the z.ai
-// Space does, so neither used to happen there:
-//
-//   1. RESTORE  — if the JSONC vault is empty but a sealed snapshot came down
-//                 with the repository, unpack it before the entity store
-//                 hydrates. Otherwise a fresh container starts with zero
-//                 accounts and every login fails.
-//   2. SYNC     — start the vault→git daemon so an account created on the live
-//                 site reaches GitHub (and therefore the operator machine)
-//                 within seconds, and a redeploy can never outlive it.
-//
-// Both are idempotent: the restore skips files that already exist, and the
-// daemon takes a pid lock so a second instance just idles.
+// A host that runs `next start` / the standalone `server.js` instead of
+// scripts/serve.mjs (which is exactly what the cloud deployment does)
+// never executes the serve.mjs pre-boot steps. The Postgres vault bridge
+// performs the live restore from the platform start script BEFORE the
+// server boots, and instrumentation supervises the sync daemon. What
+// remains here is the last-resort local restore: if the JSONC vault is
+// empty but a sealed snapshot came down with the package, unpack it
+// before the entity store hydrates. Idempotent — files that already
+// exist are never overwritten.
 // ─────────────────────────────────────────────────────────────
 
 const SCRIPT_DIRS = ['scripts', join('.next', 'standalone', 'scripts')]
@@ -58,30 +53,5 @@ export function restoreSealedVaultIfEmpty(): void {
     console.log(`[VAULT] sealed restore: ${line || `exit ${res.status}`}`)
   } catch (err) {
     console.error('[VAULT] sealed restore failed:', err instanceof Error ? err.message : err)
-  }
-}
-
-let syncStarted = false
-
-/** Start the vault↔git mirror once per process (production only). */
-export function startVaultSync(): void {
-  if (syncStarted) return
-  if (process.env.NODE_ENV !== 'production') return
-  if (process.env.UCXP_GIT_SYNC === '0') return
-  if (!existsSync(join(projectRoot(), '.git'))) return
-  const syncScript = scriptPath('git-autosync.mjs')
-  if (!syncScript) return
-  syncStarted = true
-  try {
-    const child = spawn(process.execPath, [syncScript], {
-      cwd: projectRoot(),
-      env: process.env,
-      detached: true,
-      stdio: 'ignore',
-    })
-    child.unref()
-    console.log('[VAULT] git sync daemon started')
-  } catch (err) {
-    console.error('[VAULT] git sync failed to start:', err instanceof Error ? err.message : err)
   }
 }

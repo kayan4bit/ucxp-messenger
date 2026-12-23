@@ -23,18 +23,25 @@ if [ -f "$STAGE/.vault-at-rest.key" ]; then
   UCXP_AT_REST_KEY="$(cat "$STAGE/.vault-at-rest.key")"
   export UCXP_AT_REST_KEY
 fi
-# Encrypted vault <-> GitHub 'vault' branch connector config (token lives in
-# the stage copy only — never committed: .vault-remote.json is gitignored).
-if [ -f "$STAGE/.vault-remote.json" ]; then
-  export UCXP_VAULT_REMOTE_JSON="$STAGE/.vault-remote.json"
+# Durable persistence connector (Postgres vault mirror). The connection
+# secret lives only in the stage copy (.persistence.env, mode 600, NEVER
+# committed — gitignored like .env*). Sourced here so the pre-boot
+# restore, the runtime bridge daemon and instrumentation all see it.
+if [ -f "$STAGE/.persistence.env" ]; then
+  # shellcheck disable=SC1091
+  . "$STAGE/.persistence.env"
+  chmod 600 "$STAGE/.persistence.env" 2>/dev/null || true
 fi
 export UCXP_PROJECT_ROOT="$BASE"
+export UCXP_VAULT_DIR="$BASE/data"
+export UCXP_DB_DIR="$BASE/db"
 # Encrypted-vault RESTORE before the app boots: the package's data/ is a
-# snapshot from build time; the vault branch holds everything that happened
-# on the live site since. Restoring first means boot hydration rebuilds the
+# snapshot from build time; Postgres holds everything that happened on the
+# live site since. Restoring first means boot hydration rebuilds the
 # database from the COMPLETE vault (create-only hydration + fresh DB on
 # every deploy). Failures fall through to the packaged snapshot.
-if [ -f "$STAGE/.vault-remote.json" ] && [ -f "$STAGE/scripts/vault-bridge.mjs" ]; then
-  node "$STAGE/scripts/vault-bridge.mjs" --restore || echo "WARN: vault restore failed — using packaged snapshot"
+if [ -n "$UCXP_PG_URL" ] && [ -f "$STAGE/scripts/pg-vault-bridge.mjs" ]; then
+  export UCXP_PG_BRIDGE="$STAGE/scripts/pg-vault-bridge.mjs"
+  node "$STAGE/scripts/pg-vault-bridge.mjs" --restore || echo "WARN: pg vault restore failed — using packaged snapshot"
 fi
 exec node custom-server.mjs

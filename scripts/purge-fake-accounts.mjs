@@ -9,8 +9,8 @@
 //   teams: acme (placeholder test team)
 // Keeps every other account/team untouched.
 //
-// The vault deletions are picked up by scripts/git-autosync.mjs and
-// mirrored to GitHub automatically (append-only commit).
+// The vault deletions are picked up by the pg-vault-bridge daemon and
+// mirrored to Postgres automatically (append-only rows).
 // ─────────────────────────────────────────────────────────────
 import { PrismaClient } from '@prisma/client'
 import { createHash } from 'node:crypto'

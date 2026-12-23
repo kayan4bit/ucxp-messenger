@@ -142,7 +142,7 @@ fi
 # 复制 vault 脚本：standalone 直接运行时也要能恢复密封快照并把 vault 推到 git
 if [ -d "scripts" ]; then
     mkdir -p "$BUILD_DIR/next-service-dist/scripts"
-    for f in vault-seal.mjs git-autosync.mjs; do
+    for f in vault-seal.mjs pg-vault-bridge.mjs; do
         [ -f "scripts/$f" ] && cp "scripts/$f" "$BUILD_DIR/next-service-dist/scripts/$f"
     done
 fi
