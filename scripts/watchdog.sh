@@ -48,7 +48,7 @@ while true; do
   #    Postgres (durability loop) and remote changes must land here.
   #    Restart when absent and the connector is configured.
   #    (pgrep must match what start_auto_sync actually launches.)
-  if [ -f /home/z/my-project/.persistence.env ] && ! pgrep -f "pg-vault-bridge.mjs" >/dev/null 2>&1; then
+  if [ -f /home/z/my-project/.persistence.conf ] && ! pgrep -f "pg-vault-bridge.mjs" >/dev/null 2>&1; then
     start_auto_sync
   fi
 

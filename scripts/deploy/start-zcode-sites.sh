@@ -24,13 +24,17 @@ if [ -f "$STAGE/.vault-at-rest.key" ]; then
   export UCXP_AT_REST_KEY
 fi
 # Durable persistence connector (Postgres vault mirror). The connection
-# secret lives only in the stage copy (.persistence.env, mode 600, NEVER
+# secret lives only in the stage copy (.persistence.conf, mode 600, NEVER
 # committed — gitignored like .env*). Sourced here so the pre-boot
 # restore, the runtime bridge daemon and instrumentation all see it.
-if [ -f "$STAGE/.persistence.env" ]; then
-  # shellcheck disable=SC1091
-  . "$STAGE/.persistence.env"
-  chmod 600 "$STAGE/.persistence.env" 2>/dev/null || true
+if [ -f "$STAGE/.persistence.conf" ]; then
+  # set -a auto-exports every assignment sourced from the secret file —
+  # a plain source only sets a shell variable, which `exec node` would
+  # never pass to the app (observed live: configured=false).
+  set -a
+  . "$STAGE/.persistence.conf"
+  set +a
+  chmod 600 "$STAGE/.persistence.conf" 2>/dev/null || true
 fi
 export UCXP_PROJECT_ROOT="$BASE"
 export UCXP_VAULT_DIR="$BASE/data"

@@ -34,7 +34,7 @@ async function main() {
   console.log(`register [${USERNAME}] → HTTP ${res.status}`, JSON.stringify(json).slice(0, 120))
   if (!res.ok) process.exit(1)
 
-  const env = fs.readFileSync('.persistence.env', 'utf8')
+  const env = fs.readFileSync('.persistence.conf', 'utf8')
   const url = env.match(/UCXP_PG_URL='([^']+)'/)[1]
   const pool = new pg.Pool({ connectionString: url, ssl: { rejectUnauthorized: false }, max: 2 })
   const started = Date.now()

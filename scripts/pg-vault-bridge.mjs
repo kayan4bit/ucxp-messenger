@@ -25,7 +25,7 @@
 // vault file. No plaintext user data ever leaves the host.
 //
 // Security:
-//   • the connection string lives in .persistence.env (root, mode
+//   • the connection string lives in .persistence.conf (root, mode
 //     600, NEVER committed — gitignored, stage-only delivery) or in
 //     UCXP_PG_URL; it is never logged or echoed;
 //   • the same secret guard as the retired connectors refuses to
@@ -56,8 +56,8 @@ function loadPgUrl() {
   const fromEnv = process.env.UCXP_PG_URL?.trim()
   if (fromEnv) return fromEnv
   const candidates = [
-    join(ROOT, '.persistence.env'),
-    join(process.env.UCXP_PROJECT_ROOT || ROOT, '.persistence.env'),
+    join(ROOT, '.persistence.conf'),
+    join(process.env.UCXP_PROJECT_ROOT || ROOT, '.persistence.conf'),
   ]
   for (const file of candidates) {
     if (!existsSync(file)) continue
@@ -88,7 +88,7 @@ if (SHOW_STATUS) {
 }
 
 if (!PG_URL || process.env.UCXP_PG_BRIDGE === '0') {
-  log('no UCXP_PG_URL / .persistence.env config — bridge idling (nothing to sync)')
+  log('no UCXP_PG_URL / .persistence.conf config — bridge idling (nothing to sync)')
   process.exit(0)
 }
 
@@ -334,13 +334,14 @@ async function restorePass() {
 
 // ── run ───────────────────────────────────────────────────────
 async function main() {
-  await ensureSchema()
   if (RESTORE) {
+    await ensureSchema()
     await restorePass()
     await pool.end()
     return
   }
   if (SYNC_ONCE) {
+    await ensureSchema()
     const result = await pushPass()
     log(`sync-once — ${result.pushed} pushed, ${result.deletedRemote} deleted remotely`)
     writeStatus({ mode: 'sync-once', connected: true, ...result })
@@ -349,9 +350,18 @@ async function main() {
   }
   log(`daemon started — vault: ${VAULT_DIR}, poll: ${POLL_MS}ms`)
   const state = loadState()
+  // The schema step lives INSIDE the retry loop: a host that cannot reach
+  // Postgres yet (cold network, transient DNS) must keep the daemon alive
+  // and retrying — dying on the first error would leave the deployment
+  // silently un-synced until the next container boot.
+  let schemaReady = false
   // eslint-disable-next-line no-constant-condition
   while (true) {
     try {
+      if (!schemaReady) {
+        await ensureSchema()
+        schemaReady = true
+      }
       const pushed = await pushPass()
       const pulled = await pullPass(state)
       writeStatus({
