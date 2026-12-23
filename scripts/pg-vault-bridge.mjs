@@ -402,8 +402,13 @@ async function main() {
           await ensureSchema()
           schemaReady = true
         }
-        const pushed = await pushPass()
+        // PULL FIRST: remote deletions must propagate (delete local)
+        // before the push pass could resurrect the row for a file the
+        // pull is about to remove. Push-then-pull left deleted files
+        // flapping between hosts (each resurrecting what the other
+        // deleted) instead of converging to "gone everywhere".
         const pulled = await pullPass(state)
+        const pushed = await pushPass()
         return { pushed, pulled }
       })()
       const guarded = passPromise.then(
