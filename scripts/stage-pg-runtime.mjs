@@ -28,7 +28,10 @@ if (!existsSync(STANDALONE_MODULES)) {
   process.exit(0)
 }
 
-// pg's runtime deps (pg-types pulls the postgres-* + pg-int8 set).
+// pg's runtime deps (pg-types pulls the postgres-* + pg-int8 set;
+// postgres-interval pulls xtend — its absence crashed the daemon on
+// packaged hosts where no parent node_modules exists to rescue the
+// resolve; pg-cloudflare is an optional runtime path, not vendored).
 const PACKAGES = [
   'pg',
   'pg-connection-string',
@@ -42,6 +45,7 @@ const PACKAGES = [
   'postgres-date',
   'postgres-interval',
   'split2',
+  'xtend',
 ]
 
 let copied = 0

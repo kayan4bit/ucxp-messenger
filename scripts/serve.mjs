@@ -101,12 +101,12 @@ try {
 }
 
 // ── PG VAULT BRIDGE — Postgres durability connector ──────────
-// When .persistence.env (or UCXP_PG_URL) is present, the bridge restores
+// When .persistence.conf (or UCXP_PG_URL) is present, the bridge restores
 // the whole vault FROM Postgres before the app boots (a redeploy starts
 // with every account in place), then runs as a child that mirrors vault
 // writes back to Postgres in seconds.
 const pgBridgeEntry = path.join(root, 'scripts', 'pg-vault-bridge.mjs')
-const pgBridgeConfigured = !!process.env.UCXP_PG_URL || existsSync(path.join(root, '.persistence.env'))
+const pgBridgeConfigured = !!process.env.UCXP_PG_URL || existsSync(path.join(root, '.persistence.conf'))
 const pgBridgeEnv = {
   ...process.env,
   UCXP_VAULT_DIR: process.env.UCXP_VAULT_DIR || path.join(storageRoot, 'data'),
@@ -206,7 +206,7 @@ if (existsSync(realtimeEntry)) {
 }
 
 // ── pg vault bridge (Postgres connector — packaged/cloud stages) ──
-// Runs wherever the host carries .persistence.env / UCXP_PG_URL: it
+// Runs wherever the host carries .persistence.conf / UCXP_PG_URL: it
 // mirrors vault writes into Postgres and adopts remote changes, keeping
 // the live site and every other host in lockstep.
 if (process.env.UCXP_PG_BRIDGE !== '0' && existsSync(pgBridgeEntry) && pgBridgeConfigured) {

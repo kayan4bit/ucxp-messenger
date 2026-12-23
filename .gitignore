@@ -120,3 +120,4 @@ bun.lock
 # durable persistence secrets (stage-only delivery, never committed)
 .persistence.env
 .vault-at-rest.key
+.persistence.conf

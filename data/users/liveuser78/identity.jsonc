@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/liveuser78/identity.jsonc · format v4 · written 2026-12-23T08:48:05.220Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": null,
+  "createdAt": "2026-12-23T08:48:05.211Z",
+  "displayName": "Live Persistence Proof",
+  "id": "cmxzw45sr0008rp0vslfacvne",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$ef17c6667fc8db81a1db04b3aa0dcfc8$9b96274728e6c2fc7fedd29ccfa39cdcb207c811078a342859a8d0f9c6a2b7aa32acfc10a81b2839494e6ecd2efc93bf9203a686553004bedd256415e847f023",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Z6JbxMnoe5tRZN7HKGtm5sIiwF2TRi-zQnIr4smTVBA\",\"y\":\"-jSt9vaBGxj2A2cGh5bP7zMMz0DGVbvMzwtkq1pz6aU\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bIhbbr8xlL5BSVla_Ufz8oMV4JHuQo_cKtIdCfTVu2Y\",\"y\":\"pz3tQcXmb8yJAKmYFKN1QGsJU27uSulqg5tCohGUXko\"}",
+  "status": "ACTIVE",
+  "username": "liveuser78",
+  "vaultBlob": "live-probe-vault",
+  "vaultSalt": "live-probe-salt",
+  "version": 4,
+  "digest": "c59b369e59a989c3167904ed7bb16aa88b6437663176085bb796fb85153ebb0f"
+}

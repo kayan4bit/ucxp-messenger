@@ -9,10 +9,10 @@
 // compile pass (they used to fail it with "Ecmascript file had
 // an error" on every dev rebuild).
 // ─────────────────────────────────────────────────────────────
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, openSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { spawn } from 'node:child_process'
-import { projectRoot } from '@/lib/paths'
+import { dbDir, projectRoot } from '@/lib/paths'
 
 export async function startVaultDaemons(): Promise<void> {
   if (process.env.NODE_ENV !== 'production') return
@@ -32,15 +32,27 @@ export async function startVaultDaemons(): Promise<void> {
   if (!existsSync(script)) return
   const configured =
     !!process.env.UCXP_PG_URL ||
-    existsSync(join(dirname(script), '.persistence.env')) ||
-    existsSync(join(root, '.persistence.env'))
+    existsSync(join(dirname(script), '.persistence.conf')) ||
+    existsSync(join(root, '.persistence.conf'))
   if (!configured) return
+
+  // The daemon's stdout/stderr land in db/pg-bridge.log — without it
+  // a crash on a packaged host is completely invisible (observed:
+  // no lock, no status, no reason). The file is readable through
+  // /api/internal/persistence-status (redacted).
+  let logFd: number | 'ignore' = 'ignore'
+  try {
+    mkdirSync(dbDir(), { recursive: true })
+    logFd = openSync(join(dbDir(), 'pg-bridge.log'), 'a')
+  } catch {
+    /* best-effort: fall back to silent stdio */
+  }
 
   try {
     const child = spawn(process.execPath, [script], {
       cwd: root,
       detached: true,
-      stdio: 'ignore',
+      stdio: ['ignore', logFd, logFd],
       env: { ...process.env, UCXP_VAULT_DAEMONS: '0' },
     })
     child.on('error', () => {

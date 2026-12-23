@@ -23,8 +23,15 @@ Stage build (from the repo root, after `bun run build`):
     rm -f query_engine_bg.{postgresql,mysql,cockroachdb,sqlserver,mongodb}.* \
           query_compiler_bg.{postgresql,mysql,cockroachdb,sqlserver}.*)
   rm -rf .zcode-site/stage/node_modules/@next/swc-linux-x64-musl
-  cp scripts/deploy/custom-server.mjs scripts/deploy/relay-bundle.mjs .zcode-site/stage/
+  mkdir -p .zcode-site/stage/scripts
+  cp scripts/pg-vault-bridge.mjs .zcode-site/stage/scripts/
+  bun build mini-services/erkama-realtime/index.ts --target=node \
+    --outfile .zcode-site/stage/relay.mjs
+  cp scripts/deploy/custom-server.mjs .zcode-site/stage/
   cp scripts/deploy/start-zcode-sites.sh .zcode-site/stage/start.sh
+  cp -r data .zcode-site/stage/data        # packaged snapshot (seed)
+  cp .persistence.conf .vault-at-rest.key .zcode-site/stage/
+  chmod 600 .zcode-site/stage/.persistence.conf .zcode-site/stage/.vault-at-rest.key
   node skills/site-deploy/scripts/zcode-site.mjs deploy .zcode-site/stage
 
 Env (no secrets needed for the base app):
@@ -37,23 +44,27 @@ Live verification contract:
   an invalid token (proves the full bridge + relay + auth loop).
 
 
-## Encrypted vault branch (durability loop)
+## Postgres vault durability loop
 
-`vault` = the dedicated GitHub branch holding ONLY the encrypted vault
-(data/: user identity/mailbox files, team files, groups, index). The live
-deployment and the operator workspace stay in sync through it:
+The encrypted vault (data/: user identity/mailbox files, team files,
+groups, index) mirrors to the hosted Postgres database so every account
+survives the platform's ephemeral disks:
 
-  live signup  → vault-bridge pushes the encrypted files to the vault branch (seconds)
-  vault branch → operator workspace pulls them within seconds (local bridge)
-  redeploy     → start.sh restores the vault branch BEFORE boot → hydration
-                 rebuilds every account (verified: users survive redeploys)
+  live signup  → pg-vault-bridge upserts the encrypted files into Postgres
+                 (seconds); deletions propagate as row deletes
+  redeploy     → start.sh restores the vault from Postgres BEFORE boot →
+                 hydration rebuilds every account (verified: users survive
+                 total wipes)
+  two-way      → remote changes are adopted when the local copy is
+                 untouched, so hosts stay in lockstep
 
 Config (never committed — .gitignore):
-  .vault-remote.json   owner/repo/branch/token (token from the git remote URL)
-  .vault-at-rest.key   stable seal key so sealed team data survives redeploys
+  .persistence.conf    UCXP_PG_URL connection string (stage-only delivery)
+  .vault-at-rest.key  stable seal key so sealed team data survives redeploys
 
 Both files ship in the stage (the stage is gitignored). Local supervision:
-watchdog.sh restarts vault-bridge.mjs like git-autosync.mjs. Message
-content is E2EE ciphertext by design; team bodies sealed at rest; account
-rows carry handle/display name/public keys (public by design — needed for
-login and discovery), never message plaintext.
+watchdog.sh restarts pg-vault-bridge.mjs. Message content is E2EE ciphertext
+by design; team bodies sealed at rest; account rows carry handle/display
+name/public keys (public by design — needed for login and discovery), never
+message plaintext. The Postgres rows hold the SAME encrypted blobs — no
+plaintext user data ever leaves the host.
