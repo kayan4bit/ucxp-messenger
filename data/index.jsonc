@@ -5,6 +5,7 @@
 // The digest detects tampering; hydration is create-only.
 // ───────────────────────────────────────────────────────────────
 {
+  "digest": "2464a720df3861c780b0698bee70b2ca765e8e3ac769a31d1741bc1c288a484d",
   "kind": "index",
   "teams": {
     "vaultworks": "cmxyp3rcx001uolru0g34s0ca",
@@ -13,9 +14,7 @@
   "users": {
     "avalaurent": "cmxyuahoc0006ps0p9gcrz599",
     "benokafor": "cmxyubuwn000xps0p4c3dz7az",
-    "nora552": "cmxyukmc0003hps0pms8xhpr4",
-    "pgprobe73": "cmxzv55fh0000nnr4wbo9piq7"
+    "nora552": "cmxyukmc0003hps0pms8xhpr4"
   },
-  "version": 1,
-  "digest": "bdce9800a7109bf471f1ea61da43862ba6e9d1c54179868e5f0a7d6f326b7178"
+  "version": 1
 }
