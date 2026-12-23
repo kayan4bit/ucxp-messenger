@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/vaultworks/members.jsonc · format v1 · written 2026-12-22T12:44:03.016Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "kind": "team-members",
+  "members": [
+    {
+      "id": "cmxyp3rcy001wolru7boer07m",
+      "username": "nova",
+      "displayName": "Nova Manager",
+      "role": "MANAGER",
+      "status": "ACTIVE",
+      "passwordHash": "scrypt2$32768$8$1$2c4f51fd4d3e4a75f870db4d37fa6b8e$81cda09624255f053c8aa1ac4ad86ecfea9e2e22b2a9b38d8a9878ffefe6185e7fd0c233f9c03913a9dcc4c8b1a107351b609ae0f9e94b78838540ecd79bbfac",
+      "mustChangePassword": false,
+      "createdAt": "2026-12-22T12:44:03.010Z",
+      "lastLoginAt": null,
+      "lockedUntil": null
+    }
+  ],
+  "slug": "vaultworks",
+  "teamId": "cmxyp3rcx001uolru0g34s0ca",
+  "version": 1,
+  "digest": "2ff7fa7c365354ae15428c37127f5e64602e1d98898ccb8e6168f28ddb31f06a"
+}
