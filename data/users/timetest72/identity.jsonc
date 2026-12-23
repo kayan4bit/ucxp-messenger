@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/timetest72/identity.jsonc · format v4 · written 2026-12-23T09:07:51.546Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": null,
+  "createdAt": "2026-12-23T09:07:51.541Z",
+  "displayName": "Time Test",
+  "id": "cmxzwtl6d000zq70v4zcn5e5o",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$db2366f0122d0c1874ee2fe87bbc5431$fa22a8b8cd53431b7270029aefb5a846b96bfecfacd79f9619727a3342f18299e9bb1f2ff807395e82154e870dc61d25e807c4ac4b9cb1d48d13327f2496cd7f",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"EmP21LIRnjDjFOLoD6izxlpdBYyL_X6WgfEBb7XlOLo\",\"y\":\"rk-o92kYDiJaxqzILyqSyj6Vnr_maZO7KfQSryPEeZo\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"GCJ3UMFv09MhW0fiQLK2FyhAowZN03tpNlkJJvACZyA\",\"y\":\"sl75FSAKd3NRpAuKaPZYu-0Ct9s0LX7tvXGS0_USQMU\"}",
+  "status": "ACTIVE",
+  "username": "timetest72",
+  "vaultBlob": "time-vault",
+  "vaultSalt": "time-salt",
+  "version": 4,
+  "digest": "3aa3b4494e7d7ad946604c93006a80559c3da155daa82103e7c2dd3bc210159a"
+}
