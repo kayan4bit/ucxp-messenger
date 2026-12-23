@@ -131,13 +131,26 @@ function scanForSecrets(content, rel) {
 }
 
 // ── pool ──────────────────────────────────────────────────────
-const pool = new pg.Pool({
-  connectionString: PG_URL,
-  ssl: { rejectUnauthorized: false }, // sslmode=require semantics: encrypted, no CA pinning
-  max: 3,
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 10_000,
-})
+// Hardened on purpose: a cloud host silently drops long-lived TCP
+// connections after a few minutes, and a query on such a half-dead
+// socket NEVER returns — the daemon stayed 'alive' with a frozen
+// status until this was observed live. keepAlive detects dead
+// sockets, statement/query timeouts bound every call, and the pass
+// watchdog below rebuilds the whole pool when a pass stalls.
+function makePool() {
+  return new pg.Pool({
+    connectionString: PG_URL,
+    ssl: { rejectUnauthorized: false }, // sslmode=require semantics: encrypted, no CA pinning
+    max: 3,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 8_000,
+    keepAlive: true,
+    keepAliveInitialDelayMs: 5_000,
+    statement_timeout: 15_000,
+    query_timeout: 15_000,
+  })
+}
+let pool = makePool()
 
 async function ensureSchema() {
   await pool.query(`CREATE TABLE IF NOT EXISTS vault_objects (
@@ -355,15 +368,36 @@ async function main() {
   // and retrying — dying on the first error would leave the deployment
   // silently un-synced until the next container boot.
   let schemaReady = false
+  // A pass may never complete when the TCP connection silently dies (the
+  // failure observed live): bound every pass and REBUILD the pool when it
+  // stalls, so a poisoned connection set can never wedge the daemon.
+  const PASS_TIMEOUT_MS = Number(process.env.UCXP_PG_PASS_TIMEOUT_MS || 45_000)
   // eslint-disable-next-line no-constant-condition
   while (true) {
     try {
-      if (!schemaReady) {
-        await ensureSchema()
-        schemaReady = true
+      const passPromise = (async () => {
+        if (!schemaReady) {
+          await ensureSchema()
+          schemaReady = true
+        }
+        const pushed = await pushPass()
+        const pulled = await pullPass(state)
+        return { pushed, pulled }
+      })()
+      const guarded = passPromise.then(
+        (v) => ({ kind: 'done', v }),
+        (e) => ({ kind: 'error', e }),
+      )
+      const timer = new Promise((resolve) => {
+        const t = setTimeout(() => resolve({ kind: 'stalled' }), PASS_TIMEOUT_MS)
+        if (typeof t.unref === 'function') t.unref()
+      })
+      const outcome = await Promise.race([guarded, timer])
+      if (outcome.kind === 'stalled') {
+        throw new Error(`pass stalled for ${PASS_TIMEOUT_MS}ms — rebuilding the pool`)
       }
-      const pushed = await pushPass()
-      const pulled = await pullPass(state)
+      if (outcome.kind === 'error') throw outcome.e
+      const { pushed, pulled } = outcome.v
       writeStatus({
         mode: 'daemon',
         connected: true,
@@ -383,8 +417,15 @@ async function main() {
       }
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
-      log(`pass failed — retrying in ${POLL_MS}ms: ${reason.slice(0, 160)}`)
+      log(`pass failed — rebuilding pool, retrying in ${POLL_MS}ms: ${reason.slice(0, 160)}`)
       writeStatus({ mode: 'daemon', connected: false, error: reason.slice(0, 300) })
+      try {
+        await pool.end()
+      } catch {
+        /* best-effort */
+      }
+      pool = makePool()
+      schemaReady = false
     }
     await new Promise((r) => setTimeout(r, POLL_MS))
   }
