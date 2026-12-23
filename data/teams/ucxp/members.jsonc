@@ -1,0 +1,39 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/ucxp/members.jsonc · format v1 · written 2026-12-23T07:40:03.653Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "kind": "team-members",
+  "members": [
+    {
+      "id": "cmxztns4e0017mc0uxtgt53m6",
+      "username": "ucxpofficial",
+      "displayName": "Kayan erkama",
+      "role": "MANAGER",
+      "status": "ACTIVE",
+      "passwordHash": "scrypt2$32768$8$1$05d85b6f78c4bd8f72f3cf592f8a297b$f07e33197c1975a9791a561038f311e12fda658f8f2d016bae16e8c666560f7adeb7c013eded4a43f3d6d4dd6a5d8e6cb606716a6080e0c527bab36442c76232",
+      "mustChangePassword": false,
+      "createdAt": "2026-12-23T07:39:21.758Z",
+      "lastLoginAt": null,
+      "lockedUntil": null
+    },
+    {
+      "id": "cmxztoog1001jmc0ujdwvem9h",
+      "username": "mehmet",
+      "displayName": "Mehmet",
+      "role": "MEMBER",
+      "status": "ACTIVE",
+      "passwordHash": "scrypt2$32768$8$1$5ccaa318efad476aca402a7ded66d62a$1854f490ba1fdb677bdc3e9eefc789bec321add2799ef88f293f49afbe65618ecdd5384e724507cc9d301adf6568ee2aacb158d4be3023c92b182071401094a1",
+      "mustChangePassword": true,
+      "createdAt": "2026-12-23T07:40:03.649Z",
+      "lastLoginAt": null,
+      "lockedUntil": null
+    }
+  ],
+  "slug": "ucxp",
+  "teamId": "cmxztns4d0015mc0u41dmp21r",
+  "version": 1,
+  "digest": "874f275e4ef9f1868c8764c82efdda5b35f459d90eb0c0e987aac13029480ba3"
+}
