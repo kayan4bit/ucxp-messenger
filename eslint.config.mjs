@@ -58,7 +58,11 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
 }, {
   // public/mediapipe/** = VENDORED MediaPipe WASM loaders (third-party
   // generated code, linting them is meaningless — they are static assets).
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "export/**", "tool-results/**", "mini-services/**/.venv-synapse/**", "mini-services/**/node_modules/**", "mini-services/erkama-matrix/synapse/**", "public/**", ".zcode-site/**"]
+  // scripts/deploy/relay-bundle.mjs = GENERATED bundler output (bun build
+  // of mini-services/erkama-realtime) — regenerating it by hand-editing
+  // would be overwritten by the next build; its three no-this-alias hits
+  // were the only errors failing `bun run lint`.
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "export/**", "tool-results/**", "mini-services/**/.venv-synapse/**", "mini-services/**/node_modules/**", "mini-services/erkama-matrix/synapse/**", "public/**", ".zcode-site/**", "scripts/deploy/relay-bundle.mjs"]
 }];
 
 export default eslintConfig;
