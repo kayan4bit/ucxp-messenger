@@ -1,0 +1,21 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/ucxp/team.jsonc · format v1 · written 2026-12-23T07:39:21.761Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "allowMemberChannelCreate": false,
+  "createdAt": "2026-12-23T07:39:21.757Z",
+  "defaultMessageTtlSeconds": 0,
+  "kind": "team",
+  "maxMembers": 50,
+  "messageRetentionDays": 0,
+  "name": "Ucxp project",
+  "requireMemberApproval": true,
+  "slug": "ucxp",
+  "status": "ACTIVE",
+  "teamId": "cmxztns4d0015mc0u41dmp21r",
+  "version": 1,
+  "digest": "522d57d67d3b530573785ab6a6fc5c61307ad046e24bfecc34dcdfe69d08df9a"
+}
