@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// index.jsonc · format v1 · written 2026-12-23T10:41:32.259Z
+// index.jsonc · format v1 · written 2026-12-23T11:21:23.967Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -8,7 +8,11 @@
   "kind": "index",
   "teams": {
     "vaultworks": "cmxyp3rcx001uolru0g34s0ca",
-    "ucxp": "cmxztns4d0015mc0u41dmp21r"
+    "ucxp": "cmxztns4d0015mc0u41dmp21r",
+    "auditqd190x": "cmy01gn2f0014qe0bclqv54sr",
+    "audit2qd190x": "cmy01gnv6001lqe0b7cguppe2",
+    "acmemy01gq9y0": "cmy01gqd5001wqe0bd8fz9bas",
+    "globexmy01gtac1": "cmy01gthq002tqe0bza08811c"
   },
   "users": {
     "avalaurent": "cmxyuahoc0006ps0p9gcrz599",
@@ -17,8 +21,20 @@
     "liveuser78": "cmxzw45sr0008rp0vslfacvne",
     "timetest72": "cmxzwtl6d000zq70v4zcn5e5o",
     "finalcheck": "cmxzwpepg0008q70vj9hn33yx",
-    "probe78": "cmy0000mz0004r60vtjtpx5z1"
+    "probe78": "cmy0000mz0004r60vtjtpx5z1",
+    "probe95054": "cmy0118e70008sc0vkp6j5n6j",
+    "uitest1223": "cmy0150ek000lq10vm9jamfro",
+    "aaqd190x": "cmy01gjsn0006qe0b8ti1apj6",
+    "bbqd190x": "cmy01gjxi000dqe0bfqu8lfjx",
+    "userbmy01gtsn3": "cmy01gtw0003bqe0bnojsg82z",
+    "usercmy01gtwn4": "cmy01gu1w003iqe0bmr5ixh3v",
+    "rva1icrb": "cmy01icuc0046qe0bltxzhzlg",
+    "rvb1icrb": "cmy01iczc004dqe0b3qogmtgt",
+    "rva1iqwj": "cmy01iqzi004qqe0bmus9f4r7",
+    "rvb1iqwj": "cmy01ir4o004xqe0b06sv57yh",
+    "rva1lbck": "cmy01lbfl005aqe0bl5oaz94q",
+    "rvb1lbck": "cmy01lbkc005hqe0bvevvr2m2"
   },
   "version": 1,
-  "digest": "133737893cf6bf80baaa0bb3ee1141e7d5bfba53bd0678cdb66f2705232974e0"
+  "digest": "55dbe3b61272ccd0a051cc043ad5890c957d2a832333385fbae32f833e5154ba"
 }

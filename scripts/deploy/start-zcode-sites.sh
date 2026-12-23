@@ -36,6 +36,16 @@ if [ -f "$STAGE/.persistence.conf" ]; then
   set +a
   chmod 600 "$STAGE/.persistence.conf" 2>/dev/null || true
 fi
+# Realtime sync token (presence push + instant membership revocation).
+# Exported so the Next child AND the relay child resolve the SAME value —
+# the relay's own file probe points above the stage root, so without this
+# export the revoke control boots DISABLED (removed members kept the room).
+if [ -f "$STAGE/.sync-token" ]; then
+  UCXP_SYNC_TOKEN="$(cat "$STAGE/.sync-token")"
+  export UCXP_SYNC_TOKEN
+  export UCXP_REVOKE_TOKEN="$UCXP_SYNC_TOKEN"
+  chmod 600 "$STAGE/.sync-token" 2>/dev/null || true
+fi
 export UCXP_PROJECT_ROOT="$BASE"
 export UCXP_VAULT_DIR="$BASE/data"
 export UCXP_DB_DIR="$BASE/db"

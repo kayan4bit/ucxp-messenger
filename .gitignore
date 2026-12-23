@@ -121,3 +121,6 @@ bun.lock
 .persistence.env
 .vault-at-rest.key
 .persistence.conf
+
+# realtime sync token (stage-shipped copy of db/sync/sync-token)
+.sync-token
