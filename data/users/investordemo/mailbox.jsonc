@@ -1,0 +1,15 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/investordemo/mailbox.jsonc · format v2 · written 2026-12-23T08:51:02.780Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "contacts": [],
+  "conversations": [],
+  "kind": "mailbox",
+  "userId": "cmxzw7ysz000hq20vjw9a6mxy",
+  "username": "investordemo",
+  "version": 2,
+  "digest": "e554ea479820fdd7e98070ea12286b92f7209da360b5f81469735bdba5a2e235"
+}

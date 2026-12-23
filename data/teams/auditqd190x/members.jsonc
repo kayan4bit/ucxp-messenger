@@ -1,0 +1,39 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/auditqd190x/members.jsonc · format v1 · written 2026-12-23T11:17:45.927Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "kind": "team-members",
+  "members": [
+    {
+      "id": "cmy01gn2f0016qe0bb3rbtl10",
+      "username": "manager",
+      "displayName": "Audit Manager",
+      "role": "MANAGER",
+      "status": "ACTIVE",
+      "passwordHash": "scrypt2$32768$8$1$41dbd216db370ed78abcf147b7db253b$6bee493901c11c5f3e2729e7741c590c4f9131f1d8339f58d8985f834782c9101e65eaef049b815974acb5d9ee52cf1c6213d5c52a081d188622574dd8963825",
+      "mustChangePassword": false,
+      "createdAt": "2026-12-23T11:17:45.544Z",
+      "lastLoginAt": null,
+      "lockedUntil": null
+    },
+    {
+      "id": "cmy01gncy001gqe0bwsgj4inw",
+      "username": "worker",
+      "displayName": "Audit Worker",
+      "role": "MEMBER",
+      "status": "ACTIVE",
+      "passwordHash": "scrypt2$32768$8$1$019c474cddc74f19ea16a3b3f88035f4$15aebcbd15482ad54665e33baf645184829c577213f3dd5cd4c6cbce01ef46b8bbb143143eaf561a5a7f77cb20e6b3cf7c6901763dee5750fbcd71ac8d50dca5",
+      "mustChangePassword": true,
+      "createdAt": "2026-12-23T11:17:45.922Z",
+      "lastLoginAt": null,
+      "lockedUntil": null
+    }
+  ],
+  "slug": "auditqd190x",
+  "teamId": "cmy01gn2f0014qe0bclqv54sr",
+  "version": 1,
+  "digest": "b51325cf92ae0ae32cb3f1797007e9f6f41366ec972c92539d8e8b8a5c56f49e"
+}

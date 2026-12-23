@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/maoqdvq4/identity.jsonc · format v4 · written 2026-12-23T11:24:40.950Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": null,
+  "createdAt": "2026-12-23T11:24:40.940Z",
+  "displayName": "Msg ma",
+  "id": "cmy01pjl8005uqe0bbbg3keuz",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$f2a8fa7978cbb4a2aebd64789c72c648$dc48199a1feddb3dad62f93f144b336027bf1dbc2aee7a213e860a7ddb00d98648bc3881ab72871a088bdc51f50cab11dd6f53569221fc1e06b2cbf2564f7560",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ibgrGHS8cRWKQs2V5Sk6II80-xpcRKrVQZ70F0UzBf4\",\"y\":\"wEP6IrtwYB5-zFceAb4nP6AnmMIqy7FwGwrGh3YG7L8\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"K389wbsCmVw7DKAtwsWAc62N8RcslLZSLcGZgnjI1RY\",\"y\":\"gWw97GAcD4TMeriOmZQlEvbLH6a8ktSzRrm4W3wIJQs\"}",
+  "status": "ACTIVE",
+  "username": "maoqdvq4",
+  "vaultBlob": "vault-blob",
+  "vaultSalt": "vault-salt",
+  "version": 4,
+  "digest": "576af4db740310e57632bdebe523947617b2ed903668ab06c63980eec7e542bd"
+}

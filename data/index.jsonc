@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// index.jsonc · format v1 · written 2026-12-23T11:21:23.967Z
+// index.jsonc · format v1 · written 2026-12-23T11:24:49.217Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -33,8 +33,11 @@
     "rva1iqwj": "cmy01iqzi004qqe0bmus9f4r7",
     "rvb1iqwj": "cmy01ir4o004xqe0b06sv57yh",
     "rva1lbck": "cmy01lbfl005aqe0bl5oaz94q",
-    "rvb1lbck": "cmy01lbkc005hqe0bvevvr2m2"
+    "rvb1lbck": "cmy01lbkc005hqe0bvevvr2m2",
+    "maoqdvq4": "cmy01pjl8005uqe0bbbg3keuz",
+    "mboqdvq4": "cmy01pjqc0061qe0baznjiy1q",
+    "mcoqdvq4": "cmy01ppys006oqe0b2hk6c5wl"
   },
   "version": 1,
-  "digest": "55dbe3b61272ccd0a051cc043ad5890c957d2a832333385fbae32f833e5154ba"
+  "digest": "153be2d64e5f12932a03dc3ae4b2ffd12782e7ddc3d83c8539e85bd74c5477e8"
 }

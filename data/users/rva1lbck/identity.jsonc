@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/rva1lbck/identity.jsonc · format v4 · written 2026-12-23T11:21:23.755Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": null,
+  "createdAt": "2026-12-23T11:21:23.746Z",
+  "displayName": "rva1lbck",
+  "id": "cmy01lbfl005aqe0bl5oaz94q",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$ec07f13b721daf53cab6c770e252f3b7$6e24d7e2d43c4597fa8635c7d8da98c0d437f32f47b7c50ee06ea9f0fc93765eb5a69b64fd24ee6e7b404cd1ee2ce438b4254e0b970f0b0330875f410d3e9b22",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"TDkEnz6bgZ7dntJGiHtH-vym10s0HSiiGKP083_sIfg\",\"y\":\"KtDTdB8C3KFZcnYSnBz_Nh6BT7YKnR6Ys8VHMBOf6Aw\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ojjuvBtPgyzrqA61YASSEqFsUpV82o-IU8rGeJd-YTM\",\"y\":\"xS3IAamkPRUAaRrBSDz27jsHfPxihwsHCW0AUDgBPiE\"}",
+  "status": "ACTIVE",
+  "username": "rva1lbck",
+  "vaultBlob": "d7iiG8xnmiPQdcE1dBZRcUNqSk3YYp7y7zZFqe1ehnF9M1RYkKlnB0tVl6Ik5oVkdwblHVTEYujBafn7zngFXg==",
+  "vaultSalt": "Sk9JqNw+FNWKia4WiwuBbw==",
+  "version": 4,
+  "digest": "b6816413bc80d14e9bb1456b7d3df8f13d30a42744988767f96517addd1a29b5"
+}
