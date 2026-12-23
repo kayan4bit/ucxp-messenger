@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/duracheck/identity.jsonc · format v4 · written 2026-12-23T07:24:51.537Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": null,
+  "createdAt": "2026-12-23T07:24:51.528Z",
+  "displayName": "Durability Check",
+  "id": "cmxzt54nb0006mc0uge97z7r7",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$d8038dccd712c7dc091f18e9c7ccaff9$2c7a9d91dae4be7a5be9297376a6d258897361f3c8edb4b6bacdf4e084df7f9bf662fa8d1d182bb6c6b433832dda30af6125be26917d8aa3bc0f52d480f3d296",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"LQdITGbrQqd_pey6xyN1xOB7qdax089D3gUlHUiL3v4\",\"y\":\"Z_LEnmvgM0EZS2tqpX0KhoPXEpr3JVoJC_Y8FkVsT3s\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"CPWe1dWO1OYh6kcf6pJeWVybcQYEFegBd2bm3Immk-0\",\"y\":\"Beg9c_9nnCD8dNApePIUPpN0omX9ZaWh0cxkudM_LeE\"}",
+  "status": "ACTIVE",
+  "username": "duracheck",
+  "vaultBlob": "eyJ2IjoxLCJpdGVycyI6NjAwMDAwLCJpdiI6InNxMzYvWkdGUWY5MzRmZC8iLCJjdCI6InpMUzgxbVlBUm83QXU1aDVCWjJES0kyamRWQW5vVTNDVXU2UlNFMkkvbzV2bFRFd3ZWQ0dzTkpMT0hpWkpyRXNSSGhLanVPbFNzZWw1NXVOZ0NCUktEQUNLVkM5ZEVGbXBWQ0FPZHhMNFNLY3FpNmMwZDRUSXByMTlDRjc5eWxybU1qTER0V2tmbGg2eWhCL3pmcEtkY0ZFOTI1USs5T3ZZdjZ4QkMyMGtqRmMxOVRUazJ0WlRZNmdzN2JuM2d1MXh3cmdRWjJQUzQ2SldsODNFb0FnSkN1VUJJU3pPemJTaitneE5sbXEwUGNIeHNoUVNsMGhXWnFta3crVzArTHgzTHErdS9WN0xGZGhNc1plbWFvTVF0c1JpdmdDODBJcE01d2FURGtVWE1RcG1KOFlUczZHQ1N2b1hOdXRYa0Z4Nk5XanVaUGJaZjkwcTVzZjc1R1JkZjFiUGVMa3laZCtiMnUyRkVrbWxmcDVJOGcyczhTSkdYdXBRVXN5cUpPcjZYemdEY05lK0ZtUzZKVVR3NEdqODZrK1FPQmtKQTNLa2psRnR5UmgzanYzNFgyekxaOUZPT1F0ajJCZkdDdHNaNFBVMHpBZmIyNEhncTU2c0J5cUVjMU9xNjRrWTBGSEs1Nk96bGJ3M3FCSnlyZHpNaXk0QzRUNGwvZ1cvK0ZsRnd6S2pzS0hVSDZzOW9wTlZkMGhuRU80cXFHSTk2M09Vek1VR1FIN3pwakkwWE9PclVndUVPOGVQbUswLzFUQkRENlp5T1NHVkErOXJDWGdkSHpkZGNWUmh0ZFdlVGY1ZlBWZ251YVJYS1ludkE5WVlIWStuamdNbnphVXVLenJLaXFkZ1E9PSJ9",
+  "vaultSalt": "lrzqfZxDkGbP282aZK3+yg==",
+  "version": 4,
+  "digest": "a160b37e06d8e8c5b829b318cd27a3128ee6a05914d9728eb615f8898a63b8a5"
+}
