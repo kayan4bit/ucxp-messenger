@@ -6,7 +6,7 @@
 // volume on every redeploy, and the platform injects no secrets —
 // so an account created on the live site used to vanish with the
 // container. This connector replaces the retired GitHub bridge with
-// a hosted Postgres database (db.prisma.io) as the durable mirror:
+// a hosted Postgres database as the durable mirror:
 //
 //   boot      → --restore pulls every vault object from Postgres
 //               into the local vault BEFORE the app boots, so a
@@ -231,14 +231,28 @@ function saveState(state) {
 }
 
 // ── PUSH: local vault → Postgres ──────────────────────────────
+// DELETION SAFETY: a remote row is deleted ONLY when its path was
+// previously seen on THIS host (state.known) and has since vanished
+// locally. A fresh container whose restored vault is a subset of
+// Postgres (rows written by the previous host seconds before it was
+// replaced) must NEVER treat the extra rows as local deletions —
+// observed live: a redeploy ate a just-created signup's rows and
+// the account stopped logging in. Extra remote rows are instead
+// adopted by the pull pass (resurrect).
 async function pushPass() {
   const local = walkVault()
   const { rows } = await pool.query('SELECT path, sha256 FROM vault_objects')
   const remoteSha = new Map(rows.map((r) => [r.path, r.sha256]))
+  const state = loadState()
+  const known = (state && state.known) || {}
   let pushed = 0
   let deletedRemote = 0
+  let skippedUnknown = 0
   for (const [rel, entry] of local) {
-    if (remoteSha.get(rel) === entry.sha) continue
+    if (remoteSha.get(rel) === entry.sha) {
+      known[rel] = entry.sha // remember the exact sha we just confirmed
+      continue
+    }
     scanForSecrets(entry.content, rel) // throws → this pass fails loudly
     await pool.query(
       `INSERT INTO vault_objects (path, content, sha256, bytes, updated_at)
@@ -248,15 +262,23 @@ async function pushPass() {
            bytes = EXCLUDED.bytes, updated_at = now()`,
       [rel, entry.content, entry.sha, entry.bytes],
     )
+    known[rel] = entry.sha
     pushed++
   }
   for (const path of remoteSha.keys()) {
-    if (!local.has(path)) {
-      await pool.query('DELETE FROM vault_objects WHERE path = $1', [path])
-      deletedRemote++
+    if (local.has(path)) continue
+    if (!(path in known)) {
+      // Never seen here — could be a newer row from another host; the
+      // pull pass will resurrect it locally instead of destroying it.
+      skippedUnknown++
+      continue
     }
+    await pool.query('DELETE FROM vault_objects WHERE path = $1', [path])
+    delete known[path]
+    deletedRemote++
   }
-  return { objects: local.size, pushed, deletedRemote }
+  saveState({ ...state, known })
+  return { objects: local.size, pushed, deletedRemote, skippedUnknown }
 }
 
 // ── PULL: Postgres → local vault (two-way mirror) ─────────────

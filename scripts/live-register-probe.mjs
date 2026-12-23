@@ -19,7 +19,7 @@ const res = await fetch(`${SITE}/api/auth/register`, {
   headers: { 'content-type': 'application/json', origin: SITE },
   body: JSON.stringify({
     username: USERNAME,
-    password: 'Live-Persist-7!',
+    password: 'Probe-' + USERNAME.slice(-2) + '-pass-7!',
     displayName: 'Live Persistence Proof',
     publicIdentityKey: await jwk('ecdh'),
     signingPublicKey: await jwk('sign'),
