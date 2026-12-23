@@ -32,7 +32,7 @@ var __toESM = (mod, isNodeMode, target) => {
 var __commonJS = (cb, mod) => () => (mod || cb((mod = { exports: {} }).exports, mod), mod.exports);
 var __require = /* @__PURE__ */ createRequire(import.meta.url);
 
-// mini-services/erkama-realtime/node_modules/negotiator/lib/charset.js
+// node_modules/accepts/node_modules/negotiator/lib/charset.js
 var require_charset = __commonJS((exports, module) => {
   module.exports = preferredCharsets;
   module.exports.preferredCharsets = preferredCharsets;
@@ -117,7 +117,7 @@ var require_charset = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/negotiator/lib/encoding.js
+// node_modules/accepts/node_modules/negotiator/lib/encoding.js
 var require_encoding = __commonJS((exports, module) => {
   module.exports = preferredEncodings;
   module.exports.preferredEncodings = preferredEncodings;
@@ -228,7 +228,7 @@ var require_encoding = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/negotiator/lib/language.js
+// node_modules/accepts/node_modules/negotiator/lib/language.js
 var require_language = __commonJS((exports, module) => {
   module.exports = preferredLanguages;
   module.exports.preferredLanguages = preferredLanguages;
@@ -324,7 +324,7 @@ var require_language = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/negotiator/lib/mediaType.js
+// node_modules/accepts/node_modules/negotiator/lib/mediaType.js
 var require_mediaType = __commonJS((exports, module) => {
   module.exports = preferredMediaTypes;
   module.exports.preferredMediaTypes = preferredMediaTypes;
@@ -480,7 +480,7 @@ var require_mediaType = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/negotiator/index.js
+// node_modules/accepts/node_modules/negotiator/index.js
 var require_negotiator = __commonJS((exports, module) => {
   /*!
    * negotiator
@@ -539,7 +539,7 @@ var require_negotiator = __commonJS((exports, module) => {
   Negotiator.prototype.preferredMediaTypes = Negotiator.prototype.mediaTypes;
 });
 
-// mini-services/erkama-realtime/node_modules/mime-db/db.json
+// node_modules/mime-types/node_modules/mime-db/db.json
 var require_db = __commonJS((exports, module) => {
   module.exports = {
     "application/1d-interleaved-parityfec": {
@@ -9062,7 +9062,7 @@ var require_db = __commonJS((exports, module) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/mime-types/index.js
+// node_modules/mime-types/index.js
 var require_mime_types = __commonJS((exports) => {
   /*!
    * mime-types
@@ -9156,7 +9156,7 @@ var require_mime_types = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/accepts/index.js
+// node_modules/accepts/index.js
 var require_accepts = __commonJS((exports, module) => {
   /*!
    * accepts
@@ -9240,7 +9240,7 @@ var require_accepts = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/contrib/base64id.js
+// node_modules/engine.io/build/contrib/base64id.js
 var require_base64id = __commonJS((exports) => {
   /*!
    * base64id v0.1.0
@@ -9304,7 +9304,7 @@ var require_base64id = __commonJS((exports) => {
   exports.base64id = new Base64Id;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io-parser/build/cjs/commons.js
+// node_modules/engine.io-parser/build/cjs/commons.js
 var require_commons = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.ERROR_PACKET = exports.PACKET_TYPES_REVERSE = exports.PACKET_TYPES = undefined;
@@ -9326,7 +9326,7 @@ var require_commons = __commonJS((exports) => {
   exports.ERROR_PACKET = ERROR_PACKET;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io-parser/build/cjs/encodePacket.js
+// node_modules/engine.io-parser/build/cjs/encodePacket.js
 var require_encodePacket = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.encodePacket = undefined;
@@ -9362,7 +9362,7 @@ var require_encodePacket = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io-parser/build/cjs/decodePacket.js
+// node_modules/engine.io-parser/build/cjs/decodePacket.js
 var require_decodePacket = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.decodePacket = undefined;
@@ -9414,7 +9414,7 @@ var require_decodePacket = __commonJS((exports) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io-parser/build/cjs/index.js
+// node_modules/engine.io-parser/build/cjs/index.js
 var require_cjs = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.decodePayload = exports.decodePacket = exports.encodePayload = exports.encodePacket = exports.protocol = undefined;
@@ -9573,7 +9573,7 @@ var require_cjs = __commonJS((exports) => {
   exports.protocol = 4;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/parser-v3/utf8.js
+// node_modules/engine.io/build/parser-v3/utf8.js
 var require_utf8 = __commonJS((exports, module) => {
   /*! https://mths.be/utf8js v2.1.2 by @mathias */
   var stringFromCharCode = String.fromCharCode;
@@ -9743,7 +9743,7 @@ var require_utf8 = __commonJS((exports, module) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/parser-v3/index.js
+// node_modules/engine.io/build/parser-v3/index.js
 var require_parser_v3 = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.packets = exports.protocol = undefined;
@@ -10029,7 +10029,7 @@ var require_parser_v3 = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/ms/index.js
+// node_modules/ms/index.js
 var require_ms = __commonJS((exports, module) => {
   var s = 1000;
   var m = s * 60;
@@ -10139,7 +10139,7 @@ var require_ms = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/debug/src/common.js
+// node_modules/debug/src/common.js
 var require_common = __commonJS((exports, module) => {
   function setup(env) {
     createDebug.debug = createDebug;
@@ -10314,7 +10314,7 @@ var require_common = __commonJS((exports, module) => {
   module.exports = setup;
 });
 
-// mini-services/erkama-realtime/node_modules/debug/src/browser.js
+// node_modules/debug/src/browser.js
 var require_browser = __commonJS((exports, module) => {
   exports.formatArgs = formatArgs;
   exports.save = save;
@@ -10583,7 +10583,7 @@ var require_supports_color = __commonJS((exports, module) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/debug/src/node.js
+// node_modules/debug/src/node.js
 var require_node = __commonJS((exports, module) => {
   var tty = __require("tty");
   var util = __require("util");
@@ -10754,7 +10754,7 @@ var require_node = __commonJS((exports, module) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/debug/src/index.js
+// node_modules/debug/src/index.js
 var require_src = __commonJS((exports, module) => {
   if (typeof process === "undefined" || process.type === "renderer" || false || process.__nwjs) {
     module.exports = require_browser();
@@ -10763,7 +10763,7 @@ var require_src = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/transport.js
+// node_modules/engine.io/build/transport.js
 var require_transport = __commonJS((exports) => {
   var __createBinding = exports && exports.__createBinding || (Object.create ? function(o, m, k, k2) {
     if (k2 === undefined)
@@ -10874,7 +10874,598 @@ var require_transport = __commonJS((exports) => {
   Transport.upgradesTo = [];
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/transports/polling.js
+// node_modules/engine.io/node_modules/accepts/node_modules/negotiator/lib/charset.js
+var require_charset2 = __commonJS((exports, module) => {
+  module.exports = preferredCharsets;
+  module.exports.preferredCharsets = preferredCharsets;
+  var simpleCharsetRegExp = /^\s*([^\s;]+)\s*(?:;(.*))?$/;
+  function parseAcceptCharset(accept) {
+    var accepts = accept.split(",");
+    for (var i = 0, j = 0;i < accepts.length; i++) {
+      var charset = parseCharset(accepts[i].trim(), i);
+      if (charset) {
+        accepts[j++] = charset;
+      }
+    }
+    accepts.length = j;
+    return accepts;
+  }
+  function parseCharset(str, i) {
+    var match = simpleCharsetRegExp.exec(str);
+    if (!match)
+      return null;
+    var charset = match[1];
+    var q = 1;
+    if (match[2]) {
+      var params = match[2].split(";");
+      for (var j = 0;j < params.length; j++) {
+        var p = params[j].trim().split("=");
+        if (p[0] === "q") {
+          q = parseFloat(p[1]);
+          break;
+        }
+      }
+    }
+    return {
+      charset,
+      q,
+      i
+    };
+  }
+  function getCharsetPriority(charset, accepted, index) {
+    var priority = { o: -1, q: 0, s: 0 };
+    for (var i = 0;i < accepted.length; i++) {
+      var spec = specify(charset, accepted[i], index);
+      if (spec && (priority.s - spec.s || priority.q - spec.q || priority.o - spec.o) < 0) {
+        priority = spec;
+      }
+    }
+    return priority;
+  }
+  function specify(charset, spec, index) {
+    var s = 0;
+    if (spec.charset.toLowerCase() === charset.toLowerCase()) {
+      s |= 1;
+    } else if (spec.charset !== "*") {
+      return null;
+    }
+    return {
+      i: index,
+      o: spec.i,
+      q: spec.q,
+      s
+    };
+  }
+  function preferredCharsets(accept, provided) {
+    var accepts = parseAcceptCharset(accept === undefined ? "*" : accept || "");
+    if (!provided) {
+      return accepts.filter(isQuality).sort(compareSpecs).map(getFullCharset);
+    }
+    var priorities = provided.map(function getPriority(type, index) {
+      return getCharsetPriority(type, accepts, index);
+    });
+    return priorities.filter(isQuality).sort(compareSpecs).map(function getCharset(priority) {
+      return provided[priorities.indexOf(priority)];
+    });
+  }
+  function compareSpecs(a, b) {
+    return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i || 0;
+  }
+  function getFullCharset(spec) {
+    return spec.charset;
+  }
+  function isQuality(spec) {
+    return spec.q > 0;
+  }
+});
+
+// node_modules/engine.io/node_modules/accepts/node_modules/negotiator/lib/encoding.js
+var require_encoding2 = __commonJS((exports, module) => {
+  module.exports = preferredEncodings;
+  module.exports.preferredEncodings = preferredEncodings;
+  var simpleEncodingRegExp = /^\s*([^\s;]+)\s*(?:;(.*))?$/;
+  function parseAcceptEncoding(accept) {
+    var accepts = accept.split(",");
+    var hasIdentity = false;
+    var minQuality = 1;
+    for (var i = 0, j = 0;i < accepts.length; i++) {
+      var encoding = parseEncoding(accepts[i].trim(), i);
+      if (encoding) {
+        accepts[j++] = encoding;
+        hasIdentity = hasIdentity || specify("identity", encoding);
+        minQuality = Math.min(minQuality, encoding.q || 1);
+      }
+    }
+    if (!hasIdentity) {
+      accepts[j++] = {
+        encoding: "identity",
+        q: minQuality,
+        i
+      };
+    }
+    accepts.length = j;
+    return accepts;
+  }
+  function parseEncoding(str, i) {
+    var match = simpleEncodingRegExp.exec(str);
+    if (!match)
+      return null;
+    var encoding = match[1];
+    var q = 1;
+    if (match[2]) {
+      var params = match[2].split(";");
+      for (var j = 0;j < params.length; j++) {
+        var p = params[j].trim().split("=");
+        if (p[0] === "q") {
+          q = parseFloat(p[1]);
+          break;
+        }
+      }
+    }
+    return {
+      encoding,
+      q,
+      i
+    };
+  }
+  function getEncodingPriority(encoding, accepted, index) {
+    var priority = { encoding, o: -1, q: 0, s: 0 };
+    for (var i = 0;i < accepted.length; i++) {
+      var spec = specify(encoding, accepted[i], index);
+      if (spec && (priority.s - spec.s || priority.q - spec.q || priority.o - spec.o) < 0) {
+        priority = spec;
+      }
+    }
+    return priority;
+  }
+  function specify(encoding, spec, index) {
+    var s = 0;
+    if (spec.encoding.toLowerCase() === encoding.toLowerCase()) {
+      s |= 1;
+    } else if (spec.encoding !== "*") {
+      return null;
+    }
+    return {
+      encoding,
+      i: index,
+      o: spec.i,
+      q: spec.q,
+      s
+    };
+  }
+  function preferredEncodings(accept, provided, preferred) {
+    var accepts = parseAcceptEncoding(accept || "");
+    var comparator = preferred ? function comparator2(a, b) {
+      if (a.q !== b.q) {
+        return b.q - a.q;
+      }
+      var aPreferred = preferred.indexOf(a.encoding);
+      var bPreferred = preferred.indexOf(b.encoding);
+      if (aPreferred === -1 && bPreferred === -1) {
+        return b.s - a.s || a.o - b.o || a.i - b.i;
+      }
+      if (aPreferred !== -1 && bPreferred !== -1) {
+        return aPreferred - bPreferred;
+      }
+      return aPreferred === -1 ? 1 : -1;
+    } : compareSpecs;
+    if (!provided) {
+      return accepts.filter(isQuality).sort(comparator).map(getFullEncoding);
+    }
+    var priorities = provided.map(function getPriority(type, index) {
+      return getEncodingPriority(type, accepts, index);
+    });
+    return priorities.filter(isQuality).sort(comparator).map(function getEncoding(priority) {
+      return provided[priorities.indexOf(priority)];
+    });
+  }
+  function compareSpecs(a, b) {
+    return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i;
+  }
+  function getFullEncoding(spec) {
+    return spec.encoding;
+  }
+  function isQuality(spec) {
+    return spec.q > 0;
+  }
+});
+
+// node_modules/engine.io/node_modules/accepts/node_modules/negotiator/lib/language.js
+var require_language2 = __commonJS((exports, module) => {
+  module.exports = preferredLanguages;
+  module.exports.preferredLanguages = preferredLanguages;
+  var simpleLanguageRegExp = /^\s*([^\s\-;]+)(?:-([^\s;]+))?\s*(?:;(.*))?$/;
+  function parseAcceptLanguage(accept) {
+    var accepts = accept.split(",");
+    for (var i = 0, j = 0;i < accepts.length; i++) {
+      var language = parseLanguage(accepts[i].trim(), i);
+      if (language) {
+        accepts[j++] = language;
+      }
+    }
+    accepts.length = j;
+    return accepts;
+  }
+  function parseLanguage(str, i) {
+    var match = simpleLanguageRegExp.exec(str);
+    if (!match)
+      return null;
+    var prefix = match[1];
+    var suffix = match[2];
+    var full = prefix;
+    if (suffix)
+      full += "-" + suffix;
+    var q = 1;
+    if (match[3]) {
+      var params = match[3].split(";");
+      for (var j = 0;j < params.length; j++) {
+        var p = params[j].split("=");
+        if (p[0] === "q")
+          q = parseFloat(p[1]);
+      }
+    }
+    return {
+      prefix,
+      suffix,
+      q,
+      i,
+      full
+    };
+  }
+  function getLanguagePriority(language, accepted, index) {
+    var priority = { o: -1, q: 0, s: 0 };
+    for (var i = 0;i < accepted.length; i++) {
+      var spec = specify(language, accepted[i], index);
+      if (spec && (priority.s - spec.s || priority.q - spec.q || priority.o - spec.o) < 0) {
+        priority = spec;
+      }
+    }
+    return priority;
+  }
+  function specify(language, spec, index) {
+    var p = parseLanguage(language);
+    if (!p)
+      return null;
+    var s = 0;
+    if (spec.full.toLowerCase() === p.full.toLowerCase()) {
+      s |= 4;
+    } else if (spec.prefix.toLowerCase() === p.full.toLowerCase()) {
+      s |= 2;
+    } else if (spec.full.toLowerCase() === p.prefix.toLowerCase()) {
+      s |= 1;
+    } else if (spec.full !== "*") {
+      return null;
+    }
+    return {
+      i: index,
+      o: spec.i,
+      q: spec.q,
+      s
+    };
+  }
+  function preferredLanguages(accept, provided) {
+    var accepts = parseAcceptLanguage(accept === undefined ? "*" : accept || "");
+    if (!provided) {
+      return accepts.filter(isQuality).sort(compareSpecs).map(getFullLanguage);
+    }
+    var priorities = provided.map(function getPriority(type, index) {
+      return getLanguagePriority(type, accepts, index);
+    });
+    return priorities.filter(isQuality).sort(compareSpecs).map(function getLanguage(priority) {
+      return provided[priorities.indexOf(priority)];
+    });
+  }
+  function compareSpecs(a, b) {
+    return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i || 0;
+  }
+  function getFullLanguage(spec) {
+    return spec.full;
+  }
+  function isQuality(spec) {
+    return spec.q > 0;
+  }
+});
+
+// node_modules/engine.io/node_modules/accepts/node_modules/negotiator/lib/mediaType.js
+var require_mediaType2 = __commonJS((exports, module) => {
+  module.exports = preferredMediaTypes;
+  module.exports.preferredMediaTypes = preferredMediaTypes;
+  var simpleMediaTypeRegExp = /^\s*([^\s\/;]+)\/([^;\s]+)\s*(?:;(.*))?$/;
+  function parseAccept(accept) {
+    var accepts = splitQuoted(accept, ",");
+    for (var i = 0, j = 0;i < accepts.length; i++) {
+      var mediaType = parseMediaType(accepts[i].trim(), i);
+      if (mediaType) {
+        accepts[j++] = mediaType;
+      }
+    }
+    accepts.length = j;
+    return accepts;
+  }
+  function parseMediaType(str, i) {
+    var match = simpleMediaTypeRegExp.exec(str);
+    if (!match)
+      return null;
+    var params = Object.create(null);
+    var q = 1;
+    var subtype = match[2];
+    var type = match[1];
+    if (match[3]) {
+      var kvps = splitParameters(match[3]).map(splitKeyValuePair);
+      for (var j = 0;j < kvps.length; j++) {
+        var pair = kvps[j];
+        var key = pair[0].toLowerCase();
+        var val = pair[1];
+        var value = val && val[0] === '"' && val[val.length - 1] === '"' ? val.slice(1, -1) : val;
+        if (key === "q") {
+          q = parseFloat(value);
+          break;
+        }
+        params[key] = value;
+      }
+    }
+    return {
+      type,
+      subtype,
+      params,
+      q,
+      i
+    };
+  }
+  function getMediaTypePriority(type, accepted, index) {
+    var priority = { o: -1, q: 0, s: 0 };
+    for (var i = 0;i < accepted.length; i++) {
+      var spec = specify(type, accepted[i], index);
+      if (spec && (priority.s - spec.s || priority.q - spec.q || priority.o - spec.o) < 0) {
+        priority = spec;
+      }
+    }
+    return priority;
+  }
+  function specify(type, spec, index) {
+    var p = parseMediaType(type);
+    var s = 0;
+    if (!p) {
+      return null;
+    }
+    if (spec.type.toLowerCase() == p.type.toLowerCase()) {
+      s |= 4;
+    } else if (spec.type != "*") {
+      return null;
+    }
+    if (spec.subtype.toLowerCase() == p.subtype.toLowerCase()) {
+      s |= 2;
+    } else if (spec.subtype != "*") {
+      return null;
+    }
+    var keys = Object.keys(spec.params);
+    if (keys.length > 0) {
+      if (keys.every(function(k) {
+        return spec.params[k] == "*" || (spec.params[k] || "").toLowerCase() == (p.params[k] || "").toLowerCase();
+      })) {
+        s |= 1;
+      } else {
+        return null;
+      }
+    }
+    return {
+      i: index,
+      o: spec.i,
+      q: spec.q,
+      s
+    };
+  }
+  function preferredMediaTypes(accept, provided) {
+    var accepts = parseAccept(accept === undefined ? "*/*" : accept || "");
+    if (!provided) {
+      return accepts.filter(isQuality).sort(compareSpecs).map(getFullType);
+    }
+    var priorities = provided.map(function getPriority(type, index) {
+      return getMediaTypePriority(type, accepts, index);
+    });
+    return priorities.filter(isQuality).sort(compareSpecs).map(function getType(priority) {
+      return provided[priorities.indexOf(priority)];
+    });
+  }
+  function compareSpecs(a, b) {
+    return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i || 0;
+  }
+  function getFullType(spec) {
+    return spec.type + "/" + spec.subtype;
+  }
+  function isQuality(spec) {
+    return spec.q > 0;
+  }
+  function splitKeyValuePair(str) {
+    var index = str.indexOf("=");
+    var key;
+    var val;
+    if (index === -1) {
+      key = str;
+    } else {
+      key = str.slice(0, index);
+      val = str.slice(index + 1);
+    }
+    return [key, val];
+  }
+  function splitQuoted(str, delimiter) {
+    var quote = str.indexOf('"');
+    if (quote === -1) {
+      return str.split(delimiter);
+    }
+    var parts = [];
+    var start = 0;
+    var end = str.indexOf(delimiter);
+    while (end !== -1) {
+      if (quote !== -1 && quote < end) {
+        var close = str.indexOf('"', quote + 1);
+        if (close === -1)
+          break;
+        quote = str.indexOf('"', close + 1);
+        if (end < close)
+          end = str.indexOf(delimiter, close + 1);
+      } else {
+        parts.push(str.slice(start, end));
+        start = end + 1;
+        end = str.indexOf(delimiter, start);
+      }
+    }
+    parts.push(str.slice(start));
+    return parts;
+  }
+  function splitParameters(str) {
+    var parameters = splitQuoted(str, ";");
+    for (var i = 0;i < parameters.length; i++) {
+      parameters[i] = parameters[i].trim();
+    }
+    return parameters;
+  }
+});
+
+// node_modules/engine.io/node_modules/accepts/node_modules/negotiator/index.js
+var require_negotiator2 = __commonJS((exports, module) => {
+  /*!
+   * negotiator
+   * Copyright(c) 2012 Federico Romero
+   * Copyright(c) 2012-2014 Isaac Z. Schlueter
+   * Copyright(c) 2015 Douglas Christopher Wilson
+   * MIT Licensed
+   */
+  var preferredCharsets = require_charset2();
+  var preferredEncodings = require_encoding2();
+  var preferredLanguages = require_language2();
+  var preferredMediaTypes = require_mediaType2();
+  module.exports = Negotiator;
+  module.exports.Negotiator = Negotiator;
+  function Negotiator(request) {
+    if (!(this instanceof Negotiator)) {
+      return new Negotiator(request);
+    }
+    this.request = request;
+  }
+  Negotiator.prototype.charset = function charset(available) {
+    var set = this.charsets(available);
+    return set && set[0];
+  };
+  Negotiator.prototype.charsets = function charsets(available) {
+    return preferredCharsets(this.request.headers["accept-charset"], available);
+  };
+  Negotiator.prototype.encoding = function encoding(available, preferred) {
+    var set = this.encodings(available, preferred);
+    return set && set[0];
+  };
+  Negotiator.prototype.encodings = function encodings(available, preferred) {
+    return preferredEncodings(this.request.headers["accept-encoding"], available, preferred);
+  };
+  Negotiator.prototype.language = function language(available) {
+    var set = this.languages(available);
+    return set && set[0];
+  };
+  Negotiator.prototype.languages = function languages(available) {
+    return preferredLanguages(this.request.headers["accept-language"], available);
+  };
+  Negotiator.prototype.mediaType = function mediaType(available) {
+    var set = this.mediaTypes(available);
+    return set && set[0];
+  };
+  Negotiator.prototype.mediaTypes = function mediaTypes(available) {
+    return preferredMediaTypes(this.request.headers.accept, available);
+  };
+  Negotiator.prototype.preferredCharset = Negotiator.prototype.charset;
+  Negotiator.prototype.preferredCharsets = Negotiator.prototype.charsets;
+  Negotiator.prototype.preferredEncoding = Negotiator.prototype.encoding;
+  Negotiator.prototype.preferredEncodings = Negotiator.prototype.encodings;
+  Negotiator.prototype.preferredLanguage = Negotiator.prototype.language;
+  Negotiator.prototype.preferredLanguages = Negotiator.prototype.languages;
+  Negotiator.prototype.preferredMediaType = Negotiator.prototype.mediaType;
+  Negotiator.prototype.preferredMediaTypes = Negotiator.prototype.mediaTypes;
+});
+
+// node_modules/engine.io/node_modules/accepts/index.js
+var require_accepts2 = __commonJS((exports, module) => {
+  /*!
+   * accepts
+   * Copyright(c) 2014 Jonathan Ong
+   * Copyright(c) 2015 Douglas Christopher Wilson
+   * MIT Licensed
+   */
+  var Negotiator = require_negotiator2();
+  var mime = require_mime_types();
+  module.exports = Accepts;
+  function Accepts(req) {
+    if (!(this instanceof Accepts)) {
+      return new Accepts(req);
+    }
+    this.headers = req.headers;
+    this.negotiator = new Negotiator(req);
+  }
+  Accepts.prototype.type = Accepts.prototype.types = function(types_) {
+    var types = types_;
+    if (types && !Array.isArray(types)) {
+      types = new Array(arguments.length);
+      for (var i = 0;i < types.length; i++) {
+        types[i] = arguments[i];
+      }
+    }
+    if (!types || types.length === 0) {
+      return this.negotiator.mediaTypes();
+    }
+    if (!this.headers.accept) {
+      return types[0];
+    }
+    var mimes = types.map(extToMime);
+    var accepts = this.negotiator.mediaTypes(mimes.filter(validMime));
+    var first = accepts[0];
+    return first ? types[mimes.indexOf(first)] : false;
+  };
+  Accepts.prototype.encoding = Accepts.prototype.encodings = function(encodings_) {
+    var encodings = encodings_;
+    if (encodings && !Array.isArray(encodings)) {
+      encodings = new Array(arguments.length);
+      for (var i = 0;i < encodings.length; i++) {
+        encodings[i] = arguments[i];
+      }
+    }
+    if (!encodings || encodings.length === 0) {
+      return this.negotiator.encodings();
+    }
+    return this.negotiator.encodings(encodings)[0] || false;
+  };
+  Accepts.prototype.charset = Accepts.prototype.charsets = function(charsets_) {
+    var charsets = charsets_;
+    if (charsets && !Array.isArray(charsets)) {
+      charsets = new Array(arguments.length);
+      for (var i = 0;i < charsets.length; i++) {
+        charsets[i] = arguments[i];
+      }
+    }
+    if (!charsets || charsets.length === 0) {
+      return this.negotiator.charsets();
+    }
+    return this.negotiator.charsets(charsets)[0] || false;
+  };
+  Accepts.prototype.lang = Accepts.prototype.langs = Accepts.prototype.language = Accepts.prototype.languages = function(languages_) {
+    var languages = languages_;
+    if (languages && !Array.isArray(languages)) {
+      languages = new Array(arguments.length);
+      for (var i = 0;i < languages.length; i++) {
+        languages[i] = arguments[i];
+      }
+    }
+    if (!languages || languages.length === 0) {
+      return this.negotiator.languages();
+    }
+    return this.negotiator.languages(languages)[0] || false;
+  };
+  function extToMime(type) {
+    return type.indexOf("/") === -1 ? mime.lookup(type) : type;
+  }
+  function validMime(type) {
+    return typeof type === "string";
+  }
+});
+
+// node_modules/engine.io/build/transports/polling.js
 var require_polling = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -10883,7 +11474,7 @@ var require_polling = __commonJS((exports) => {
   exports.Polling = undefined;
   var transport_1 = require_transport();
   var zlib_1 = __require("zlib");
-  var accepts = require_accepts();
+  var accepts = require_accepts2();
   var debug_1 = __importDefault(require_src());
   var debug = (0, debug_1.default)("engine:polling");
   var compressionMethods = {
@@ -11147,7 +11738,7 @@ var require_polling = __commonJS((exports) => {
   exports.Polling = Polling;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/transports/polling-jsonp.js
+// node_modules/engine.io/build/transports/polling-jsonp.js
 var require_polling_jsonp = __commonJS((exports) => {
   var __createBinding = exports && exports.__createBinding || (Object.create ? function(o, m, k, k2) {
     if (k2 === undefined)
@@ -11225,7 +11816,7 @@ var require_polling_jsonp = __commonJS((exports) => {
   exports.JSONP = JSONP;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/transports/websocket.js
+// node_modules/engine.io/build/transports/websocket.js
 var require_websocket = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -11300,7 +11891,7 @@ var require_websocket = __commonJS((exports) => {
   exports.WebSocket = WebSocket;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/transports/webtransport.js
+// node_modules/engine.io/build/transports/webtransport.js
 var require_webtransport = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -11365,7 +11956,7 @@ var require_webtransport = __commonJS((exports) => {
   exports.WebTransport = WebTransport;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/transports/index.js
+// node_modules/engine.io/build/transports/index.js
 var require_transports = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   var polling_1 = require_polling();
@@ -11387,7 +11978,7 @@ var require_transports = __commonJS((exports) => {
   polling.upgradesTo = ["websocket", "webtransport"];
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/socket.js
+// node_modules/engine.io/build/socket.js
 var require_socket = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -11730,7 +12321,7 @@ var require_socket = __commonJS((exports) => {
   exports.Socket = Socket;
 });
 
-// mini-services/erkama-realtime/node_modules/cookie/index.js
+// node_modules/cookie/index.js
 var require_cookie = __commonJS((exports) => {
   /*!
    * cookie
@@ -11904,7 +12495,7 @@ var require_cookie = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/constants.js
+// node_modules/ws/lib/constants.js
 var require_constants = __commonJS((exports, module) => {
   var BINARY_TYPES = ["nodebuffer", "arraybuffer", "fragments"];
   var hasBlob = typeof Blob !== "undefined";
@@ -11924,7 +12515,7 @@ var require_constants = __commonJS((exports, module) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/buffer-util.js
+// node_modules/ws/lib/buffer-util.js
 var require_buffer_util = __commonJS((exports, module) => {
   var { websocketMask, websocketUnmask } = __require("http");
   var {
@@ -12043,7 +12634,7 @@ var require_buffer_util = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/limiter.js
+// node_modules/ws/lib/limiter.js
 var require_limiter = __commonJS((exports, module) => {
   var kDone = Symbol("kDone");
   var kRun = Symbol("kRun");
@@ -12075,7 +12666,7 @@ var require_limiter = __commonJS((exports, module) => {
   module.exports = Limiter;
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/permessage-deflate.js
+// node_modules/ws/lib/permessage-deflate.js
 var require_permessage_deflate = __commonJS((exports, module) => {
   var zlib = __require("zlib");
   var bufferUtil = require_buffer_util();
@@ -12347,7 +12938,7 @@ var require_permessage_deflate = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/validation.js
+// node_modules/ws/lib/validation.js
 var require_validation = __commonJS((exports, module) => {
   var { isUtf8 } = __require("buffer");
   var { hasBlob } = require_constants();
@@ -12534,7 +13125,7 @@ var require_validation = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/receiver.js
+// node_modules/ws/lib/receiver.js
 var require_receiver = __commonJS((exports, module) => {
   var { Writable } = __require("stream");
   var PerMessageDeflate = require_permessage_deflate();
@@ -12964,7 +13555,7 @@ var require_receiver = __commonJS((exports, module) => {
   module.exports = Receiver;
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/sender.js
+// node_modules/ws/lib/sender.js
 var require_sender = __commonJS((exports, module) => {
   var { Duplex } = __require("stream");
   var { randomFillSync } = __require("crypto");
@@ -13326,7 +13917,7 @@ var require_sender = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/event-target.js
+// node_modules/ws/lib/event-target.js
 var require_event_target = __commonJS((exports, module) => {
   var { kForOnEventAttribute, kListener } = require_constants();
   var kCode = Symbol("kCode");
@@ -13477,7 +14068,7 @@ var require_event_target = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/extension.js
+// node_modules/ws/lib/extension.js
 var require_extension = __commonJS((exports, module) => {
   var { tokenChars } = require_validation();
   function push(dest, name, elem) {
@@ -13642,7 +14233,7 @@ var require_extension = __commonJS((exports, module) => {
   module.exports = { format, parse };
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/websocket.js
+// node_modules/ws/lib/websocket.js
 var require_websocket2 = __commonJS((exports, module) => {
   var EventEmitter = __require("events");
   var https = __require("https");
@@ -14469,7 +15060,7 @@ var require_websocket2 = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/stream.js
+// node_modules/ws/lib/stream.js
 var require_stream = __commonJS((exports, module) => {
   var WebSocket = require_websocket2();
   var { Duplex } = __require("stream");
@@ -14572,7 +15163,7 @@ var require_stream = __commonJS((exports, module) => {
   module.exports = createWebSocketStream;
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/subprotocol.js
+// node_modules/ws/lib/subprotocol.js
 var require_subprotocol = __commonJS((exports, module) => {
   var { tokenChars } = require_validation();
   function parse(header) {
@@ -14617,7 +15208,7 @@ var require_subprotocol = __commonJS((exports, module) => {
   module.exports = { parse };
 });
 
-// mini-services/erkama-realtime/node_modules/ws/lib/websocket-server.js
+// node_modules/ws/lib/websocket-server.js
 var require_websocket_server = __commonJS((exports, module) => {
   var EventEmitter = __require("events");
   var http = __require("http");
@@ -14932,7 +15523,7 @@ var require_websocket_server = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/ws/index.js
+// node_modules/ws/index.js
 var require_ws = __commonJS((exports, module) => {
   var createWebSocketStream = require_stream();
   var extension = require_extension();
@@ -14954,7 +15545,7 @@ var require_ws = __commonJS((exports, module) => {
   module.exports = WebSocket;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/utils/objectFromEntries.js
+// node_modules/engine.io/build/utils/objectFromEntries.js
 var require_objectFromEntries = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.objectFromEntries = undefined;
@@ -14967,7 +15558,7 @@ var require_objectFromEntries = __commonJS((exports) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/object-assign/index.js
+// node_modules/object-assign/index.js
 var require_object_assign = __commonJS((exports, module) => {
   var getOwnPropertySymbols = Object.getOwnPropertySymbols;
   var hasOwnProperty = Object.prototype.hasOwnProperty;
@@ -15034,7 +15625,7 @@ var require_object_assign = __commonJS((exports, module) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/vary/index.js
+// node_modules/vary/index.js
 var require_vary = __commonJS((exports, module) => {
   /*!
    * vary
@@ -15109,7 +15700,7 @@ var require_vary = __commonJS((exports, module) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/cors/lib/index.js
+// node_modules/cors/lib/index.js
 var require_lib = __commonJS((exports, module) => {
   (function() {
     var assign = require_object_assign();
@@ -15314,7 +15905,7 @@ var require_lib = __commonJS((exports, module) => {
   })();
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/server.js
+// node_modules/engine.io/build/server.js
 var require_server = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -16220,7 +16811,7 @@ var require_server = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/transports-uws/polling.js
+// node_modules/engine.io/build/transports-uws/polling.js
 var require_polling2 = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -16229,7 +16820,7 @@ var require_polling2 = __commonJS((exports) => {
   exports.Polling = undefined;
   var transport_1 = require_transport();
   var zlib_1 = __require("zlib");
-  var accepts = require_accepts();
+  var accepts = require_accepts2();
   var debug_1 = __importDefault(require_src());
   var debug = (0, debug_1.default)("engine:polling");
   var compressionMethods = {
@@ -16493,7 +17084,7 @@ var require_polling2 = __commonJS((exports) => {
   exports.Polling = Polling;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/transports-uws/websocket.js
+// node_modules/engine.io/build/transports-uws/websocket.js
 var require_websocket3 = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -16543,7 +17134,7 @@ var require_websocket3 = __commonJS((exports) => {
   exports.WebSocket = WebSocket;
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/transports-uws/index.js
+// node_modules/engine.io/build/transports-uws/index.js
 var require_transports_uws = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   var polling_1 = require_polling2();
@@ -16554,7 +17145,7 @@ var require_transports_uws = __commonJS((exports) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/userver.js
+// node_modules/engine.io/build/userver.js
 var require_userver = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -16855,7 +17446,7 @@ var require_userver = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/engine.io/build/engine.io.js
+// node_modules/engine.io/build/engine.io.js
 var require_engine_io = __commonJS((exports) => {
   var __createBinding = exports && exports.__createBinding || (Object.create ? function(o, m, k, k2) {
     if (k2 === undefined)
@@ -16951,7 +17542,7 @@ var require_engine_io = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io-parser/build/cjs/types.js
+// node_modules/socket.io-parser/build/cjs/types.js
 var require_types = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.PacketType = undefined;
@@ -16967,7 +17558,7 @@ var require_types = __commonJS((exports) => {
   })(PacketType || (exports.PacketType = PacketType = {}));
 });
 
-// mini-services/erkama-realtime/node_modules/@socket.io/component-emitter/lib/cjs/index.js
+// node_modules/@socket.io/component-emitter/lib/cjs/index.js
 var require_cjs2 = __commonJS((exports) => {
   exports.Emitter = Emitter;
   function Emitter(obj) {
@@ -17044,7 +17635,7 @@ var require_cjs2 = __commonJS((exports) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io-parser/build/cjs/is-binary.js
+// node_modules/socket.io-parser/build/cjs/is-binary.js
 var require_is_binary = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.isBinary = isBinary;
@@ -17086,7 +17677,7 @@ var require_is_binary = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io-parser/build/cjs/binary.js
+// node_modules/socket.io-parser/build/cjs/binary.js
 var require_binary = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.deconstructPacket = deconstructPacket;
@@ -17160,7 +17751,7 @@ var require_binary = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io-parser/build/cjs/index.js
+// node_modules/socket.io-parser/build/cjs/index.js
 var require_cjs3 = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -17417,7 +18008,7 @@ var require_cjs3 = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/client.js
+// node_modules/socket.io/dist/client.js
 var require_client = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -17603,7 +18194,7 @@ var require_client = __commonJS((exports) => {
   exports.Client = Client;
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/typed-events.js
+// node_modules/socket.io/dist/typed-events.js
 var require_typed_events = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.StrictEventEmitter = undefined;
@@ -17632,7 +18223,7 @@ var require_typed_events = __commonJS((exports) => {
   exports.StrictEventEmitter = StrictEventEmitter;
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/contrib/base64id.js
+// node_modules/socket.io/dist/contrib/base64id.js
 var require_base64id2 = __commonJS((exports) => {
   /*!
    * base64id v0.1.0
@@ -17696,7 +18287,7 @@ var require_base64id2 = __commonJS((exports) => {
   exports.base64id = new Base64Id;
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/socket-types.js
+// node_modules/socket.io/dist/socket-types.js
 var require_socket_types = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.RESERVED_EVENTS = undefined;
@@ -17710,7 +18301,7 @@ var require_socket_types = __commonJS((exports) => {
   ]);
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/broadcast-operator.js
+// node_modules/socket.io/dist/broadcast-operator.js
 var require_broadcast_operator = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -17920,7 +18511,7 @@ var require_broadcast_operator = __commonJS((exports) => {
   exports.RemoteSocket = RemoteSocket;
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/socket.js
+// node_modules/socket.io/dist/socket.js
 var require_socket2 = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -18344,7 +18935,7 @@ var require_socket2 = __commonJS((exports) => {
   exports.Socket = Socket;
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/namespace.js
+// node_modules/socket.io/dist/namespace.js
 var require_namespace = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -18529,7 +19120,7 @@ var require_namespace = __commonJS((exports) => {
   exports.Namespace = Namespace;
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io-adapter/dist/contrib/yeast.js
+// node_modules/socket.io-adapter/dist/contrib/yeast.js
 var require_yeast = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.encode = encode;
@@ -18566,7 +19157,7 @@ var require_yeast = __commonJS((exports) => {
     map[alphabet[i]] = i;
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io-adapter/dist/in-memory-adapter.js
+// node_modules/socket.io-adapter/dist/in-memory-adapter.js
 var require_in_memory_adapter = __commonJS((exports) => {
   var __createBinding = exports && exports.__createBinding || (Object.create ? function(o, m, k, k2) {
     if (k2 === undefined)
@@ -18886,7 +19477,7 @@ var require_in_memory_adapter = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io-adapter/dist/cluster-adapter.js
+// node_modules/socket.io-adapter/dist/cluster-adapter.js
 var require_cluster_adapter = __commonJS((exports) => {
   var __rest = exports && exports.__rest || function(s, e) {
     var t = {};
@@ -19517,7 +20108,7 @@ var require_cluster_adapter = __commonJS((exports) => {
   exports.ClusterAdapterWithHeartbeat = ClusterAdapterWithHeartbeat;
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io-adapter/dist/index.js
+// node_modules/socket.io-adapter/dist/index.js
 var require_dist = __commonJS((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.MessageType = exports.ClusterAdapterWithHeartbeat = exports.ClusterAdapter = exports.SessionAwareAdapter = exports.Adapter = undefined;
@@ -19540,7 +20131,7 @@ var require_dist = __commonJS((exports) => {
   } });
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/parent-namespace.js
+// node_modules/socket.io/dist/parent-namespace.js
 var require_parent_namespace = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -19605,7 +20196,7 @@ var require_parent_namespace = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/uws.js
+// node_modules/socket.io/dist/uws.js
 var require_uws = __commonJS((exports) => {
   var __importDefault = exports && exports.__importDefault || function(mod) {
     return mod && mod.__esModule ? mod : { default: mod };
@@ -19731,7 +20322,7 @@ var require_uws = __commonJS((exports) => {
   }
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/package.json
+// node_modules/socket.io/package.json
 var require_package = __commonJS((exports, module) => {
   module.exports = {
     name: "socket.io",
@@ -19822,9 +20413,9 @@ var require_package = __commonJS((exports, module) => {
   };
 });
 
-// mini-services/erkama-realtime/node_modules/socket.io/dist/index.js
+// node_modules/socket.io/dist/index.js
 var require_dist2 = __commonJS((exports, module) => {
-  var __dirname = "/home/z/my-project/mini-services/erkama-realtime/node_modules/socket.io/dist";
+  var __dirname = "/home/z/my-project/node_modules/socket.io/dist";
   var __createBinding = exports && exports.__createBinding || (Object.create ? function(o, m, k, k2) {
     if (k2 === undefined)
       k2 = k;
@@ -20291,7 +20882,7 @@ var require_dist2 = __commonJS((exports, module) => {
 import { createServer } from "http";
 import { readFileSync } from "node:fs";
 
-// mini-services/erkama-realtime/node_modules/socket.io/wrapper.mjs
+// node_modules/socket.io/wrapper.mjs
 var import_dist = __toESM(require_dist2(), 1);
 var { Server, Namespace, Socket } = import_dist.default;
 
