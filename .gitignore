@@ -114,3 +114,5 @@ screenshots/
 !docs/screenshots/
 bun.lock
 .zcode-site/
+.vault-remote.json
+.vault-at-rest.key
