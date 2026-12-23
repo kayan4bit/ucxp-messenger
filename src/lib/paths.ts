@@ -20,7 +20,15 @@ import { dirname, join } from 'node:path'
 
 let cachedRoot: string | null = null
 
+/** `<project>/.next/standalone` — build output, never a home for data.
+ *  Next copies package.json and prisma/ into it, so it passes every
+ *  "looks like a project" probe while being wiped on the next build. */
+function isStandaloneOutput(dir: string): boolean {
+  return /(^|[\\/])\.next[\\/]standalone$/.test(dir)
+}
+
 function looksLikeRoot(dir: string): boolean {
+  if (isStandaloneOutput(dir)) return false
   try {
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name?: string }
     if (pkg.name === 'ucxp-messenger') return true

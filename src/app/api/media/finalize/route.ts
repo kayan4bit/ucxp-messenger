@@ -10,8 +10,10 @@ import { CHUNK_BYTES } from '@/lib/contracts'
 import { statSync } from 'fs'
 import { db } from '@/lib/db'
 import { uploadStorageMode, DISK_UPLOAD_DISABLED_MESSAGE } from '@/lib/storage-mode'
+import { dbDir } from '@/lib/paths'
+import { join } from 'node:path'
 
-const UPLOAD_DIR = `${process.cwd()}/db/uploads`
+const UPLOAD_DIR = join(dbDir(), 'uploads')
 
 export async function POST(req: NextRequest) {
   try {

@@ -13,8 +13,10 @@ import { randomBytes } from 'crypto'
 import { mkdirSync, writeFileSync, rmSync } from 'fs'
 import { db } from '@/lib/db'
 import { uploadStorageMode, DISK_UPLOAD_DISABLED_MESSAGE } from '@/lib/storage-mode'
+import { dbDir } from '@/lib/paths'
+import { join } from 'node:path'
 
-export const UPLOAD_DIR = `${process.cwd()}/db/uploads`
+export const UPLOAD_DIR = join(dbDir(), 'uploads')
 
 /** SECURITY (audit M-2): a user may hold at most this many ACTIVE upload
  *  sessions — init used to be unlimited, so one account could reserve
