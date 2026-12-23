@@ -168,7 +168,7 @@ export function SystemHealthPanel({ onDone }: { onDone?: (ok: boolean) => void }
         <div>
           <h3 className="text-[13px] font-bold text-[#18232f]">SYSTEM SELF-HEAL</h3>
           <p className="text-[11.5px] text-[#667284]">
-            8-point auto-repair battery — orphan rows, lockdowns, uploads, integrity.
+            10-point auto-repair battery — orphan rows, lockdowns, uploads, integrity, remote durability.
           </p>
         </div>
         <button

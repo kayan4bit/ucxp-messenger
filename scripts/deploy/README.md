@@ -29,6 +29,10 @@ Stage build (from the repo root, after `bun run build`):
     --outfile .zcode-site/stage/relay.mjs
   cp scripts/deploy/custom-server.mjs .zcode-site/stage/
   cp scripts/deploy/start-zcode-sites.sh .zcode-site/stage/start.sh
+  # The standalone output already contains a traced data/ snapshot — cp -r
+  # INTO it would nest the real vault one level deeper (data/data/…) and the
+  # bridge would then mirror "data/…" keys (observed). Remove, then copy.
+  rm -rf .zcode-site/stage/data
   cp -r data .zcode-site/stage/data        # packaged snapshot (seed)
   cp .persistence.conf .vault-at-rest.key .zcode-site/stage/
   chmod 600 .zcode-site/stage/.persistence.conf .zcode-site/stage/.vault-at-rest.key

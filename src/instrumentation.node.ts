@@ -9,7 +9,7 @@
 // compile pass (they used to fail it with "Ecmascript file had
 // an error" on every dev rebuild).
 // ─────────────────────────────────────────────────────────────
-import { existsSync, mkdirSync, openSync } from 'node:fs'
+import { existsSync, mkdirSync, openSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { dbDir, projectRoot } from '@/lib/paths'
@@ -48,19 +48,71 @@ export async function startVaultDaemons(): Promise<void> {
     /* best-effort: fall back to silent stdio */
   }
 
-  try {
-    const child = spawn(process.execPath, [script], {
-      cwd: root,
-      detached: true,
-      stdio: ['ignore', logFd, logFd],
-      env: { ...process.env, UCXP_VAULT_DAEMONS: '0' },
-    })
-    child.on('error', () => {
+  // ── SUPERVISED SPAWN (crash AND wedge detection) ────────────
+  // Two failure modes were observed on the deployed host:
+  //   crash  — the daemon dies silently (no log trace) and stays dead
+  //            until the next container boot; new signups stop mirroring.
+  //   wedge  — the daemon process stays alive but its event loop blocks
+  //            forever (status file frozen mid-pass, pid looks healthy).
+  // A fire-and-forget detached spawn handles NEITHER. This supervisor
+  // keeps a live child handle, respawns after exit with backoff, and
+  // kills+respawns when the bridge's status file goes stale — the daemon
+  // touches it after EVERY successful pass, so a frozen mtime means a
+  // wedged event loop no in-process timer could ever report.
+  const statusPath = join(dbDir(), 'pg-bridge-status.json')
+  const HEARTBEAT_CHECK_MS = 30_000
+  const STALE_MS = 180_000 // daemon poll is 5s; passes take seconds
+
+  let child: ReturnType<typeof spawn> | null = null
+  let stopped = false
+  let lastSpawnAt = 0
+
+  const spawnBridge = () => {
+    if (stopped) return
+    lastSpawnAt = Date.now()
+    try {
+      child = spawn(process.execPath, [script], {
+        cwd: root,
+        stdio: ['ignore', logFd, logFd],
+        env: { ...process.env, UCXP_VAULT_DAEMONS: '0' },
+      })
+      child.on('error', () => {
+        /* spawn failure — the exit path schedules the retry */
+      })
+      child.on('exit', (code) => {
+        child = null
+        if (stopped) return
+        const sinceSpawn = Date.now() - lastSpawnAt
+        const delay = sinceSpawn < 5_000 ? 10_000 : 2_000 // backoff on crash loops
+        console.warn(
+          `[VAULT-DAEMONS] pg-vault-bridge exited (code ${code ?? '?'}) after ${sinceSpawn}ms — respawning in ${delay}ms`,
+        )
+        setTimeout(spawnBridge, delay).unref()
+      })
+      console.log(`[VAULT-DAEMONS] pg-vault-bridge supervised (pid ${child.pid ?? '?'})`)
+    } catch {
       /* never crash the app over a daemon */
-    })
-    child.unref()
-    console.log(`[VAULT-DAEMONS] pg-vault-bridge supervised (pid ${child.pid ?? '?'})`)
-  } catch {
-    /* best-effort */
+    }
   }
+
+  spawnBridge()
+
+  // Heartbeat check: fresh status mtime = passing; stale = wedged → kill -9.
+  const heartbeat = setInterval(() => {
+    try {
+      if (!child || stopped) return
+      const st = statSync(statusPath)
+      if (Date.now() - st.mtimeMs > STALE_MS) {
+        console.warn('[VAULT-DAEMONS] pg-vault-bridge status stale — killing wedged daemon')
+        try {
+          child.kill('SIGKILL')
+        } catch {
+          /* the exit handler respawns */
+        }
+      }
+    } catch {
+      /* status file missing right after spawn — give it a cycle */
+    }
+  }, HEARTBEAT_CHECK_MS)
+  heartbeat.unref()
 }

@@ -213,6 +213,60 @@ export async function POST(req: NextRequest) {
       results.push({ check: 'H9 ownerless groups', status: 'fail', detail: String(e) })
     }
 
+    // H10 — REMOTE DURABILITY MIRROR (pg-vault-bridge): the Postgres
+    // connector is what makes accounts survive a redeploy on a host with
+    // an ephemeral disk. Read-only liveness probe: lock present + daemon
+    // pid alive + a recent pass. Never repairs anything here — the
+    // supervised daemon in instrumentation.node.ts owns that lifecycle.
+    try {
+      const { existsSync, readFileSync } = await import('node:fs')
+      const { join } = await import('node:path')
+      const { dbDir, projectRoot } = await import('@/lib/paths')
+      const configured =
+        !!process.env.UCXP_PG_URL?.trim() ||
+        existsSync(join(projectRoot(), '.persistence.conf'))
+      if (!configured) {
+        results.push({
+          check: 'H10 remote durability',
+          status: 'ok',
+          detail: 'no Postgres connector configured — local file durability only',
+        })
+      } else {
+        let daemonAlive = false
+        let lastPassAt: string | null = null
+        try {
+          const lock = readFileSync(join(dbDir(), 'pg-bridge.lock'), 'utf8').trim()
+          const pid = Number(lock)
+          if (pid > 0) process.kill(pid, 0)
+          daemonAlive = pid > 0
+        } catch {
+          daemonAlive = false
+        }
+        try {
+          const st = JSON.parse(
+            readFileSync(join(dbDir(), 'pg-bridge-status.json'), 'utf8'),
+          ) as { lastPassAt?: string; connected?: boolean }
+          lastPassAt = st.lastPassAt ?? null
+        } catch {
+          lastPassAt = null
+        }
+        const fresh =
+          lastPassAt !== null && Date.now() - new Date(lastPassAt).getTime() < 120_000
+        results.push({
+          check: 'H10 remote durability',
+          status: daemonAlive && fresh ? 'ok' : 'fail',
+          detail:
+            daemonAlive && fresh
+              ? `Postgres mirror daemon alive — last pass ${new Date(lastPassAt as string).toISOString()}`
+              : daemonAlive
+                ? 'daemon alive but no recent sync pass — mirror may be stalled'
+                : 'connector configured but daemon is NOT running — redeploys lose new accounts',
+        })
+      }
+    } catch (e) {
+      results.push({ check: 'H10 remote durability', status: 'fail', detail: String(e) })
+    }
+
     const healed = results.filter((r) => r.status === 'healed')
     const failed = results.filter((r) => r.status === 'fail')
     if (healed.length > 0) {

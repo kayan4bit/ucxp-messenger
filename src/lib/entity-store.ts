@@ -34,7 +34,7 @@ import 'server-only'
 // files (files only rebuild what is missing after a DB loss).
 // ─────────────────────────────────────────────────────────────
 import { createHash } from 'crypto'
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { db } from '@/lib/db'
 import { openAtRest } from '@/lib/at-rest'
@@ -718,11 +718,49 @@ export async function syncConversationFiles(conversationId: string): Promise<voi
 
 // ── purges (test-account deletion / disband) ─────────────────
 
-/** Removes a user's vault folder (identity + mailbox) + index entry. */
-export function purgeUserFiles(userId: string): void {
+/** Removes a user's vault folder (identity + mailbox) + index entry.
+ *  `username` (when known) makes the primary removal DETERMINISTIC: the
+ *  folder name derives from the handle (userSpaceName), so the sweep below
+ *  is only a fallback for legacy `_legacy/<id>` folders. On the deployed
+ *  host the digest-guarded sweep silently failed while the same code worked
+ *  in dev — the direct path removes the guesswork entirely. */
+export function purgeUserFiles(userId: string, username?: string | null): void {
   if (!diskMirrorEnabled()) return
+  const handle = (username ?? '').toLowerCase()
+  // Remote-visible purge receipt: the deployed host's runtime logs are not
+  // reachable through any API, and the purge silently misbehaved there
+  // (observed live). A tiny machine-local receipt makes the outcome
+  // inspectable through /api/internal/persistence-status (booleans + time
+  // only — never the handle or any payload).
+  const writeReceipt = (removed: boolean, had: boolean, via: string) => {
+    try {
+      writeFileSync(
+        join(projectRoot(), 'db', 'purge-last.json'),
+        JSON.stringify({ at: new Date().toISOString(), removed, had, via }),
+      )
+    } catch {
+      /* diagnostics only */
+    }
+  }
+  if (handle && /^[a-z0-9_]{1,32}$/.test(handle)) {
+    try {
+      const direct = join(USERS_DIR, handle)
+      const had = existsSync(direct)
+      rmSync(direct, { recursive: true, force: true })
+      const removed = !existsSync(direct)
+      removeFromIndex('users', handle)
+      writeReceipt(removed, had, 'direct')
+      console.log(`[ENTITY-STORE] purgeUserFiles removed users/${handle} (id ${userId}) removed=${removed} had=${had}`)
+    } catch (err) {
+      writeReceipt(false, false, 'direct-error')
+      console.error('[ENTITY-STORE] purgeUserFiles direct removal failed:', handle, err)
+    }
+  } else {
+    writeReceipt(false, false, 'no-handle')
+  }
   // Folder names derive from the username when present, so sweep the
-  // vault for the folder whose identity file carries this id.
+  // vault for any folder whose identity file carries this id (covers
+  // _legacy/<id> folders and any handle-spelling drift).
   try {
     const entries = readdirSync(USERS_DIR, { withFileTypes: true })
     for (const e of entries) {
@@ -732,6 +770,7 @@ export function purgeUserFiles(userId: string): void {
       if (rec && rec.id === userId) {
         rmSync(join(USERS_DIR, e.name), { recursive: true, force: true })
         if (/^[a-z0-9_]{1,32}$/.test(e.name)) removeFromIndex('users', e.name)
+        console.log(`[ENTITY-STORE] purgeUserFiles swept users/${e.name} (id ${userId})`)
         return
       }
     }
