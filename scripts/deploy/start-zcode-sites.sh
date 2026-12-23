@@ -16,5 +16,25 @@ export NODE_ENV=production
 export PORT="${PORT:-3000}"
 export HOSTNAME=0.0.0.0
 export DATABASE_URL="file:$BASE/db/custom.db"
+# Stable at-rest seal key: team bodies + TOTP secrets stay readable across
+# redeploys (the per-boot machine key is ephemeral on this host). Shipped in
+# the stage (gitignored; generated once, preserved at .vault-at-rest.key).
+if [ -f "$STAGE/.vault-at-rest.key" ]; then
+  UCXP_AT_REST_KEY="$(cat "$STAGE/.vault-at-rest.key")"
+  export UCXP_AT_REST_KEY
+fi
+# Encrypted vault <-> GitHub 'vault' branch connector config (token lives in
+# the stage copy only — never committed: .vault-remote.json is gitignored).
+if [ -f "$STAGE/.vault-remote.json" ]; then
+  export UCXP_VAULT_REMOTE_JSON="$STAGE/.vault-remote.json"
+fi
 export UCXP_PROJECT_ROOT="$BASE"
+# Encrypted-vault RESTORE before the app boots: the package's data/ is a
+# snapshot from build time; the vault branch holds everything that happened
+# on the live site since. Restoring first means boot hydration rebuilds the
+# database from the COMPLETE vault (create-only hydration + fresh DB on
+# every deploy). Failures fall through to the packaged snapshot.
+if [ -f "$STAGE/.vault-remote.json" ] && [ -f "$STAGE/scripts/vault-bridge.mjs" ]; then
+  node "$STAGE/scripts/vault-bridge.mjs" --restore || echo "WARN: vault restore failed — using packaged snapshot"
+fi
 exec node custom-server.mjs

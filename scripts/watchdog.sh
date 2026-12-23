@@ -51,6 +51,15 @@ while true; do
     start_auto_sync
   fi
 
+  # 0b) Vault-bridge supervision — the GitHub REST connector against the
+  #     dedicated `vault` branch (bidirectional: local vault writes reach
+  #     GitHub in seconds, remote vault commits land here in seconds). Same
+  #     fd discipline as start_auto_sync (9>&- keeps the lock fd out).
+  if [ -f /home/z/my-project/.vault-remote.json ] && ! pgrep -f "vault-bridge.mjs" >/dev/null 2>&1; then
+    log "no vault-bridge daemon -> starting (encrypted vault <-> GitHub 'vault' branch)"
+    setsid nohup node scripts/vault-bridge.mjs 9>&- </dev/null >> .zscripts/vault-bridge.log 2>&1 &
+  fi
+
   # 1) Is the HTTP upstream responding at all? (any code = alive)
   code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 6 http://127.0.0.1:3000/ 2>/dev/null)
   if [ "$code" != "000" ]; then

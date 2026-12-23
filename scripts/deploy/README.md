@@ -35,3 +35,25 @@ Live verification contract:
   curl /api/health -> {"status":"ok",...}
   socket.io connect to /?XTransformPort=3005 -> connect + erk:auth:error on
   an invalid token (proves the full bridge + relay + auth loop).
+
+
+## Encrypted vault branch (durability loop)
+
+`vault` = the dedicated GitHub branch holding ONLY the encrypted vault
+(data/: user identity/mailbox files, team files, groups, index). The live
+deployment and the operator workspace stay in sync through it:
+
+  live signup  → vault-bridge pushes the encrypted files to the vault branch (seconds)
+  vault branch → operator workspace pulls them within seconds (local bridge)
+  redeploy     → start.sh restores the vault branch BEFORE boot → hydration
+                 rebuilds every account (verified: users survive redeploys)
+
+Config (never committed — .gitignore):
+  .vault-remote.json   owner/repo/branch/token (token from the git remote URL)
+  .vault-at-rest.key   stable seal key so sealed team data survives redeploys
+
+Both files ship in the stage (the stage is gitignored). Local supervision:
+watchdog.sh restarts vault-bridge.mjs like git-autosync.mjs. Message
+content is E2EE ciphertext by design; team bodies sealed at rest; account
+rows carry handle/display name/public keys (public by design — needed for
+login and discovery), never message plaintext.
