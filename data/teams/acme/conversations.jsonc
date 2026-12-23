@@ -1,0 +1,31 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/acme/conversations.jsonc · format v1 · written 2026-12-22T15:20:17.693Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "conversations": [
+    {
+      "id": "cmxyudaoe001sps0phmwes877",
+      "name": "general",
+      "topic": "Team-wide channel",
+      "kindOf": "CHANNEL",
+      "archived": false,
+      "createdBy": "cmxyudaoc001qps0pmwqzcal1",
+      "members": [
+        {
+          "memberId": "cmxyudaoc001qps0pmwqzcal1",
+          "joinedAt": "2026-12-22T15:11:26.031Z",
+          "lastReadAt": "2026-12-22T15:11:26.031Z"
+        }
+      ],
+      "messages": []
+    }
+  ],
+  "kind": "team-conversations",
+  "slug": "acme",
+  "teamId": "cmxyudaob001ops0p9k086nq8",
+  "version": 1,
+  "digest": "82afb54311b7950a636fc99937f27c38c217aad1ee292029d90b408de0663f67"
+}

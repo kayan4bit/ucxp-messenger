@@ -1,0 +1,21 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/auditqd190x/team.jsonc · format v1 · written 2026-12-23T11:17:45.925Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "allowMemberChannelCreate": false,
+  "createdAt": "2026-12-23T11:17:45.543Z",
+  "defaultMessageTtlSeconds": 0,
+  "kind": "team",
+  "maxMembers": 50,
+  "messageRetentionDays": 0,
+  "name": "Audit Team qd190x",
+  "requireMemberApproval": true,
+  "slug": "auditqd190x",
+  "status": "ACTIVE",
+  "teamId": "cmy01gn2f0014qe0bclqv54sr",
+  "version": 1,
+  "digest": "a601d6f5a01a8361bf565a3bd2f993b9fb7e23e4c5efa1206438fc3cfff10694"
+}

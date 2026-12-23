@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/bbqd190x/identity.jsonc · format v4 · written 2026-12-23T11:17:41.495Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": null,
+  "createdAt": "2026-12-23T11:17:41.479Z",
+  "displayName": "Audit bb",
+  "id": "cmy01gjxi000dqe0bfqu8lfjx",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$8ae215869581fbc7b03f32581ae78e58$d852ee9df7ba82f4be83282d8f6d2c38865a0a1a2450737468a65724cb54f66750b1bff54c15b807fb3d7fd1ac4c0b5e8fe47593a3f4507d782568f6b4fa5572",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"AB85rbQh9PV5Q8zwDmlLsuxuNxIZWEoGIDtEerVqnv4\",\"y\":\"eIty1_eS1ADpDXCB3crYDDFalnJC-wZ0e6BKnBPMW3w\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"FSOYgxa5ysIQaNjyvHWxWv5HmGoDqz52Z3TGZCoiSck\",\"y\":\"uk_RAwUYzNJh1_W-PhcC-U18FHNMQXxWb4C2UUFC-dA\"}",
+  "status": "ACTIVE",
+  "username": "bbqd190x",
+  "vaultBlob": "audit-vault-blob",
+  "vaultSalt": "audit-vault-salt",
+  "version": 4,
+  "digest": "9d22db27f8bd07852d656c0b336bfb0601ebd531b1e2acb31b51f50ab6d6b25d"
+}

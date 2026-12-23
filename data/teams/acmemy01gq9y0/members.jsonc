@@ -1,0 +1,39 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/acmemy01gq9y0/members.jsonc · format v1 · written 2026-12-23T11:17:55.706Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "kind": "team-members",
+  "members": [
+    {
+      "id": "cmy01gqd5001yqe0bzxb8eubr",
+      "username": "alex",
+      "displayName": "Alex Manager",
+      "role": "MANAGER",
+      "status": "ACTIVE",
+      "passwordHash": "scrypt2$32768$8$1$f235596fe43a5da0f5f58dde98e9e0bc$f2bed7df8ff2c151747ce4c7bcdcef5ebde8dc56e279766fad63c864b34b124842a133dfdc1489bd4924556c99dad7d896b5ece27ceaf063037bb56d9e5d6106",
+      "mustChangePassword": false,
+      "createdAt": "2026-12-23T11:17:49.818Z",
+      "lastLoginAt": null,
+      "lockedUntil": null
+    },
+    {
+      "id": "cmy01gqii0028qe0by78hphr6",
+      "username": "sam",
+      "displayName": "Sam Member",
+      "role": "MEMBER",
+      "status": "SUSPENDED",
+      "passwordHash": "scrypt2$32768$8$1$ff810fbe6d530aecc09744df0e84fec6$5d9d103757b3971c2d862757eb2245ed6610d63217345c999913c50e30d92b9b69a97bf36d1f28c3da3102cea3b59e896efc193abfcb996aa53f3f416117446d",
+      "mustChangePassword": true,
+      "createdAt": "2026-12-23T11:17:50.010Z",
+      "lastLoginAt": "2026-12-23T11:17:50.942Z",
+      "lockedUntil": null
+    }
+  ],
+  "slug": "acmemy01gq9y0",
+  "teamId": "cmy01gqd5001wqe0bd8fz9bas",
+  "version": 1,
+  "digest": "313adba30a2f551ccd366f1d93553740228140fc8b11a64787f1f5c620c0e728"
+}

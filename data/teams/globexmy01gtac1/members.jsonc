@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/globexmy01gtac1/members.jsonc · format v1 · written 2026-12-23T11:17:53.879Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "kind": "team-members",
+  "members": [
+    {
+      "id": "cmy01gthr002vqe0bj4tuixri",
+      "username": "manager",
+      "displayName": "Globex Manager",
+      "role": "MANAGER",
+      "status": "ACTIVE",
+      "passwordHash": "scrypt2$32768$8$1$96c3c2c9893c1f1fe9f5e28baae9f371$df80270fa867aee8f319c76396e254395ed7d13b1b7b36f1e08004b6faa1d862bdea25dc2453518a40d1ae2b5969deca29bd05307f329325923e678b0406e628",
+      "mustChangePassword": false,
+      "createdAt": "2026-12-23T11:17:53.872Z",
+      "lastLoginAt": null,
+      "lockedUntil": null
+    }
+  ],
+  "slug": "globexmy01gtac1",
+  "teamId": "cmy01gthq002tqe0bza08811c",
+  "version": 1,
+  "digest": "74b94b06f6e0b764d91458ae04ac92345f7d73c2eb166d7a9e8e4cb2b2e7d5cd"
+}

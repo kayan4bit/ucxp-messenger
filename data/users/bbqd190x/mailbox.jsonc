@@ -1,0 +1,47 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/bbqd190x/mailbox.jsonc · format v2 · written 2026-12-23T11:17:44.372Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "contacts": [],
+  "conversations": [
+    {
+      "id": "cmy01gkfb000tqe0bwf54k5ax",
+      "peerId": "cmy01gjsn0006qe0b8ti1apj6",
+      "name": null,
+      "messages": [
+        {
+          "id": "cmy01gm42000yqe0b2rrlnmzh",
+          "kind": "TEXT",
+          "senderId": "cmy01gjsn0006qe0b8ti1apj6",
+          "ciphertext": "YXVkaXQtY2lwaGVydGV4dA==",
+          "iv": "YXVkaXQtaXY=",
+          "signature": "YXVkaXQtc2ln",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-23T11:17:44.307Z"
+        },
+        {
+          "id": "cmy01gm550010qe0bbe95nxgc",
+          "kind": "TEXT",
+          "senderId": "cmy01gjsn0006qe0b8ti1apj6",
+          "ciphertext": "YXVkaXQ=",
+          "iv": "YXVkaXQ=",
+          "signature": null,
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-23T11:17:44.346Z"
+        }
+      ]
+    }
+  ],
+  "kind": "mailbox",
+  "userId": "cmy01gjxi000dqe0bfqu8lfjx",
+  "username": "bbqd190x",
+  "version": 2,
+  "digest": "8eae6b577b669c267a5d767862ac8cfeb0d05501071d9812d94a9c919d801b4e"
+}

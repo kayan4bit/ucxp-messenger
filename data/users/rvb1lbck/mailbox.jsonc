@@ -1,0 +1,15 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/rvb1lbck/mailbox.jsonc · format v2 · written 2026-12-23T11:21:23.974Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "contacts": [],
+  "conversations": [],
+  "kind": "mailbox",
+  "userId": "cmy01lbkc005hqe0bvevvr2m2",
+  "username": "rvb1lbck",
+  "version": 2,
+  "digest": "11d9e2645c2d063963ca929507d7da1bafe4c6b3ca2a31fcd17d4b23a816c13b"
+}

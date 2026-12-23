@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/nova/identity.jsonc · format v4 · written 2026-12-22T12:46:41.814Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": "File-first messenger demo.",
+  "createdAt": "2026-12-22T12:40:55.188Z",
+  "displayName": "Nova Demo",
+  "id": "cmxyozqfn0000olruce711od1",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$fbbfb7af1d78ec3385647b6f4610dbc4$978b55c0022a2984275cabb7eac4292e96394c12d127986fccfe50595a5829f58d2d70a03809c0d4385775eeda73c130e34ad20a7552edb6c00d2bd68ee3eee1",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"6vs0tPczL8upuiEvDoSrdcwOHmAH15tBp3NtGkzkbgw\",\"y\":\"M22L6y2jZs7XC5pdXsruX5O8bBZDlr8L6u7AFg3B5bQ\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iFxc7CBRHspqiEa-veQfLF4TSDQ9RpJJyCF3kW7n66k\",\"y\":\"ONVCsbpTjYDkeSOf79q1bQwjYphXAMwYGc5FgU33aVQ\"}",
+  "status": "ACTIVE",
+  "username": "nova",
+  "vaultBlob": "eyJ2IjoxLCJpdGVycyI6NjAwMDAwLCJpdiI6Iithd1NaQlpxZDBlNzR6d1ciLCJjdCI6IldENGhodWNoZVQ5bUtMREdmQ2U0YXlvcXRDUERTZDZYak5ZT0phRktDTDN6RUlENE5aSytIQkNjeFhjZC9GdXE3b05saFJacHBqSWpXZFFQbVNMSjcycDc5M1NteDFKRmlhYU50djkwNC8xS1NYbXpzN1paWFkzYjRJSVpBLzhoeUM5ZHJyNkVkM1NER3V6OURQUW5QZWVvMkF5QkQ3bWtvcDN5TlJwOWR3bWp6Y25pN3QxRUFjd0xqVW8wYUVNYzJMcUFaanlwa3UvS0N6TW0rU0wvdlBkL0dNUU1FMDZnOHA0d1RYTkVIbjNzWCtwZ29uYVpGR2NHNStnRldySFFhRE5yYk5VMFUwSmJjcjhHc1lTdVNnL041b2s2Mis5ZVNxRWt1MS9CNTdjdGVnU1R6Y3RYZkdSZTgrTy9DbEVnaHVSMjNnbmNtK3BHMFBpV29wMldaV2NYWmllQlRrM2d1K2FVS2J2WW9WdG1qNDNoamJpTy9nOGFxZG9ZWkZMeU00aG1kZVJHQjVlaE9nUGE5blpqc29mQ3VTS3lrWDcwek5MUHdRRDJhM0hXUi9zY20vLzM2TGwwNGlBM1hTSzkzYTR3MklUYTBxcUlhbkZnMlUvS3pycnRzTDE5UUJCN0dWMjAveHhiQ2tNdlNrcDdhQVhyZkNDSFNhbWV2clkrcC9rR1k3UVBNc0JKOXdheGxJV0RZdWxIdGI3QUQzcW9ORU40OFR4TjdCMjMwdTROMGpkS243bGI0R250TVdmNUVsNHlNZjZBSUNrZmNqQ2kyY1A4azZLRjIzQ3J4TWdmeE9YODkra2Zmc2JJbk5ROXNHdm5GOTBoeTg4aWFVZS96K0V1M3c9PSJ9",
+  "vaultSalt": "8/LZwIa8GycRQ/OBZdrQ6A==",
+  "version": 4,
+  "digest": "dfb5e44d201bb650905bb0a9e291ff105b6913bfd8be6f04817cdf6791e1fb9d"
+}
