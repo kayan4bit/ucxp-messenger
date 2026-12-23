@@ -25,7 +25,7 @@
           "id": "cmxyp4bqm0026olruc8hbks7a",
           "kind": "TEXT",
           "senderId": "cmxyp3rcy001wolru7boer07m",
-          "body": "enc1:L4R81AHGMOx1QVzu:rSnYsGobKhtEw+L9dGb3Kg==:oXOcEiGU2onhS4a/MVfj4uYasHEGSPYkRTYwOLXiNehxxdE9Th8xsMO+BNbt7DDgRLSNw3uEOmVxTp0/PAay+fm27t7lmZpdaHJDlbSTMgcXy77j",
+          "body": "enc1:/UsNAYUzNr7isLfO:ufg6vaP1Yq6xm3wITUfbzQ==:ashZzpkMGP0xiQSCvk594fAlTfObrDWQoJqXdoqdXowFizKXvXIsYz9a2iayidjjy0ccWpkycmW7C2es1+/isfbtvirlzfEiP9Y=",
           "bodyFormat": "sealed-v1",
           "replyToId": null,
           "ttlSeconds": null,
@@ -34,9 +34,9 @@
       ]
     }
   ],
+  "digest": "0df7aa1c163be124c432bd782e7950cd2852e00e767ff1eba4d3b061c4e3e669",
   "kind": "team-conversations",
   "slug": "vaultworks",
   "teamId": "cmxyp3rcx001uolru0g34s0ca",
-  "version": 1,
-  "digest": "3ba0028e71721fc17e0ae087f4d105a05363736c930108e8415b1bd287a88bad"
+  "version": 1
 }
