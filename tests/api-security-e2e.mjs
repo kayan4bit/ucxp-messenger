@@ -17,7 +17,6 @@
 import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import pg from 'pg'
 import { assertTestDatabase } from './_guard.mjs'
 assertTestDatabase('api-security-e2e.mjs')
 
@@ -29,6 +28,12 @@ const RUN = Math.random().toString(36).slice(2, 8)
 
 let pass = 0
 let fail = 0
+let skipped = 0
+function skip(name, why) {
+  skipped++
+  console.log(`  skip ${name} — ${why}`)
+}
+
 function check(name, ok, detail = '') {
   if (ok) {
     pass++
@@ -41,6 +46,13 @@ function check(name, ok, detail = '') {
 
 async function db() {
   const raw = process.env.DIRECT_URL ?? process.env.DATABASE_URL
+  if (!raw || !/^postgres(ql)?:\/\//.test(raw)) return null // file store: rows are asserted over HTTP instead
+  let pg
+  try {
+    ;({ default: pg } = await import('pg'))
+  } catch {
+    return null
+  }
   const url = new URL(raw)
   const host = url.hostname
   const isSupabase =
@@ -140,9 +152,11 @@ check('register C', C.res.status === 200 || C.res.status === 201, `status ${C.re
 const meA = await call(A.j, 'GET', '/api/auth/me')
 check('A session resolves', meA.status === 200 && !!meA.json?.user?.id, `status ${meA.status}`)
 const conn = await db()
+const rowCount = async (sql, params) => (conn ? (await conn.query(sql, params)).rowCount : null)
 const aIdRow = meA.json?.user?.id
-const profileRow = await conn.query('select id from "Profile" where id = $1', [aIdRow])
-check('registration created the linked Profile row', profileRow.rowCount === 1, `rows ${profileRow.rowCount}`)
+const profileRows = await rowCount('select id from "Profile" where id = $1', [aIdRow])
+if (profileRows === null) skip('registration created the linked Profile row', 'no SQL access on this provider')
+else check('registration created the linked Profile row', profileRows === 1, `rows ${profileRows}`)
 
 // ── 2. direct conversation + member-only access ──────────────
 const bId = (await call(B.j, 'GET', '/api/auth/me')).json?.user?.id
@@ -189,12 +203,15 @@ check('B (member) can read the message', seenByB, `status ${bMsgs.status}`)
 const cId = (await call(C.j, 'GET', '/api/auth/me')).json?.user?.id
 const del = await call(C.j, 'DELETE', '/api/account', { password: 'AuditPass2026!' })
 check('C deletes their account', del.status === 200 || del.status === 204, `status ${del.status} ${del.text.slice(0, 90)}`)
-const goneUser = await conn.query('select id from "User" where id = $1', [cId])
-const goneProfile = await conn.query('select id from "Profile" where id = $1', [cId])
-const goneSessions = await conn.query('select id from "Session" where "userId" = $1', [cId])
-check('deletion removed the User row', goneUser.rowCount === 0, `rows ${goneUser.rowCount}`)
-check('deletion removed the Profile row', goneProfile.rowCount === 0, `rows ${goneProfile.rowCount}`)
-check('deletion removed the sessions', goneSessions.rowCount === 0, `rows ${goneSessions.rowCount}`)
+for (const [label, sql, params] of [
+  ['User', 'select id from "User" where id = $1', [cId]],
+  ['Profile', 'select id from "Profile" where id = $1', [cId]],
+  ['sessions', 'select id from "Session" where "userId" = $1', [cId]],
+]) {
+  const n = await rowCount(sql, params)
+  if (n === null) skip(`deletion removed the ${label}`, 'no SQL access on this provider')
+  else check(`deletion removed the ${label}`, n === 0, `rows ${n}`)
+}
 const afterDel = await call(C.j, 'GET', '/api/auth/me')
 check('C session is dead after deletion', afterDel.status === 401, `status ${afterDel.status}`)
 const relogin = await call(jar(), 'POST', '/api/auth/login', {
@@ -288,6 +305,6 @@ if (SUPABASE_URL && PUBLISHABLE) {
   console.log('  skip anon REST checks (NEXT_PUBLIC_SUPABASE_URL / _PUBLISHABLE_KEY unset)')
 }
 
-await conn.end()
-console.log(`\n${pass} passed, ${fail} failed\n`)
+if (conn) await conn.end()
+console.log(`\n${pass} passed, ${fail} failed, ${skipped} skipped\n`)
 process.exit(fail === 0 ? 0 : 1)

@@ -432,7 +432,12 @@ export async function writeMailboxFile(userId: string): Promise<void> {
       directConvs.map(async (conv) => {
         const peerId = conv.members.find((m) => m.userId !== userId)?.userId ?? null
         const rows = await db.message.findMany({
-          where: { conversationId: conv.id },
+          // The vault is git-tracked: an expired self-destruct must not be
+          // mirrored there, or its ciphertext outlives the message it was.
+          where: {
+            conversationId: conv.id,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 500,
           select: MESSAGE_SELECT,
@@ -489,7 +494,10 @@ export async function writeGroupFile(conversationId: string): Promise<void> {
         select: { keyVersion: true },
       }),
       db.message.findMany({
-        where: { conversationId },
+        where: {
+          conversationId,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 500,
         select: MESSAGE_SELECT,
