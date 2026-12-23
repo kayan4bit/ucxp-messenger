@@ -12,12 +12,11 @@ generator client {
 }
 
 datasource db {
-  // FILE-FIRST STORAGE (this deployment's choice): a local SQLite database
-  // is the transactional index. The canonical, redeploy-proof copy of every
-  // account, mailbox, group and team lives in the JSONC vault under `data/`
-  // (see src/lib/entity-store.ts) — boot hydration rebuilds this database
-  // from those files after any loss, and the vault is mirrored to git.
-  provider = "sqlite"
+  // COMPUTE STORAGE: Prisma Compute provisions a managed PostgreSQL database
+  // for the app, so the transactional index is Postgres (the durable copy of
+  // every entity still lives in the JSONC vault under `data/` — see
+  // src/lib/entity-store.ts, whose hydration rebuilds this database on boot).
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
