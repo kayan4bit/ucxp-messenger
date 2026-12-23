@@ -63,8 +63,8 @@ if (process.env.UCXP_AUTO_MIGRATE === '1') {
 //
 // On hosts whose package dir is read-only or ephemeral (ZCode cloud),
 // UCXP_PROJECT_ROOT points the app at a writable $DATA_DIR subtree; the
-// durable copy of the vault still survives because the vault-bridge mirrors
-// it to GitHub (and restores it on boot, below).
+// durable copy of the vault still survives because the pg-vault-bridge
+// mirrors it to Postgres (and restores it on boot, below).
 const storageRoot = process.env.UCXP_PROJECT_ROOT?.trim() || root
 const vaultDirs = [
   path.join(storageRoot, 'db'),
@@ -100,28 +100,26 @@ try {
   log('sealed restore skipped:', err instanceof Error ? err.message : err)
 }
 
-// ── VAULT BRIDGE — GitHub connector for stages without .git ───
-// A packaged cloud stage has no git checkout, so git-autosync idles there.
-// When .vault-remote.json (or UCXP_VAULT_TOKEN + UCXP_VAULT_REPO) is
-// present, the bridge restores the whole vault FROM GitHub before the app
-// boots (a redeploy starts with every account in place), then runs as a
-// child that mirrors vault writes back to GitHub in seconds.
-const bridgeEntry = path.join(root, 'scripts', 'vault-bridge.mjs')
-const bridgeConfigPath =
-  process.env.UCXP_VAULT_REMOTE_JSON ||
-  (existsSync(path.join(root, '.vault-remote.json')) ? path.join(root, '.vault-remote.json') : null)
-const bridgeEnv = {
+// ── PG VAULT BRIDGE — Postgres durability connector ──────────
+// When .persistence.env (or UCXP_PG_URL) is present, the bridge restores
+// the whole vault FROM Postgres before the app boots (a redeploy starts
+// with every account in place), then runs as a child that mirrors vault
+// writes back to Postgres in seconds.
+const pgBridgeEntry = path.join(root, 'scripts', 'pg-vault-bridge.mjs')
+const pgBridgeConfigured = !!process.env.UCXP_PG_URL || existsSync(path.join(root, '.persistence.env'))
+const pgBridgeEnv = {
   ...process.env,
   UCXP_VAULT_DIR: process.env.UCXP_VAULT_DIR || path.join(storageRoot, 'data'),
+  UCXP_DB_DIR: process.env.UCXP_DB_DIR || path.join(storageRoot, 'db'),
 }
-if (process.env.UCXP_VAULT_BRIDGE !== '0' && existsSync(bridgeEntry) && (bridgeConfigPath || (process.env.UCXP_VAULT_TOKEN && process.env.UCXP_VAULT_REPO))) {
-  log(`vault bridge configured — restoring the vault from GitHub before boot`)
-  const res = spawnSync(process.execPath, [bridgeEntry, '--restore'], {
+if (process.env.UCXP_PG_BRIDGE !== '0' && existsSync(pgBridgeEntry) && pgBridgeConfigured) {
+  log(`pg vault bridge configured — restoring the vault from Postgres before boot`)
+  const res = spawnSync(process.execPath, [pgBridgeEntry, '--restore'], {
     stdio: 'inherit',
-    env: bridgeEnv,
+    env: pgBridgeEnv,
     timeout: 90_000,
   })
-  if (res.status !== 0) log('vault bridge restore exited non-zero — continuing with the local vault')
+  if (res.status !== 0) log('pg vault bridge restore exited non-zero — continuing with the local vault')
 }
 
 const children = []
@@ -207,24 +205,12 @@ if (existsSync(realtimeEntry)) {
   log('mini-services/erkama-realtime not present — realtime relay disabled')
 }
 
-// ── vault git sync ───────────────────────────────────────────
-// Debounced commit+push of data/ so every account, mailbox, group and
-// team survives even a total workspace replacement (git IS the backup).
-const autosyncEntry = path.join(root, 'scripts', 'git-autosync.mjs')
-if (process.env.UCXP_GIT_SYNC === '0') {
-  log('vault git sync disabled (UCXP_GIT_SYNC=0)')
-} else if (existsSync(autosyncEntry)) {
-  launch('vault-sync', process.execPath, [autosyncEntry], { NODE_ENV: 'production' })
-} else {
-  log('scripts/git-autosync.mjs not present — vault git sync disabled')
-}
-
-// ── vault bridge (GitHub API connector — packaged/cloud stages) ──
-// Runs wherever the stage carries .vault-remote.json but no .git: it
-// pulls remote vault commits and pushes local ones via the GitHub REST
-// API, keeping the live site and the operator machine in lockstep.
-if (process.env.UCXP_VAULT_BRIDGE !== '0' && existsSync(bridgeEntry) && (bridgeConfigPath || (process.env.UCXP_VAULT_TOKEN && process.env.UCXP_VAULT_REPO))) {
-  launch('vault-bridge', process.execPath, [bridgeEntry], bridgeEnv)
+// ── pg vault bridge (Postgres connector — packaged/cloud stages) ──
+// Runs wherever the host carries .persistence.env / UCXP_PG_URL: it
+// mirrors vault writes into Postgres and adopts remote changes, keeping
+// the live site and every other host in lockstep.
+if (process.env.UCXP_PG_BRIDGE !== '0' && existsSync(pgBridgeEntry) && pgBridgeConfigured) {
+  launch('pg-vault-bridge', process.execPath, [pgBridgeEntry], pgBridgeEnv)
 }
 
 // ── proxy ────────────────────────────────────────────────────

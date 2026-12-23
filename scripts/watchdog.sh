@@ -6,8 +6,8 @@
 #   - a running next process is left alone (even while compiling);
 #   - a restart only happens when no next dev process exists;
 #   - before restarting it clears stale wrapper processes.
-# ALSO supervises the live→workspace auto-sync daemon (auto-sync-live.mjs):
-# every live signup lands in the workspace DB within a minute, so a
+# ALSO supervises the pg-vault-bridge daemon: every live signup lands in
+# Postgres within seconds (and back into the workspace vault), so a
 # redeploy can never wipe an account made on the live site.
 LOG=/home/z/my-project/watchdog.log
 
@@ -30,11 +30,11 @@ if ! flock -n 9; then
 fi
 
 start_auto_sync() {
-  log "no auto-sync daemon -> starting git-autosync.mjs (vault git mirror)"
+  log "no pg-vault-bridge daemon -> starting pg-vault-bridge.mjs (encrypted vault <-> Postgres mirror)"
   # 9>&- is CRITICAL: without it the daemon inherits THIS watchdog's lock fd
   # and keeps the flock alive after the watchdog dies — permanently wedging
   # every future watchdog start (observed live 2026-11-23).
-  setsid nohup node scripts/git-autosync.mjs 9>&- </dev/null >> .zscripts/auto-sync-live.log 2>&1 &
+  setsid nohup node scripts/pg-vault-bridge.mjs 9>&- </dev/null >> .zscripts/pg-vault-bridge.log 2>&1 &
 }
 
 fails=0
@@ -44,20 +44,12 @@ while true; do
   chmod 700 /home/z/my-project/db/sync 2>/dev/null
   chmod 600 /home/z/my-project/db/sync/sync-token /home/z/my-project/db/sync/vapid.json 2>/dev/null
 
-  # 0) Auto-sync daemon supervision — a live signup must ALWAYS be pulled
-  #    into the workspace vault (durability loop). Restart when absent.
+  # 0) pg-vault-bridge supervision — a live signup must ALWAYS reach
+  #    Postgres (durability loop) and remote changes must land here.
+  #    Restart when absent and the connector is configured.
   #    (pgrep must match what start_auto_sync actually launches.)
-  if ! pgrep -f "git-autosync.mjs" >/dev/null 2>&1; then
+  if [ -f /home/z/my-project/.persistence.env ] && ! pgrep -f "pg-vault-bridge.mjs" >/dev/null 2>&1; then
     start_auto_sync
-  fi
-
-  # 0b) Vault-bridge supervision — the GitHub REST connector against the
-  #     dedicated `vault` branch (bidirectional: local vault writes reach
-  #     GitHub in seconds, remote vault commits land here in seconds). Same
-  #     fd discipline as start_auto_sync (9>&- keeps the lock fd out).
-  if [ -f /home/z/my-project/.vault-remote.json ] && ! pgrep -f "vault-bridge.mjs" >/dev/null 2>&1; then
-    log "no vault-bridge daemon -> starting (encrypted vault <-> GitHub 'vault' branch)"
-    setsid nohup node scripts/vault-bridge.mjs 9>&- </dev/null >> .zscripts/vault-bridge.log 2>&1 &
   fi
 
   # 1) Is the HTTP upstream responding at all? (any code = alive)
