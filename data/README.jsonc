@@ -1,0 +1,45 @@
+// ── UCXP MESSENGER VAULT ────────────────────────────────────────
+// data/ is the FILE-FIRST storage root: every account, mailbox, group
+// and team lives here as human-readable JSONC (JSON + comments) that
+// is mirrored to git — so storage survives redeploys by construction.
+//
+//   users/<handle>/identity.jsonc       the account row (created at
+//                                       sign-up — every new user gets
+//                                       their own folder on this machine)
+//   users/<handle>/mailbox.jsonc        contacts + DIRECT conversations
+//                                       + last 500 ciphertext messages
+//   groups/<conversationId>.jsonc       group conversations (E2EE)
+//   teams/<slug>/team.jsonc             the team row (created at team
+//                                       sign-up — separate identity
+//                                       universe, separate folder)
+//   teams/<slug>/members.jsonc          members, roles, credentials
+//   teams/<slug>/conversations.jsonc    channels + members + messages
+//   index.jsonc                         handle → id registry
+//
+// E2EE INVARIANT: message content is NEVER plaintext in these files.
+// Consumer DMs are client-side AES-256-GCM ciphertext (X3DH + ratchet);
+// vault blobs are password-sealed client-side; team bodies are sealed
+// server-side with the deployment key ('sealed-v1' rows).
+//
+// DO NOT hand-edit: every file carries a SHA-256 digest over its
+// canonical body; tampering is detected and the file is ignored at
+// boot hydration. Hydration is CREATE-ONLY: live rows are never
+// overwritten from these files — they only rebuild what a database
+// loss removed.
+{
+  "notice": "This registry file describes the vault layout. Entity files are written by src/lib/entity-store.ts and mirrored to git by scripts/git-autosync.mjs.",
+  "format": "ucxp-vault-1",
+  "layout": {
+    "users": "data/users/<handle>/{identity,mailbox}.jsonc",
+    "groups": "data/groups/<conversationId>.jsonc",
+    "teams": "data/teams/<slug>/{team,members,conversations}.jsonc"
+  },
+  "guarantees": [
+    "every new user gets a folder at sign-up and sign-in",
+    "every team gets its own separate folder at team creation",
+    "message bodies are end-to-end encrypted ciphertext only",
+    "atomic writes: <path>.tmp then rename — no torn files",
+    "digest-tamper-evident; hydration is create-only",
+    "git-mirrored so redeploys never lose an account"
+  ]
+}
