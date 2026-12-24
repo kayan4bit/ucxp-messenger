@@ -1,6 +1,77 @@
 @import 'tailwindcss';
 
 /* ═══════════════════════════════════════════════════════════════
+   ERK DESIGN SYSTEM — the missing backing (fix: "UI too clear").
+   The messenger's interactive surfaces (GIF picker, modals, toasts,
+   scanners, key shield, chat chips) use the erk-* utility vocabulary
+   — which previously had ZERO CSS backing: every bg-erk-surface /
+   border-erk-line / text-erk-dim generated nothing, panels rendered
+   transparent and unreadable, scrollbars and entrance animations
+   never fired. This block gives the whole vocabulary a live backing
+   mapped onto the SAME theme tokens the 42 skin blocks drive, so
+   every utility resolves in every skin:
+     erk        → accent (--blue)      erk-bg     → page fill (--solid)
+     erk-surface→ --card-strong        erk-fg     → --ink
+     erk-dim    → --muted              erk-bright → --ink
+     erk-line   → --edge               erk-red    → fixed #D71921
+     erk-ok     → --green              erk-accent → --blue
+     erk-invert → --ink (fg: --solid)  erk-glyph  → --faint
+   ═══════════════════════════════════════════════════════════════ */
+@theme inline {
+  --color-erk: var(--blue);
+  --color-erk-bg: var(--solid);
+  /* Modal/picker/toast surfaces must be FULLY opaque (--solid), not the
+     92% glass card: over a busy chat background the glass panel let
+     page content bleed through (VLM-verified: "ucxp MESSENGER" logo and
+     contact rows visible through the GIF picker) and the close button
+     washed out. Solid = readable everywhere, still themed per skin. */
+  --color-erk-surface: var(--solid);
+  --color-erk-fg: var(--ink);
+  --color-erk-dim: var(--muted);
+  --color-erk-bright: var(--ink);
+  --color-erk-line: var(--edge);
+  --color-erk-red: #D71921;
+  --color-erk-ok: var(--green);
+  --color-erk-accent: var(--blue);
+  --color-erk-invert: var(--ink);
+  --color-erk-invert-fg: var(--solid);
+  --color-erk-glyph: var(--faint);
+}
+
+/* Plain --erk-* custom properties for var()/color-mix() references in
+   component inline styles. --erk-red is the stable semantic error color;
+   --erk-accent-override defaults to the accent and any skin block may
+   override it on html[data-theme='…']. */
+:root {
+  --erk-red: #D71921;
+  --erk-accent-override: var(--blue);
+  --erk-shadow: 0 8px 28px rgba(24, 46, 82, 0.14);
+  --erk-fg: var(--ink);
+  --erk-bg: var(--solid);
+}
+
+/* Entrance animations the interactive surfaces rely on. */
+@keyframes erk-fade-up {
+  from { opacity: 0; transform: translateY(10px) scale(0.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.erk-fade-up { animation: erk-fade-up 0.26s ease-out both; }
+.erk-modal-in {
+  animation: erk-fade-up 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+/* Themed slim scrollbars for the picker/list surfaces (30 usages). */
+.erk-scroll { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
+.erk-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.erk-scroll::-webkit-scrollbar-track { background: transparent; }
+.erk-scroll::-webkit-scrollbar-thumb {
+  background: var(--scroll);
+  border-radius: 999px;
+}
+.erk-scroll::-webkit-scrollbar-thumb:hover { background: var(--edge-bright); }
+
+/* ═══════════════════════════════════════════════════════════════
    UCXP MESSENGER — LIQUID GLASS DESIGN SYSTEM
    Pixel-exact implementation of the Figma frames
    (K2i9mRpZYKtBh9KA6vYrBu · Messages / Calls / Privacy /

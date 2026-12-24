@@ -17,7 +17,7 @@ import {
 import { parseSettings, RegisterBody, AuthPayload } from '@/lib/contracts'
 import { appendKeyTransparency } from '@/lib/auth'
 import { signalAccount } from '@/lib/account-durability'
-import { writeUserFile, writeMailboxFile } from '@/lib/entity-store'
+import { writeUserFileStrict, writeMailboxFile } from '@/lib/entity-store'
 import { ensureProfile } from '@/lib/profile'
 import { db, assertDatabaseConfigured } from '@/lib/db'
 
@@ -201,8 +201,23 @@ export async function POST(req: NextRequest) {
     // boot reconcile replays the signal and the login keeps working.
     await signalAccount(user, 'REGISTER', { force: true })
     // ── ENTITY-STORE mirror — the full user row on disk (tier 1) ──
-    await writeUserFile(user.id)
+    // STRICT + rollback: an account whose identity.jsonc never landed
+    // is DOOMED on the next restore (a live account was observed with
+    // a mailbox but no identity — it could not survive a redeploy).
+    // If the vault mirror cannot be verified, undo the half-created
+    // account and fail the request loudly — the client retries and
+    // no user is ever handed a login that evaporates.
+    try {
+      await writeUserFileStrict(user.id)
+    } catch (mirrorErr) {
+      console.error('[REGISTER] identity mirror failed — rolling back half-created account', mirrorErr)
+      await db.user.delete({ where: { id: user.id } }).catch(() => {})
+      await db.accountLedger.deleteMany({ where: { userId: user.id } }).catch(() => {})
+      throw new HttpError(500, 'STORAGE FAILURE DURING SIGN-UP — PLEASE TRY AGAIN')
+    }
     // ── MAILBOX mirror — encrypted mailbox file (tier 2) exists from birth ──
+    // Best-effort: the mailbox regenerates from database rows on the next
+    // login/mutation; the identity file above is the durable anchor.
     await writeMailboxFile(user.id)
 
     const rememberMe = body.rememberMe === true

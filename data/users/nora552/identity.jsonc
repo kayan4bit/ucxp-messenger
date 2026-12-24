@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// users/nora552/identity.jsonc · format v4 · written 2026-12-22T15:17:07.738Z
+// users/nora552/identity.jsonc · format v4 · written 2026-12-24T16:42:18.342Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
