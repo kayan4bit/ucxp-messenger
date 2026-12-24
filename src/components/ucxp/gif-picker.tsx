@@ -172,7 +172,7 @@ export default function GifPicker({
       {/* grid */}
       <div
         ref={scrollRef}
-        className="mt-3 max-h-[44vh] overflow-y-auto border-t border-erk-line bg-erk-bg/60 px-3 py-3"
+        className="erk-scroll mt-3 max-h-[44vh] overflow-y-auto border-t border-erk-line bg-erk-bg px-3 py-3"
       >
         {error ? (
           <div className="py-8 text-center text-[13px] font-semibold text-erk-dim">{error}</div>

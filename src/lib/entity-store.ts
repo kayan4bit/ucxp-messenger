@@ -400,6 +400,36 @@ export async function writeUserFile(userId: string): Promise<void> {
 }
 
 /**
+ * STRICT variant for sign-up: the identity file is the account's
+ * durability anchor — an account created without it cannot survive a
+ * vault restore (observed live: a half-written account with a mailbox
+ * but no identity.jsonc vanished on the next redeploy). One retry,
+ * then a verification read; failures PROPAGATE so the caller can undo
+ * the half-created account instead of handing out a doomed login.
+ */
+export async function writeUserFileStrict(userId: string): Promise<void> {
+  if (!diskMirrorEnabled()) return
+  const user = await db.user.findUnique({ where: { id: userId } })
+  if (!user) throw new Error(`writeUserFileStrict: user ${userId} vanished before its vault write`)
+  const space = userSpaceName(user.username, user.id)
+  const rel = `users/${space}/identity.jsonc`
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await writeUserFile(userId)
+    const p = join(userSpacePath(user.username, user.id), 'identity.jsonc')
+    if (existsSync(p)) {
+      try {
+        const written = JSON.parse(stripJsonc(readFileSync(p, 'utf8')))
+        if (written && written.id === userId && written.username === user.username) return
+      } catch {
+        /* fall through to retry */
+      }
+    }
+    console.error(`[ENTITY-STORE] identity mirror attempt ${attempt} failed for ${userId}`)
+  }
+  throw new Error(`IDENTITY MIRROR FAILED for users/${rel} — account is not durable, refusing sign-up`)
+}
+
+/**
  * Sign-up / sign-in hook: guarantees the user's own folder exists on
  * this machine even before any other mutation mirrors it.
  */

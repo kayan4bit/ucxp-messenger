@@ -1,0 +1,83 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/memo/mailbox.jsonc · format v2 · written 2026-12-24T16:31:45.068Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "contacts": [],
+  "conversations": [
+    {
+      "id": "cmy1s327c002hqi0xdf3ulqek",
+      "peerId": "cmy1rxulb000eqi0xot28nylp",
+      "name": null,
+      "messages": [
+        {
+          "id": "cmy1s3lsz002qqi0xi5hx72jr",
+          "kind": "TEXT",
+          "senderId": "cmy1rxulb000eqi0xot28nylp",
+          "ciphertext": "E4:BFqtHFkkONRCJz7QG6acCqHYS9+i5Wq7/TTyFGmfc9xWlb8ln6dzLRP2ulKnSqbVRY8sdcOHlMDURy3Xh1/2P2QrFS0kiocnuuf4+CUKfQEaz4LVmEFJ5Q==",
+          "iv": "c56ocjqimzBAj+OF",
+          "signature": "Pnt5MWQ4jGO4ciLuYo2ioJIUNyfE2ja4lvv9wzmtLDWAnVAqAQ+CbFgNXNFsQCOxsp9qEvmxZv9sTePJHnTRqQ==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-24T16:31:13.188Z"
+        },
+        {
+          "id": "cmy1s3v41002uqi0xob4vxgfw",
+          "kind": "TEXT",
+          "senderId": "cmy1rxulb000eqi0xot28nylp",
+          "ciphertext": "E4:BI+Zaqz46SauGka6sE9k2nADx0s4RRB6T/twenI/XtTZIhpEiOuaKBtQX8HBEHW2+Yd+2njO8DtPgrSZ6vcIBqbKjcIjhJ/6TvBI6MYpYhpvw0Z9l9UndYetWDbYbSMohyIFxQ==",
+          "iv": "L3TlsfuQqT88qjMp",
+          "signature": "KkK6ew5BMBgM5izeEgzFX5Q6zssrcPdHpNYg3qLmswACnD2rxMn0Eq1O2sj1pExTj+A75jsBhRAGDKcGtsnW8Q==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-24T16:31:25.250Z"
+        },
+        {
+          "id": "cmy1s3zq3002yqi0x9lf14jmf",
+          "kind": "TEXT",
+          "senderId": "cmy1s2psi001qqi0xjleec3bb",
+          "ciphertext": "E4:BDcdTI9PrybhiLswMHA2tIunuKtks5QoNJ9CMyp8WxPiwAdQhmrUkxcRyfsdnQEJQJ5qI1mtoY70Ku7nWSg3oZMI4qw7CkRdTGZ1sBCNgAH8TusX7le9HA==",
+          "iv": "BWseipwBdaE+i2U0",
+          "signature": "jSOtCNu6gsHGf5JD+l6Qg+3r6XZTMiTPFfbzYIj6Ffw6n9qQIqCm2moH17byvLrWj587CcwOxJxqeyLcms7Gxg==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-24T16:31:31.228Z"
+        },
+        {
+          "id": "cmy1s46lq0032qi0xhhgzfj3b",
+          "kind": "TEXT",
+          "senderId": "cmy1rxulb000eqi0xot28nylp",
+          "ciphertext": "E4:BJNMayLJ+cniWE4PkdoG3zZdC7ZEEOJLmg1YBGd+0B4YMuHaA5TEPfonJ1m+N8lb+WkzxEcSHDrd7uW4fJdW6b075FJZP1gEnqS5R7IlmFWBp04PJohyE+U82YY=",
+          "iv": "x/dDL2Bj34skJ7pu",
+          "signature": "WFoC3mSRoDNzKVOsDc6Zlg6fXiJDBVfF3rbrdhAYqjndfnDGe9snlS/c5O9oZgiKHPn1UYbV6wcuzb6eYhwb9g==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-24T16:31:40.142Z"
+        },
+        {
+          "id": "cmy1s4aec0036qi0xysj3l2u1",
+          "kind": "TEXT",
+          "senderId": "cmy1rxulb000eqi0xot28nylp",
+          "ciphertext": "E4:BF8ThqTXqyHrbXIjsf07610a75cBaW1kmGPR/XaNNvXdRInMOw4ORZfJnIbj47Fvt0TDwjvRi547ZytiiAkuGZoe7a4F8EFj4cFuybOfGKkMrvW5GdUOUw==",
+          "iv": "QrwyqKnfR2JXY3QE",
+          "signature": "aFS3JRy2Q+JNc655Xa2+4atWx2KPzGWa5AkPOtF9RRrQnMv9pPihSUPKq5DeHBGpuU5wcSP/5mNjzGhgBCfmeg==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-24T16:31:45.060Z"
+        }
+      ]
+    }
+  ],
+  "kind": "mailbox",
+  "userId": "cmy1s2psi001qqi0xjleec3bb",
+  "username": "memo",
+  "version": 2,
+  "digest": "c954e830c261c55b5d4b08ebd1bfb8edb40e4b7ef5a78a16de063d61456cc2f1"
+}

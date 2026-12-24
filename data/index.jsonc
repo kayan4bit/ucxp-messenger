@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// index.jsonc · format v1 · written 2026-12-23T11:24:49.217Z
+// index.jsonc · format v1 · written 2026-12-24T16:58:13.803Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -8,36 +8,16 @@
   "kind": "index",
   "teams": {
     "vaultworks": "cmxyp3rcx001uolru0g34s0ca",
-    "ucxp": "cmxztns4d0015mc0u41dmp21r",
-    "auditqd190x": "cmy01gn2f0014qe0bclqv54sr",
-    "audit2qd190x": "cmy01gnv6001lqe0b7cguppe2",
-    "acmemy01gq9y0": "cmy01gqd5001wqe0bd8fz9bas",
-    "globexmy01gtac1": "cmy01gthq002tqe0bza08811c"
+    "ucxp": "cmxztns4d0015mc0u41dmp21r"
   },
   "users": {
     "avalaurent": "cmxyuahoc0006ps0p9gcrz599",
     "benokafor": "cmxyubuwn000xps0p4c3dz7az",
     "nora552": "cmxyukmc0003hps0pms8xhpr4",
-    "liveuser78": "cmxzw45sr0008rp0vslfacvne",
-    "timetest72": "cmxzwtl6d000zq70v4zcn5e5o",
-    "finalcheck": "cmxzwpepg0008q70vj9hn33yx",
     "probe78": "cmy0000mz0004r60vtjtpx5z1",
-    "probe95054": "cmy0118e70008sc0vkp6j5n6j",
-    "uitest1223": "cmy0150ek000lq10vm9jamfro",
-    "aaqd190x": "cmy01gjsn0006qe0b8ti1apj6",
-    "bbqd190x": "cmy01gjxi000dqe0bfqu8lfjx",
-    "userbmy01gtsn3": "cmy01gtw0003bqe0bnojsg82z",
-    "usercmy01gtwn4": "cmy01gu1w003iqe0bmr5ixh3v",
-    "rva1icrb": "cmy01icuc0046qe0bltxzhzlg",
-    "rvb1icrb": "cmy01iczc004dqe0b3qogmtgt",
-    "rva1iqwj": "cmy01iqzi004qqe0bmus9f4r7",
-    "rvb1iqwj": "cmy01ir4o004xqe0b06sv57yh",
-    "rva1lbck": "cmy01lbfl005aqe0bl5oaz94q",
-    "rvb1lbck": "cmy01lbkc005hqe0bvevvr2m2",
-    "maoqdvq4": "cmy01pjl8005uqe0bbbg3keuz",
-    "mboqdvq4": "cmy01pjqc0061qe0baznjiy1q",
-    "mcoqdvq4": "cmy01ppys006oqe0b2hk6c5wl"
+    "ucxpproject": "cmy1rxulb000eqi0xot28nylp",
+    "memo": "cmy1s2psi001qqi0xjleec3bb"
   },
   "version": 1,
-  "digest": "153be2d64e5f12932a03dc3ae4b2ffd12782e7ddc3d83c8539e85bd74c5477e8"
+  "digest": "85fd6387d4ee8406b2791a72c0174be3a73e3a3e378e7c2d0da51fa35311ef53"
 }
