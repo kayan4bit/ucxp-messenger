@@ -24,6 +24,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useErkama } from '@/lib/store'
+import { setBadgeMasked } from '@/lib/notify'
 
 const BLUR_MS = 900 // how long the strike banner stays after a hotkey strike
 const MASKED_TITLE = '●●●●●● — UCXP'
@@ -36,7 +37,6 @@ export function ScreenShield() {
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   /** True while the window is unfocused — the veil may never lift in this state. */
   const unfocusedRef = useRef(false)
-  const titleRef = useRef<string>('')
 
   /** Lift the veil ONLY if the window currently has focus. */
   const liftIfFocused = useCallback(() => {
@@ -103,16 +103,14 @@ export function ScreenShield() {
     }
 
     // ── Title masking while veiled (tab strip / taskbar privacy) ──
-    if (!titleRef.current) titleRef.current = document.title
-    const applyTitle = () => {
-      document.title = veiled ? MASKED_TITLE : titleRef.current || MASKED_TITLE
-    }
+    // SINGLE SOURCE OF TRUTH: the unread-badge module (notify.ts) owns
+    // document.title; the shield only toggles the mask flag there.
+    setBadgeMasked(veiled, MASKED_TITLE)
 
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('blur', onBlur)
     window.addEventListener('focus', onFocus)
     window.addEventListener('keydown', onKey, { capture: true })
-    applyTitle()
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
@@ -120,7 +118,7 @@ export function ScreenShield() {
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('keydown', onKey, true as unknown as EventListenerOptions)
       for (const t of timers.current) clearTimeout(t)
-      document.title = titleRef.current || 'UCXP MESSENGER'
+      setBadgeMasked(false)
     }
   }, [enabled, liftIfFocused, logLocalSystemEvent, veiled])
 

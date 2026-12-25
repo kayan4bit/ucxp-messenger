@@ -50,6 +50,7 @@ import {
 import { api } from '@/lib/api'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
+import { setBadgeMasked } from '@/lib/notify'
 import { decimalSAS, emojiSAS } from '@/lib/e2ee/core'
 import {
   contactFragOf,
@@ -3226,7 +3227,7 @@ export function ScreenShield() {
   const timers = React.useRef<ReturnType<typeof setTimeout>[]>([])
   /** True while the window is unfocused — the veil may never lift in this state. */
   const unfocusedRef = React.useRef(false)
-  const titleRef = React.useRef<string>('')
+  const titleRef = React.useRef<string>('') // kept for API compat (title now owned by notify.ts)
 
   /** Lift the veil ONLY if the window currently has focus. */
   const liftIfFocused = React.useCallback(() => {
@@ -3295,16 +3296,17 @@ export function ScreenShield() {
     }
 
     // ── Title masking while veiled (tab strip / taskbar privacy) ──
-    if (!titleRef.current) titleRef.current = document.title
-    const applyTitle = () => {
-      document.title = veiled ? SHIELD_MASKED_TITLE : titleRef.current || SHIELD_MASKED_TITLE
-    }
+    // SINGLE SOURCE OF TRUTH: the unread-badge module (notify.ts) owns
+    // document.title; the shield only toggles the mask flag there. Writing
+    // document.title directly from here used to FIGHT the badge writer —
+    // an incoming message un-veiled the mask, and the stale one-shot ref
+    // froze a pre-badge title after lifting.
+    setBadgeMasked(veiled, SHIELD_MASKED_TITLE)
 
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('blur', onBlur)
     window.addEventListener('focus', onFocus)
     window.addEventListener('keydown', onKey, { capture: true })
-    applyTitle()
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
@@ -3312,7 +3314,9 @@ export function ScreenShield() {
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('keydown', onKey, true as unknown as EventListenerOptions)
       for (const tm of timers.current) clearTimeout(tm)
-      document.title = titleRef.current || 'UCXP MESSENGER'
+      // Unmount (logout/phase change): lift the mask — the badge module
+      // re-applies the current unread title on its next write.
+      setBadgeMasked(false)
     }
   }, [enabled, liftIfFocused, logLocalSystemEvent, veiled])
 

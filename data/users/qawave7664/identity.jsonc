@@ -1,0 +1,27 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// users/qawave7664/identity.jsonc · format v4 · written 2026-12-25T19:41:04.593Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "accent": "#D71921",
+  "avatar": null,
+  "bannedReason": null,
+  "bio": null,
+  "createdAt": "2026-12-25T19:41:04.576Z",
+  "displayName": "QA Wave",
+  "id": "cmy3ebm4g000cr4zafb52unt1",
+  "keyBackupBlob": null,
+  "kind": "identity",
+  "passwordHash": "scrypt2$32768$8$1$5e1d7f860c6dac4528556aaf94368597$8852995c6c9f9d2d056515efe9e11cb8f73ed70fd4101cfb8e2237e752297112668fac2423b30c7a7fec81da21024f381936175250806cc9bb2d511f4d57cbc7",
+  "publicIdentityKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"uCP4bwZ8Hu7ZISq2GnArofD5J1YtvlIzeUvwnc-_gTo\",\"y\":\"TSe0B2aSlzRxz-Bc7IVOXbDI817u7ZLs3Dd-RkTrsIk\"}",
+  "settings": null,
+  "signingPublicKey": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"vCU_QHXGKREHRiuNZ4kEma0AWoTOWDrbOCc3o4nNq_c\",\"y\":\"GgaeqkCbXrh1mCOl8WYH79Kx2ZJPJxOggsDo9x-fFMc\"}",
+  "status": "ACTIVE",
+  "username": "qawave7664",
+  "vaultBlob": "eyJ2IjoxLCJpdGVycyI6NjAwMDAwLCJpdiI6IkNlOE4yeEw5Zkk2RkNUZWYiLCJjdCI6IklXMEZrcVF6WGNFU0ZiRWFrdjl0YnloM0ozT3BIWHJTMHBaU1B5QWViVjhUcUhSN2tqdTIzS24yMFo5UForYXhLRCtxeU8zNWNqT3A4NVNJU1BvbGxsR2tsWFZzZ2dONHNwWUJySXVCNmNiNW5WVnBGbVp0T09VQ1VVanY0U1drNmcvUUFaTlgvVndIVVRkelBwTHNZUW4xZ2lGZnF3UForZ2V2eTU3cnhMYkFTRGRMT0NjeEFWc2VCL1JZU01kR0l4elNTR3Vtanl0SG1GRGcvV1p2ZTg4TkNtSm9JeU5mU2pzQ2JMKzJwL2lOYlV2VEVFSVRPUlZ3OEMyRnJEUlczQnhJV2xHQWxZR0VHZENnWmllUDV6SlVvTHZtQmFpMFJtS3BjZ1A1UE5QdStRdFYydHZWOG9nSVJlNnNLaHFrYll2R2Mrb0xNeUZtL0JzUk5obS91KzFoemJqeStxR2JoVDNlemlhTTJvY1Z3bjdtQzJ6R1JyWmpGS0pyQUIzYzY0QjRlMTVOODNQbStCTEJoL2d1NmVZSDEvZHpaYkEyTHBIQkFQTW1zc3lIVzVWVXZ2OTBzZlpNVmdiTzMxOWFTRDdXdC90TGVNSXV5d21VaDZtOHB5MW1YT3RTM0hhbVZLanlFQmNaVDdDajUwYWo4ZURlbVZJdTROODFxeUpyeGhOT25PZHRFSHRPdGJtTXY1L0g4YjRGWEdzQXVUdTZsaFZ6eVRyckRYK2pwYzMzclRXSnk1Z2dKKzZlalhoMDlqeDdrVXcxeFVkVU5kVmxzc0U1QzBKT2dWcTNhcithOFJ2L3o5clk2OXhCVWFRcWw1TG1lYUFQZXZDZE16Z1VieEkvOEE9PSJ9",
+  "vaultSalt": "3Ool97Tm9GwWuYsjkNjw4w==",
+  "version": 4,
+  "digest": "9f634e9cc96e0fd9f5091724afa79862918a02e73df3b8753497de476f66fc7a"
+}

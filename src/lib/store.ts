@@ -559,6 +559,8 @@ interface ErkamaState {
   /** UCXP-MEGOLM-v2 receiver cursors (per conversation|sender|salt). */
   ratchetIn: RatchetInMap
   cipherLog: CipherEnvelope[]
+  /** Send-later outbox — client-side only, per-account persistence. */
+  scheduled: ScheduledSend[]
   toasts: Toast[]
   glyph: { pattern: GlyphPattern; ts: number } | null
   /** Personal address book — pulled live from the user's own DB rows. */
@@ -684,6 +686,22 @@ interface ErkamaState {
     who: 'me' | 'them',
     note: string,
   ) => Promise<boolean>
+  /** Poll governance — the AUTHOR closes voting with a metadata-grade
+   *  SIGNAL envelope ({t:'pollclose', qid}); every client freezes the tally. */
+  sendPollClose: (qid: string) => Promise<boolean>
+
+  // ── SCHEDULED MESSAGES (send-later outbox) ──
+  /** Queue a TEXT message to be sealed + sent at `sendAt` (epoch ms).
+   *  Client-side only: the server learns NOTHING until dispatch time —
+   *  scheduled content stays on this device, encrypted at rest under the
+   *  same threat model as drafts, wiped on logout / panic wipe. */
+  scheduleMessage: (convId: string, text: string, sendAt: number, replyToId?: string | null) => boolean
+  /** Cancel a queued send before it dispatches. */
+  cancelScheduled: (id: string) => void
+  /** Force-dispatch one queued item immediately (send-now button). */
+  sendScheduledNow: (id: string) => void
+  /** Dispatch every queued item whose sendAt has passed (ticker + focus). */
+  dispatchDueScheduled: () => Promise<void>
 
   // ── QR LINK (scan-to-sign-in device pairing, UCXP-LINK-v1) ──
   /** TRUSTED device: approve a scanned code and deliver the ECIES-sealed
@@ -858,6 +876,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   statusesLoading: false,
   statusAudience: [],
   notifications: [],
+  // SCHEDULED MESSAGES — loaded from the per-account outbox at auth.
+  scheduled: [],
   liveStats: null,
 
   // ── PRIVACY CENTER ───────────────────────────────────────
@@ -1141,6 +1161,21 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       /* best effort */
     }
     disconnectRealtime()
+    // CALL TEARDOWN — WebRTC media does NOT ride the realtime socket:
+    // disconnectRealtime() killed the socket but an ACTIVE CALL kept its
+    // getUserMedia tracks + peer connections hot through logout (mic/cam
+    // LED stayed on with nobody in the app). Mirror lockNow: end any call
+    // phase before the vault seals.
+    try {
+      const { useCall } = await import('@/lib/calls')
+      const callPhase = useCall.getState().phase
+      if (callPhase !== 'idle') {
+        if (callPhase === 'ringing-in') await useCall.getState().declineCall()
+        else await useCall.getState().hangup('LOGOUT')
+      }
+    } catch {
+      /* call engine unavailable — nothing to tear down */
+    }
     clearVault()
     // Reload-logout fix cleanup: the persisted session token must die with
     // the session (both the sealed store and the in-memory Bearer header).
@@ -1188,12 +1223,17 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     if (myId) {
       try {
         window.localStorage.removeItem(`ucxp.drafts.${myId}`)
+        // Scheduled sends are drafts with a timer — same privacy wipe.
+        window.localStorage.removeItem(`ucxp.scheduled.${myId}`)
       } catch {
         /* ignore */
       }
     }
     clearUnreadBadge()
     revokeAllMediaBlobUrls()
+    // Stale typing timers must not fire against the NEXT login's state.
+    for (const t of typingTimeouts.values()) clearTimeout(t)
+    typingTimeouts.clear()
     set((s) => ({
       phase: 'auth',
       me: null,
@@ -1213,6 +1253,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       ratchetIn: {},
       cipherLog: [],
       realtimeOk: false,
+      scheduled: [],
       contacts: [],
       statuses: [],
       statusThreads: {},
@@ -1225,6 +1266,17 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       // true. Both flags now reset with the rest of the session state.
       convPrefs: EMPTY_PREFS,
       convPrefsLoaded: false,
+      // Cross-account residue sweep (audit wave 3): the directory, privacy
+      // center state and security-event glyphs are PER-ACCOUNT — account B
+      // must never see account A's contacts, block list or glyph overlays.
+      users: {},
+      privacyServer: null,
+      privacyClient: { ...DEFAULT_CLIENT_PREFS },
+      privacyLoaded: false,
+      blockedIds: [],
+      bannedReason: null,
+      glyph: null,
+      bootError: null,
       toasts: s.toasts,
     }))
   },
@@ -1291,6 +1343,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       statusThreads: {},
       statusAudience: [],
       realtimeOk: false,
+      // Lock must be a real seal: the send-later outbox leaves with the keys.
+      scheduled: [],
     }))
     st.pushToast('info', 'APP LOCKED — VAULT SEALED')
   },
@@ -1329,6 +1383,18 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     try {
       await api.deleteAccount({ password })
       disconnectRealtime()
+      // CALL TEARDOWN — same reason as logout(): an active call's media
+      // tracks do not ride the socket and must not survive the wipe.
+      try {
+        const { useCall } = await import('@/lib/calls')
+        const callPhase = useCall.getState().phase
+        if (callPhase !== 'idle') {
+          if (callPhase === 'ringing-in') await useCall.getState().declineCall()
+          else await useCall.getState().hangup('ACCOUNT DELETED')
+        }
+      } catch {
+        /* call engine unavailable */
+      }
       clearVault()
       lsRemoveUser(LS_ROOMKEYS_BASE, get().me?.id)
       lsRemoveUser(LS_VERIFIED_BASE, get().me?.id)
@@ -1351,6 +1417,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
         // Drafts die with the account (audit 6-b #3).
         try {
           window.localStorage.removeItem(`ucxp.drafts.${wipedId}`)
+          // Scheduled sends die with the account too.
+          window.localStorage.removeItem(`ucxp.scheduled.${wipedId}`)
         } catch {
           /* ignore */
         }
@@ -1386,6 +1454,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
         ratchetIn: {},
         cipherLog: [],
         realtimeOk: false,
+        scheduled: [],
         contacts: [],
         statuses: [],
         statusThreads: {},
@@ -1394,6 +1463,15 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
         // AUDIT FIX (cross-account leak): same convPrefs reset as logout().
         convPrefs: EMPTY_PREFS,
         convPrefsLoaded: false,
+        // Same residue sweep as logout(): directory + privacy center state
+        // belong to the deleted account, not to the next one.
+        users: {},
+        privacyServer: null,
+        privacyClient: { ...DEFAULT_CLIENT_PREFS },
+        privacyLoaded: false,
+        blockedIds: [],
+        glyph: null,
+        bootError: null,
         toasts: s.toasts,
       }))
       get().pushToast('ok', 'ACCOUNT WIPED')
@@ -1490,14 +1568,27 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       }))
     }
     try {
+      // RACE GUARD — capture the wall-clock moment BEFORE the fetch. A
+      // socket-delivered message that lands while we await must not be
+      // wiped by the wholesale server-list replace (the reconnect resync
+      // used to delete just-delivered messages until the next resync).
+      const fetchStartedAt = Date.now()
       const { messages } = await api.messages(id)
+      const serverIds = new Set(messages.map((m) => m.id))
+      // Local messages that arrived DURING the fetch (socket path) are
+      // kept — the server snapshot predates them. Older local-only ids are
+      // retracted/deleted server-side and must NOT resurrect.
+      const inFlight = (get().threads[id]?.messages ?? []).filter(
+        (m) => !serverIds.has(m.id) && new Date(m.createdAt).getTime() >= fetchStartedAt - 1500,
+      )
+      const merged = inFlight.length > 0 ? [...messages, ...inFlight] : messages
       set((s) => ({
         threads: {
           ...s.threads,
-          [id]: { messages, plaintext: s.threads[id]?.plaintext ?? {}, mediaUrls: s.threads[id]?.mediaUrls ?? {}, senderVerified: s.threads[id]?.senderVerified ?? {}, loading: false },
+          [id]: { messages: merged, plaintext: s.threads[id]?.plaintext ?? {}, mediaUrls: s.threads[id]?.mediaUrls ?? {}, senderVerified: s.threads[id]?.senderVerified ?? {}, loading: false },
         },
       }))
-      void decryptThread(set, get, id, messages)
+      void decryptThread(set, get, id, merged)
     } catch {
       set((s) => ({
         threads: { ...s.threads, [id]: { ...(s.threads[id] ?? emptyThread()), loading: false } },
@@ -1931,6 +2022,130 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     return sendSealedKind(set, get, 'VOTE', JSON.stringify({ t: 'vote', qid, optionIdx }), {
       updateConvMeta: false,
     })
+  },
+
+  async sendPollClose(qid) {
+    if (!qid) return false
+    const ok = await sendSealedKind(
+      set,
+      get,
+      'SIGNAL',
+      JSON.stringify({ t: 'pollclose', qid }),
+      { updateConvMeta: false },
+    )
+    if (!ok) get().pushToast('error', 'COULD NOT CLOSE THE POLL')
+    return ok
+  },
+
+  scheduleMessage(convId, text, sendAt, replyToId = null) {
+    const { me } = get()
+    if (!me || !convId) return false
+    const clean = text.trim().slice(0, 4000)
+    if (!clean) return false
+    // Refuse the past + anything under a 5-second lead (honest, testable).
+    if (!Number.isFinite(sendAt) || sendAt < Date.now() + 5_000) {
+      get().pushToast('error', 'SCHEDULED SEND NEEDS A FUTURE TIME')
+      return false
+    }
+    const item: ScheduledSend = {
+      id: randomId12(),
+      convId,
+      text: clean,
+      sendAt,
+      createdAt: Date.now(),
+      replyToId: replyToId ?? null,
+      attempts: 0,
+    }
+    const next = [...get().scheduled, item].sort((a, b) => a.sendAt - b.sendAt)
+    set({ scheduled: next })
+    persistScheduled(me.id, next)
+    get().logLocalSystemEvent(
+      `SCHEDULED SEND QUEUED — ${new Date(sendAt).toLocaleString()} (${clean.length} chars)`,
+    )
+    return true
+  },
+
+  cancelScheduled(id) {
+    const { me, scheduled } = get()
+    const item = scheduled.find((s) => s.id === id)
+    const next = scheduled.filter((s) => s.id !== id)
+    set({ scheduled: next })
+    if (me) persistScheduled(me.id, next)
+    if (item) get().logLocalSystemEvent('SCHEDULED SEND CANCELLED')
+  },
+
+  sendScheduledNow(id) {
+    const { me, scheduled } = get()
+    const next = scheduled.map((s) => (s.id === id ? { ...s, sendAt: 0 } : s))
+    set({ scheduled: next })
+    if (me) persistScheduled(me.id, next)
+    void get().dispatchDueScheduled()
+  },
+
+  async dispatchDueScheduled() {
+    const st = get()
+    // A dispatch is already in flight (ticker + focus + send-now can race):
+    // remember that work arrived and drain once the current run finishes
+    // instead of silently dropping the request for a full tick.
+    if (dispatchingScheduled) {
+      pendingScheduledDrain = true
+      return
+    }
+    if (!st.me || !st.vault) return
+    const me = st.me
+    const now = Date.now()
+    const live = get().scheduled
+    // Retry-limit enforcement: items past the cap are dropped honestly
+    // (an infinite retry storm would toast every 5s forever).
+    const dropped = live.filter((s) => s.sendAt <= now && s.attempts >= SCHEDULED_MAX_ATTEMPTS)
+    const due = live.filter((s) => s.sendAt <= now && s.attempts < SCHEDULED_MAX_ATTEMPTS)
+    if (due.length === 0 && dropped.length === 0) return
+    dispatchingScheduled = true
+    pendingScheduledDrain = false
+    try {
+      const sentIds = new Set<string>()
+      const failedIds = new Set<string>()
+      let failedToastShown = false
+      for (const item of due) {
+        // Abort mid-flight when the session died (logout / lock / wipe):
+        // never re-persist an outbox for an account that just left — that
+        // used to resurrect the LS key logout had just removed.
+        const cur = get()
+        if (cur.phase !== 'app' || !cur.me || cur.me.id !== me.id || !cur.vault) return
+        // Re-check the live list — cancelScheduled may run mid-dispatch.
+        const current = cur.scheduled.find((s) => s.id === item.id)
+        if (!current) continue // cancelled while we were busy
+        const sent = await sendScheduledText(set, get, current)
+        if (sent) {
+          sentIds.add(current.id)
+        } else {
+          failedIds.add(current.id)
+          // Toast only on the FIRST failure of an item (0→1 transition) —
+          // the 5s retry loop must not spam the user.
+          if (!failedToastShown && current.attempts === 0) {
+            failedToastShown = true
+            get().pushToast('error', 'SCHEDULED SEND FAILED — WILL RETRY (CHECK CONNECTION)')
+          }
+        }
+      }
+      // RECONCILE from the live list — never write back a stale snapshot
+      // (the old code resurrected cancelled items and deleted items the
+      // user scheduled DURING the dispatch).
+      const sentOrDropped = new Set<string>([...sentIds, ...dropped.map((d) => d.id)])
+      const next = get()
+        .scheduled.filter((s) => !sentOrDropped.has(s.id))
+        .map((s) => (failedIds.has(s.id) ? { ...s, attempts: s.attempts + 1 } : s))
+      set({ scheduled: next })
+      const stillMe = get().me
+      if (stillMe && stillMe.id === me.id) persistScheduled(me.id, next)
+      if (dropped.length > 0) {
+        for (const d of dropped) get().logLocalSystemEvent('SCHEDULED SEND DROPPED — RETRY LIMIT REACHED')
+        get().pushToast('error', 'SCHEDULED SEND GAVE UP AFTER RETRIES — SEE SECURITY LOG')
+      }
+    } finally {
+      dispatchingScheduled = false
+      if (pendingScheduledDrain) void get().dispatchDueScheduled()
+    }
   },
 
   async sendRoll(game, sides) {
@@ -2558,6 +2773,151 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   },
 }))
 
+// ── SCHEDULED MESSAGES (send-later outbox) ─────────────────
+
+/** A client-side queued send. The server never sees it until dispatch:
+ *  content, recipient and timing stay on this device (privacy by design —
+ *  scheduling through a server queue would leak “a message is planned”).
+ *  Persistence matches the drafts model exactly: plaintext under a
+ *  per-account LS key (device-local, same trust boundary as unsent
+ *  drafts), wiped on logout / panic wipe / account deletion, sealed out of
+ *  memory by lockNow(). */
+export interface ScheduledSend {
+  id: string
+  convId: string
+  text: string
+  /** Epoch ms. 0 = “send now” flag set by sendScheduledNow(). */
+  sendAt: number
+  createdAt: number
+  replyToId: string | null
+  /** Failed dispatch attempts (kept for retry; surfaced in the UI). */
+  attempts: number
+}
+
+const LS_SCHEDULED_BASE = 'ucxp.scheduled'
+
+function persistScheduled(userId: string, items: ScheduledSend[]): void {
+  try {
+    window.localStorage.setItem(`${LS_SCHEDULED_BASE}.${userId}`, JSON.stringify(items))
+  } catch {
+    /* quota / private mode — the outbox degrades to memory-only */
+  }
+}
+
+function loadScheduled(userId: string): ScheduledSend[] {
+  try {
+    const raw = window.localStorage.getItem(`${LS_SCHEDULED_BASE}.${userId}`)
+    if (!raw) return []
+    const arr = JSON.parse(raw) as unknown
+    if (!Array.isArray(arr)) return []
+    return arr.filter(
+      (x): x is ScheduledSend =>
+        !!x &&
+        typeof x === 'object' &&
+        typeof (x as ScheduledSend).id === 'string' &&
+        typeof (x as ScheduledSend).convId === 'string' &&
+        typeof (x as ScheduledSend).text === 'string' &&
+        Number.isFinite((x as ScheduledSend).sendAt),
+    ).map((x) => ({
+      ...x,
+      // Normalize the retry counter — legacy items without the field made
+      // `attempts + 1` NaN, which silently broke the retry-limit UI.
+      attempts: Number.isFinite(x.attempts) && (x.attempts as number) >= 0 ? x.attempts : 0,
+      replyToId: typeof x.replyToId === 'string' ? x.replyToId : null,
+      createdAt: Number.isFinite(x.createdAt) ? x.createdAt : Date.now(),
+    }))
+  } catch {
+    return []
+  }
+}
+
+/** One dispatch in flight at a time (the ticker + focus can race). */
+let dispatchingScheduled = false
+/** Set when dispatchDueScheduled is requested while one is already running. */
+let pendingScheduledDrain = false
+/** A permanently-failing item is dropped after this many attempts. */
+const SCHEDULED_MAX_ATTEMPTS = 5
+
+/** Seal + send one queued item to ITS conversation (not necessarily active).
+ *  True = item is done (sent, or honestly dropped). False = retry later. */
+async function sendScheduledText(
+  set: SetState,
+  get: GetState,
+  item: ScheduledSend,
+): Promise<boolean> {
+  const { vault, me } = get()
+  if (!vault || !me) return false
+  const conv = get().conversations.find((c) => c.id === item.convId)
+  if (!conv) {
+    // Conversation vanished (left/deleted) — keep the text locally, drop
+    // from the outbox; silently looping forever would be dishonest.
+    get().logLocalSystemEvent('SCHEDULED SEND DROPPED — CONVERSATION NO LONGER A MEMBER')
+    return true
+  }
+  try {
+    // Same on-device safety guard as an immediate send — scheduled content
+    // gets zero leniency (it is checked at DISPATCH time, not queue time).
+    const guard = await guardOutgoingText(item.text)
+    if (guard.blocked) {
+      if (guard.banned) {
+        set({ bannedReason: guard.reason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+      } else {
+        get().pushToast('error', 'SCHEDULED MESSAGE BLOCKED BY ON-DEVICE SAFETY GUARD')
+      }
+      get().logLocalSystemEvent('SCHEDULED SEND DROPPED — SAFETY GUARD')
+      return true
+    }
+    const { st, armorCtx } = await resolveSealState(set, get, conv)
+    const sealed = await e2ee.compositeSeal(st, item.text, item.convId, me.id, 'TEXT', armorCtx)
+    set({ ratchetOut: { ...get().ratchetOut, [item.convId]: sealed.state } })
+    persistRatchetStates(me.id, get().ratchetOut, get().ratchetIn)
+    const signature = await e2ee.signEnvelope(vault.signingPrivJwk, item.convId, sealed.iv, sealed.ciphertext)
+    const { message } = await api.sendMessage(item.convId, {
+      kind: 'TEXT',
+      ciphertext: sealed.ciphertext,
+      iv: sealed.iv,
+      signature,
+      replyToId: item.replyToId ?? undefined,
+    })
+    // The SERVER ACCEPTED the envelope — the item is DONE no matter what
+    // happens next. Returning false here would re-seal with a NEW chain
+    // index on retry (uncatchable by the server's replay dedupe) and the
+    // recipient would get the message twice.
+    try {
+      appendMessage(set, get, item.convId, message, item.text)
+      rtMessage(item.convId, message)
+      logEnvelope(set, get, message, item.text.length)
+      scheduleSelfDestruct(set, get, message)
+    } catch {
+      /* local housekeeping failed — delivery already happened */
+    }
+    get().logLocalSystemEvent('SCHEDULED SEND DISPATCHED')
+    return true
+  } catch {
+    return false // retry next tick
+  }
+}
+
+let scheduledTickerBound = false
+
+/** 5-second dispatch ticker + window-focus catch-up. Bound once per page
+ *  load; a no-op while logged out. Catches tabs frozen by mobile browsers
+ *  (the ticker stalls while frozen — focus fires on return). */
+function bindScheduledTicker(get: GetState): void {
+  if (scheduledTickerBound || typeof window === 'undefined') return
+  scheduledTickerBound = true
+  setInterval(() => {
+    const st = get()
+    if (st.phase !== 'app' || !st.me) return
+    void st.dispatchDueScheduled()
+  }, 5_000)
+  window.addEventListener('focus', () => {
+    const st = get()
+    if (st.phase !== 'app' || !st.me) return
+    void st.dispatchDueScheduled()
+  })
+}
+
 // ── store helpers (non-reactive) ────────────────────────────
 
 function emptyThread(): Thread {
@@ -2665,11 +3025,27 @@ async function postAuthInit(set: SetState, get: GetState) {
   set({ ratchetOut: ratchet.out, ratchetIn: ratchet.inMap })
   void ensurePrekeys(set, get)
 
+  // SCHEDULED MESSAGES — restore this account's send-later outbox and arm
+  // the dispatch ticker (fires every 5s + on window focus; catches up on
+  // anything that came due while the tab was frozen or closed).
+  set({ scheduled: loadScheduled(me.id) })
+  bindScheduledTicker(get)
+  void get().dispatchDueScheduled()
+
   connectRealtime(sessionToken, {
     onAuthOk: (d) => {
       const presence = { ...get().presence }
-      for (const id of d.onlineUserIds) presence[id] = true
+      const onlineSet = new Set<string>(d.onlineUserIds)
+      for (const id of onlineSet) presence[id] = true
       presence[get().me?.id ?? ''] = true
+      // FULL SWEEP — the relay ships the complete online snapshot on every
+      // auth-ok, so peers who went offline while OUR socket was down must
+      // flip to false here. Only merging true left stale "online" ghosts
+      // hanging until somebody's NEXT presence transition (hours on a
+      // quiet instance).
+      for (const id of Object.keys(presence)) {
+        if (!onlineSet.has(id) && id !== get().me?.id) presence[id] = false
+      }
       set({ presence, realtimeOk: true })
     },
     onAuthError: (d) => {
@@ -2716,6 +3092,20 @@ async function postAuthInit(set: SetState, get: GetState) {
       const convKnown = state.conversations.some((c) => c.id === conversationId)
 
       if (known) return
+      // ── METADATA-GRADE ENVELOPES (VOTE / SIGNAL) ── the server never
+      // bumps the list or pushes them; the RECEIVER must honor the same
+      // contract or the sidebar reorder would leak "someone voted/signed"
+      // as visible activity. They append (decrypt) into the thread when it
+      // is open and are consumed by the poll tally / burnack processors —
+      // never by the sidebar, banners, unread counters or sounds.
+      const isMetaKind = message.kind === 'VOTE' || message.kind === 'SIGNAL'
+      if (isMetaKind) {
+        if (isActive && state.threads[conversationId]) {
+          appendMessage(set, get, conversationId, message, undefined, false)
+          void decryptThread(set, get, conversationId, [message])
+        }
+        return
+      }
       if (!convKnown) {
         // Brand-new conversation (e.g. someone opened a channel with us) —
         // pull the full list so it appears in the sidebar.
@@ -2798,6 +3188,17 @@ async function postAuthInit(set: SetState, get: GetState) {
             )
           }
           if (hidden) {
+            // DOUBLE-NOTIFICATION GUARD — when a Web-Push subscription
+            // exists, the service worker ALREADY shows this message's
+            // notification (its own tag). The page-side notification used
+            // to stack on top of it with a DIFFERENT tag (conversationId
+            // vs msg-<conversationId>) → two popups + double sound for one
+            // message. With a live subscription the page stays silent and
+            // the SW is the single OS surface (page-side remains the
+            // fallback for browsers where the subscription failed).
+            const pushWillNotify =
+              typeof window !== 'undefined' && !!window.localStorage.getItem('ucxp.push.endpoint')
+            if (!pushWillNotify) {
             // Tagged per conversation: a burst in one thread REPLACES its
             // notification instead of stacking. Silent on Chromium (the
             // Web Audio alert fired above); Gecko plays its own sound.
@@ -2829,6 +3230,7 @@ async function postAuthInit(set: SetState, get: GetState) {
                 tag: conversationId,
                 data: { conversationId },
               })
+            }
             }
           }
         }
@@ -2866,7 +3268,10 @@ async function postAuthInit(set: SetState, get: GetState) {
       })
       const key = `${conversationId}:${userId}`
       const prev = typingTimeouts.get(key)
-      if (prev) clearTimeout(prev)
+      if (prev) {
+        clearTimeout(prev)
+        typingTimeouts.delete(key)
+      }
       if (isTyping) {
         typingTimeouts.set(
           key,
@@ -4311,6 +4716,9 @@ function scheduleSelfDestruct(set: SetState, get: GetState, message: MessageDTO)
   if (!message.expiresAt) return
   const delay = Math.max(0, new Date(message.expiresAt).getTime() - Date.now()) + 800
   setTimeout(() => {
+    // Guard: after logout/lock/wipe the app is on the auth screen — the
+    // old code still popped "SELF-DESTRUCT EXECUTED" toasts there.
+    if (get().phase !== 'app') return
     set((s) => {
       const thread = s.threads[message.conversationId]
       const patch: Partial<ErkamaState> = {}

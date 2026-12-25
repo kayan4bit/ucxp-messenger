@@ -11,6 +11,7 @@
 import * as React from 'react'
 import { format } from 'date-fns'
 import {
+  BarChart3,
   Check,
   CheckCheck,
   Coins,
@@ -959,7 +960,15 @@ function ChatBubbleInner({
       />
     )
   } else if (message.kind === 'POLL') {
-    content = <PollBody plaintext={plaintext} conversationId={message.conversationId} filled={filled} />
+    content = (
+      <PollBody
+        plaintext={plaintext}
+        conversationId={message.conversationId}
+        filled={filled}
+        isOwnPoll={message.senderId === myUserId}
+        authorId={message.senderId}
+      />
+    )
   } else if (message.kind === 'ROLL') {
     content = <RollBody plaintext={plaintext} filled={filled} />
   } else if (message.kind === 'IOU') {
@@ -1409,25 +1418,52 @@ function PollBody({
   plaintext,
   conversationId,
   filled,
+  isOwnPoll = false,
+  authorId,
 }: {
   plaintext: string | null
   conversationId: string
   filled: boolean
+  /** Viewer is the poll AUTHOR — they may close voting (metadata-grade SIGNAL). */
+  isOwnPoll?: boolean
+  /** Poll author id — pollclose SIGNALs are honored ONLY from this sender. */
+  authorId?: string
 }) {
   const { t } = useI18n()
   const myId = useErkama((s) => s.me?.id)
   const threadMessages = useErkama((s) => s.threads[conversationId]?.messages)
   const threadPlaintext = useErkama((s) => s.threads[conversationId]?.plaintext)
+  const [busyVote, setBusyVote] = React.useState(false)
   const payload = React.useMemo(() => parseKindPayload<PollPayload>(plaintext, 'poll'), [plaintext])
 
-  const votesByOption = React.useMemo(() => {
+  const tally = React.useMemo(() => {
     const counts: number[] = payload && Array.isArray(payload.options) ? payload.options.map(() => 0) : []
     const latest = new Map<string, number>()
-    if (!payload || !threadMessages || !threadPlaintext) return { counts, latest, total: 0 }
+    let closed = false
+    if (!payload || !threadMessages || !threadPlaintext) return { counts, latest, total: 0, closed }
     for (const m of threadMessages) {
-      if (m.kind !== 'VOTE') continue
       const raw = threadPlaintext[m.id]
       if (typeof raw !== 'string') continue
+      if (m.kind === 'SIGNAL') {
+        // Poll-close protocol signal ({t:'pollclose', qid}) — freeze voting.
+        // Author-enforced: SIGNALs from OTHER senders are ignored (signed
+        // envelopes make the sender server-truth; a rogue client cannot
+        // freeze someone else's poll).
+        try {
+          const sig = JSON.parse(raw) as { t?: string; qid?: string }
+          if (
+            sig &&
+            sig.t === 'pollclose' &&
+            sig.qid === payload.qid &&
+            (authorId === undefined || m.senderId === authorId)
+          )
+            closed = true
+        } catch {
+          /* malformed signal */
+        }
+        continue
+      }
+      if (m.kind !== 'VOTE') continue
       try {
         const v = JSON.parse(raw) as { t?: string; qid?: string; optionIdx?: number }
         if (!v || v.t !== 'vote' || v.qid !== payload.qid) continue
@@ -1435,13 +1471,13 @@ function PollBody({
         if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0 || idx >= payload.options.length) {
           continue
         }
-        latest.set(m.senderId, idx) // latest vote per sender wins
+        latest.set(m.senderId, idx) // latest vote per sender wins (revote = change)
       } catch {
         /* malformed vote envelope */
       }
     }
     for (const idx of latest.values()) counts[idx] += 1
-    return { counts, latest, total: latest.size }
+    return { counts, latest, total: latest.size, closed }
   }, [payload, threadMessages, threadPlaintext])
 
   if (!payload || !Array.isArray(payload.options) || payload.options.length === 0) {
@@ -1449,7 +1485,27 @@ function PollBody({
     return <div className="whitespace-pre-wrap break-words text-[15px] leading-[1.45]">{plaintext}</div>
   }
 
-  const myVote = myId ? votesByOption.latest.get(myId) : undefined
+  const myVote = myId ? tally.latest.get(myId) : undefined
+
+  const vote = async (idx: number) => {
+    if (tally.closed || busyVote) return
+    setBusyVote(true)
+    try {
+      await useErkama.getState().sendVote(payload.qid, idx)
+    } finally {
+      setBusyVote(false)
+    }
+  }
+
+  const closePoll = async () => {
+    if (tally.closed || busyVote) return
+    setBusyVote(true)
+    try {
+      await useErkama.getState().sendPollClose(payload.qid)
+    } finally {
+      setBusyVote(false)
+    }
+  }
 
   return (
     <div className="min-w-[220px]">
@@ -1458,18 +1514,19 @@ function PollBody({
       </div>
       <div className="mt-2 flex flex-col gap-1.5">
         {payload.options.map((opt, idx) => {
-          const n = votesByOption.counts[idx] ?? 0
-          const pct = votesByOption.total > 0 ? Math.round((n / votesByOption.total) * 100) : 0
+          const n = tally.counts[idx] ?? 0
+          const pct = tally.total > 0 ? Math.round((n / tally.total) * 100) : 0
           const mine = myVote === idx
           return (
             <button
               key={idx}
               type="button"
-              onClick={() => void useErkama.getState().sendVote(payload.qid, idx)}
+              onClick={() => void vote(idx)}
+              disabled={tally.closed}
               aria-pressed={mine}
               className={`relative flex min-h-[44px] w-full items-center overflow-hidden rounded-lg border px-2.5 py-1.5 text-left transition-all active:scale-[0.99] ${
                 mine ? 'border-erk-red/70' : filled ? 'border-white/25' : 'border-erk-line'
-              }`}
+              } ${tally.closed ? 'cursor-default' : ''}`}
             >
               <span
                 className={`absolute inset-y-0 left-0 ${mine ? 'bg-erk-red/30' : 'bg-erk/20'}`}
@@ -1483,8 +1540,16 @@ function PollBody({
               >
                 {opt}
               </span>
+              {/* INTERACTIVE: mark MY vote so a revote is never a guess. */}
+              {mine ? (
+                <Check
+                  size={13}
+                  aria-hidden
+                  className={`relative z-10 mr-1 shrink-0 ${filled ? 'text-white' : 'text-erk-red'}`}
+                />
+              ) : null}
               <span
-                className={`relative z-10 ml-2 shrink-0 text-[11px] font-bold tabular-nums ${
+                className={`relative z-10 ml-1 shrink-0 text-[11px] font-bold tabular-nums ${
                   filled ? 'text-white/85' : 'text-erk-dim'
                 }`}
               >
@@ -1496,12 +1561,35 @@ function PollBody({
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className={`text-[11px] font-bold ${filled ? 'text-white/90' : 'text-erk'}`}>
-          {t('poll.votes', { n: votesByOption.total })}
+          {t('poll.voters', { n: tally.total })}
         </span>
-        <span className={`text-[9.5px] font-semibold ${filled ? 'text-white/60' : 'text-erk-dim/80'}`}>
-          {t('poll.tapToVote')}
-        </span>
+        {tally.closed ? (
+          <span className={`text-[9.5px] font-bold tracking-wide ${filled ? 'text-white/80' : 'text-erk-red'}`}>
+            {t('poll.closed')}
+          </span>
+        ) : (
+          <span className={`text-[9.5px] font-semibold ${filled ? 'text-white/60' : 'text-erk-dim/80'}`}>
+            {t('poll.tapToVote')}
+          </span>
+        )}
       </div>
+      {/* Poll governance — the AUTHOR can freeze voting; every client
+          renders the frozen tally from the sealed SIGNAL envelope. */}
+      {isOwnPoll && !tally.closed ? (
+        <button
+          type="button"
+          onClick={() => void closePoll()}
+          disabled={busyVote}
+          className={`mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed text-[10px] font-bold tracking-wide transition-colors ${
+            filled
+              ? 'border-white/30 text-white/80 hover:border-white/60'
+              : 'border-erk-line text-erk-dim hover:border-erk-red/60 hover:text-erk-red'
+          }`}
+        >
+          <BarChart3 size={12} aria-hidden />
+          {t('poll.close')}
+        </button>
+      ) : null}
     </div>
   )
 }

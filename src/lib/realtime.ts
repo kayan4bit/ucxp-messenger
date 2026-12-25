@@ -105,10 +105,13 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
       }, 2500)
     }
   })
-  s.io.on('reconnect', () => {
-    handlers.onConnectChange?.(true)
-    s.emit('erk:auth', { token })
-  })
+  // NOTE (audit wave 3): the manager-level 'reconnect' registration was
+  // REMOVED — in socket.io-client 4.8.x BOTH 'connect' (socket-level) and
+  // 'reconnect' (manager-level) fire on every reconnection, so the resync
+  // in onConnectChange(true) ran TWICE per reconnect (two concurrent
+  // openConversation fetches racing on markRead + thread writes). The
+  // socket-level 'connect' handler above fires on initial connect AND on
+  // every reconnect — it is the only resync trigger needed.
 
   s.on('erk:auth:ok', () => {
     // Socket re-authenticated (fresh connect OR reconnect). If a call was live

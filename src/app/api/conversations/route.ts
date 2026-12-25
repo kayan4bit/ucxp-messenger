@@ -228,6 +228,11 @@ export async function GET(req: NextRequest) {
     const conversations = await db.conversation.findMany({
       where: { members: { some: { userId: me.id } } },
       orderBy: { updatedAt: 'desc' },
+      // BOUND (audit wave 3): this query previously had NO take — a user in
+      // many large communities serialized every member row (full User rows
+      // incl. ≤400KB avatar data-URLs) on EVERY list poll. 500 conversations
+      // covers every real account; the UI paginates naturally by recency.
+      take: 500,
       include: {
         members: { include: { user: true } },
         messages: {
