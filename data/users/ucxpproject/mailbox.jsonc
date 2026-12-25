@@ -1,37 +1,12 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// users/ucxpproject/mailbox.jsonc · format v2 · written 2026-12-24T16:31:45.066Z
+// users/ucxpproject/mailbox.jsonc · format v2 · written 2026-12-25T20:08:55.527Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
 // ───────────────────────────────────────────────────────────────
 {
-  "contacts": [
-    {
-      "targetUserId": "cmy01ppys006oqe0b2hk6c5wl",
-      "nickname": null,
-      "createdAt": "2026-12-24T16:27:15.220Z"
-    }
-  ],
+  "contacts": [],
   "conversations": [
-    {
-      "id": "cmy1ryo52001cqi0xpvuf7626",
-      "peerId": "cmy01ppys006oqe0b2hk6c5wl",
-      "name": null,
-      "messages": [
-        {
-          "id": "cmy1rys9r001jqi0xjpw55023",
-          "kind": "TEXT",
-          "senderId": "cmy1rxulb000eqi0xot28nylp",
-          "ciphertext": "E4:BBazMvi361igMJzOT0bveZe0L3HSGSttwUnJx3zCYkerkaSEVCOrNjLbOhWTQ7ZubKz1UYjQYjIK+HqsdGMlcxWR9GfpEqTw8KxZQcdBRoxrb1M3PQWgtA==",
-          "iv": "aeAS6tpITV5sHCs4",
-          "signature": "d8u6RpH2+Y2AFUcFmjYoydpK79KOqyGm2wyVs02EyD5xiwYtcH748qeKyBQL1KT6efAiZU6fZZxFLHhJ2e4//Q==",
-          "mediaId": null,
-          "replyToId": null,
-          "ttlSeconds": null,
-          "createdAt": "2026-12-24T16:27:28.288Z"
-        }
-      ]
-    },
     {
       "id": "cmy1s327c002hqi0xdf3ulqek",
       "peerId": "cmy1s2psi001qqi0xjleec3bb",
@@ -98,11 +73,72 @@
           "createdAt": "2026-12-24T16:31:45.060Z"
         }
       ]
+    },
+    {
+      "id": "cmy3ec9s40015r4zaxikfup7i",
+      "peerId": null,
+      "name": null,
+      "messages": []
+    },
+    {
+      "id": "cmy3faynu002gr4zacg0qokfs",
+      "peerId": "cmy3fajwi001pr4za44yfqv6f",
+      "name": null,
+      "messages": [
+        {
+          "id": "cmy3fb3dp002nr4zazo8dv1nx",
+          "kind": "TEXT",
+          "senderId": "cmy3fajwi001pr4za44yfqv6f",
+          "ciphertext": "E4:BH1Y22ANKjmw1p/DduFDgS6tkixP0x/8iNq0S0cNwUmBdkEOxzFxt2ULgV3p5/kVinz5VmymFiArJyf6TakmVTDGCXpWPLUBYS4D9wz3xiJUAU2em35xpqwjABZ2YEbNZtDrTMpQfNXATw32CLQw9LZ6aZPjNxnMBOLnGEcgy8w=",
+          "iv": "Q/xxyZGVb601HoTF",
+          "signature": "fUcr0fRp5SN5veMZmA6xChBMMeImp6cEGKqHmc0vQ5UrJgw0l+ShUZtAwLzUTt9lpuk6Cd6Z+1EXeForPVi+Og==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-25T20:08:39.902Z"
+        },
+        {
+          "id": "cmy3fbaci002pr4zaq2myu7xv",
+          "kind": "POLL",
+          "senderId": "cmy3fajwi001pr4za44yfqv6f",
+          "ciphertext": "E4:BE6JeLNmknbeFa4Z3a/66BzTIbGzgpvPKW179GUFhjiZacJ24VXhwrQSQjW0/dhkDRv2SNYMkDsez3yB28db8VYoxO7t+R+0nPp3lJPNcY1aGwnb0eXmD3n80pj9R2qy84PVzJQhDw7QwYVNQvcfy9QI1TGqTBGqr0WMRJy/VQ1BT4gLl+EYnTP4w/480CzHSUZA6nCuKz+7XXReGRCQvOyqmmkDfgMTQffVbFhxTCJGfvysV1ggUokcSdWlPp+Ttiv0qw==",
+          "iv": "FVSRPODm4YUTN4Mg",
+          "signature": "Askz1oNWvHh55+m7bNw9RoRt9KNC5ItNzP7/JI87PrCORGkVw994p+eCisdcxLLawjshe/hnlG294I20U96oXA==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-25T20:08:48.931Z"
+        },
+        {
+          "id": "cmy3fbebe002rr4zar2htfw0q",
+          "kind": "VOTE",
+          "senderId": "cmy3fajwi001pr4za44yfqv6f",
+          "ciphertext": "E4:BBpayU5eMC5smDSDvGmLtzK3fbZYagK8YuocvFUc1yiHEWA/qCn0SaCoDfkOnlGofqWYy8xy7x2zcxtOT5Cs7qkdzQQVkTWQZBS7LzbJgnq532WZKzYMQEZig++h0ZNcKm5ZklAYDvujvf6mONjF21Y5bX63l56/JwjWKrpkRCI46sHpA+buTLWLbgONVdWw",
+          "iv": "F9oivfHK2BdHA4+w",
+          "signature": "l8fIP0klYyLqnSwE52wulZX5tesaCx3HLr/gaj/scLxiZxUDC8dk+F4pjC2wL/y2pwVdNnT8eU8tQ4NYLCFHpQ==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-25T20:08:54.075Z"
+        },
+        {
+          "id": "cmy3fbffi002tr4za6jq5jkkq",
+          "kind": "SIGNAL",
+          "senderId": "cmy3fajwi001pr4za44yfqv6f",
+          "ciphertext": "E4:BF6vYx+WThP/8ZIC/HLX/cAljANb0Jxu3d2k8whkldxYvS1NJ6HyIum7hxLgEq8DiXYvtme2Lh90KnCVEdwYvY41bbDV6RrAQyUPOH6D0l6e95qCz4KWz+sXjcPi/VAVT5YbD62dEtwsgl7LCA4YLW9Jyd9xp4XBYYMTREcNN9dDcwGl",
+          "iv": "1Hbm1zj2psSDEdD+",
+          "signature": "SJq1/yaDVBIupDrEGxWLPSLkxu1iFpHQYADlWcauFnk08rcZLS9BlyQtmLAwQCJcq8W2aAn+FMegg4PBoR+/Ew==",
+          "mediaId": null,
+          "replyToId": null,
+          "ttlSeconds": null,
+          "createdAt": "2026-12-25T20:08:55.518Z"
+        }
+      ]
     }
   ],
   "kind": "mailbox",
   "userId": "cmy1rxulb000eqi0xot28nylp",
   "username": "ucxpproject",
   "version": 2,
-  "digest": "0764d41299390a772ec09198f1d5340533a978d65ba885d7ad123781ea71d869"
+  "digest": "afa1369980fc3d3ec1c6beb4b85a3e0df1a8b9a5584778d175147d6e5ab6b7a2"
 }

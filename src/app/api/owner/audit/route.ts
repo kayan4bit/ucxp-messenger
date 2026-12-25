@@ -39,7 +39,14 @@ function tailFileLines(candidates: string[], maxBytes = 24 * 1024): string[] {
     try {
       const raw = readFileSync(f, 'utf8')
       const slice = raw.slice(-maxBytes)
-      return slice.split('\n').filter(Boolean).slice(-60)
+      return slice
+        .split('\n')
+        .filter(Boolean)
+        .slice(-60)
+        // REDACT (audit wave 3): pairing codes ride URLs (GET /api/auth/pair/poll?code=…)
+        // — short-lived, but they are credentials and must never ship to the
+        // owner console log tail. Same for other common query secrets.
+        .map((l) => l.replace(/([?&](?:code|q|token|secret)=)[^\s"&]+/gi, '$1[REDACTED]'))
     } catch {
       /* file missing in this runtime — try next */
     }
@@ -70,6 +77,9 @@ export async function GET(req: NextRequest) {
           createdAt: true,
         },
         orderBy: { createdAt: 'asc' },
+        // BOUND (audit wave 3): the owner console is a single request —
+        // an unbounded findMany serialized the entire directory per open.
+        take: 500,
       }),
       db.accountLedger.findMany({
         select: { kind: true, username: true, userId: true, hash: true, createdAt: true },

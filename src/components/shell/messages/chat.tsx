@@ -10,10 +10,12 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
+import { formatDistanceToNow } from 'date-fns'
 import {
   ArrowLeft,
   ArrowUp,
   BarChart3,
+  CalendarClock,
   Check,
   CheckCheck,
   ChevronDown,
@@ -367,6 +369,14 @@ const TTL_STEPS: Array<{ v: number; l: string }> = [
 
 const QUICK_EMOJI = ['😀', '😂', '🥰', '😎', '🤝', '👍', '🙏', '🔥', '✨', '❤️', '🎉', '😮', '😢', '🤔', '😴', '🌊', '☀️', '☕']
 
+/** SEND LATER — next occurrence of a wall-clock time (today, else tomorrow). */
+function nextClockAt(h: number, m: number): number {
+  const d = new Date()
+  d.setHours(h, m, 0, 0)
+  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1)
+  return d.getTime()
+}
+
 function Composer({
   onBack,
   convId,
@@ -391,6 +401,8 @@ function Composer({
   const [plusOpen, setPlusOpen] = React.useState(false)
   const [emojiOpen, setEmojiOpen] = React.useState(false)
   const [gifOpen, setGifOpen] = React.useState(false)
+  // SEND LATER — queue the current draft (or fresh text) for later dispatch.
+  const [scheduleOpen, setScheduleOpen] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [recording, setRecording] = React.useState(false)
   const [recMs, setRecMs] = React.useState(0)
@@ -851,6 +863,23 @@ function Composer({
                     <span className="ucxp-menu-row-sub">{t('chat.sendPollHint')}</span>
                   </span>
                 </button>
+                {/* SEND LATER — client-side scheduled outbox; the server learns
+                    nothing until the dispatch moment, then it travels E2EE. */}
+                <button
+                  type="button"
+                  className="ucxp-menu-row"
+                  style={{ borderRadius: 11 }}
+                  onClick={() => {
+                    setPlusOpen(false)
+                    setScheduleOpen(true)
+                  }}
+                >
+                  <CalendarClock strokeWidth={2} />
+                  <span className="ucxp-menu-row-main">
+                    <span className="ucxp-menu-row-title">{t('tools.schedule')}</span>
+                    <span className="ucxp-menu-row-sub">{t('tools.scheduleHint')}</span>
+                  </span>
+                </button>
                 <div
                   style={{
                     display: 'flex',
@@ -994,6 +1023,26 @@ function Composer({
           </button>
         </div>
       )}
+
+      {/* SEND LATER — queue the draft for a future automatic E2EE dispatch */}
+      {scheduleOpen ? (
+        <ShellScheduleDialog
+          convId={convId}
+          initialText={draft}
+          replyToId={replyTo?.id ?? null}
+          onQueued={() => {
+            setScheduleOpen(false)
+            // The draft has been scheduled — consume it like a normal send.
+            setDraft('')
+            saveDraft(useErkama.getState().me?.id, convId, '')
+            if (taRef.current) taRef.current.style.height = 'auto'
+            onClearReply()
+            setTyping(false)
+            useErkama.getState().pushToast('ok', t('schedule.queuedToast'))
+          }}
+          onClose={() => setScheduleOpen(false)}
+        />
+      ) : null}
     </div>
   )
 }
@@ -1026,6 +1075,17 @@ export default function ChatPane({
   const applyConvPrefs = useErkama((s) => s.applyConvPrefs)
   const forwardTextTo = useErkama((s) => s.forwardTextTo)
   const [forwarding, setForwarding] = React.useState<{ id: string; text: string } | null>(null)
+  // SEND LATER outbox sheet + this conversation's queued sends (hooks are
+  // ABOVE the early return — rules-of-hooks).
+  const scheduledAll = useErkama((s) => s.scheduled)
+  const [scheduledOpen, setScheduledOpen] = React.useState(false)
+  const scheduledForConv = React.useMemo(
+    () =>
+      activeId
+        ? scheduledAll.filter((s) => s.convId === activeId).sort((a, b) => a.sendAt - b.sendAt)
+        : [],
+    [scheduledAll, activeId],
+  )
 
   const [replyTo, setReplyTo] = React.useState<{ id: string; name: string; preview: string } | null>(null)
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
@@ -1297,6 +1357,27 @@ export default function ChatPane({
         </div>
       </div>
 
+      {/* SEND LATER strip — pending scheduled sends for THIS chat (tap to
+          manage: cancel, send now, or see every queued send across chats). */}
+      {scheduledForConv.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => setScheduledOpen(true)}
+          className="ucxp-sched-strip"
+        >
+          <CalendarClock strokeWidth={2.1} style={{ width: 14, height: 14, color: 'var(--blue)', flexShrink: 0 }} />
+          <span className="ucxp-sched-count">{t('schedule.pending', { n: scheduledForConv.length })}</span>
+          <span className="ucxp-sched-next">
+            {t('schedule.next', {
+              time: new Date(scheduledForConv[0].sendAt).toLocaleTimeString(undefined, {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            })}
+          </span>
+        </button>
+      ) : null}
+
       {/* body */}
       <div className="ucxp-chat-body ucxp-scroll" ref={scrollRef} onScroll={onBodyScroll}>
         {/* scroll-to-bottom FAB — visible whenever the viewport left the bottom */}
@@ -1516,16 +1597,13 @@ export default function ChatPane({
                   ) : sealed?.t === 'burn' ? (
                     <div className="ucxp-bubble is-special">🔥 {t('bubble.burn')}</div>
                   ) : sealed?.t === 'poll' ? (
-                    <div className="ucxp-bubble" style={{ minWidth: 240 }}>
-                      <strong style={{ display: 'block', marginBottom: 4 }}>
-                        📊 {String(sealed.question ?? t('preview.poll'))}
-                      </strong>
-                      {(Array.isArray(sealed.options) ? (sealed.options as string[]) : []).map((o, oi) => (
-                        <span key={oi} style={{ display: 'block', fontSize: 14, color: 'var(--body)' }}>
-                          · {o}
-                        </span>
-                      ))}
-                    </div>
+                    <ShellPollBody
+                      m={m}
+                      sealed={sealed}
+                      mine={mine}
+                      threadMessages={messages}
+                      threadPlaintext={thread?.plaintext ?? {}}
+                    />
                   ) : sealed?.t === 'roll' ? (
                     <div className="ucxp-bubble">
                       🎲 {String(sealed.game ?? 'roll')}
@@ -1648,6 +1726,457 @@ export default function ChatPane({
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
       />
+
+      {/* SEND LATER outbox sheet — every queued send across chats */}
+      {scheduledOpen ? (
+        <ShellScheduledSheet onClose={() => setScheduledOpen(false)} />
+      ) : null}
+    </div>
+  )
+}
+
+/* ═══════════════════ SEND LATER — schedule dialog ═══════════════════ */
+
+function ShellScheduleDialog({
+  convId,
+  initialText,
+  replyToId,
+  onQueued,
+  onClose,
+}: {
+  convId: string
+  initialText: string
+  replyToId: string | null
+  onQueued: () => void
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  const [text, setText] = React.useState(initialText)
+  const [presetIdx, setPresetIdx] = React.useState(0)
+  const [sendAt, setSendAt] = React.useState(() => Date.now() + 5 * 60_000)
+  const [busy, setBusy] = React.useState(false)
+
+  const presets: Array<{ label: string; at: () => number }> = [
+    { label: '5 MIN', at: () => Date.now() + 5 * 60_000 },
+    { label: '15 MIN', at: () => Date.now() + 15 * 60_000 },
+    { label: '1 HOUR', at: () => Date.now() + 60 * 60_000 },
+    { label: '3 HOURS', at: () => Date.now() + 3 * 60 * 60_000 },
+    { label: t('schedule.tonight'), at: () => nextClockAt(21, 0) },
+    { label: t('schedule.tomorrow'), at: () => nextClockAt(9, 0) },
+  ]
+
+  const queue = () => {
+    const clean = text.trim().slice(0, 4000)
+    if (!clean || busy) return
+    setBusy(true)
+    try {
+      if (useErkama.getState().scheduleMessage(convId, clean, sendAt, replyToId)) onQueued()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const inPast = sendAt <= Date.now() + 5_000
+
+  return (
+    <div
+      className="fixed inset-0 z-[280] flex items-center justify-center bg-black/45 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('schedule.title')}
+      onClick={onClose}
+    >
+      <div
+        className="ucxp-scroll w-full max-w-md rounded-3xl border border-black/8 bg-white p-4 shadow-2xl"
+        style={{ background: 'rgba(255,255,255,0.98)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-2 flex items-center justify-between px-1">
+          <div className="font-ndot text-[10px] tracking-[0.28em] text-black/60">
+            {t('schedule.title')}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-black/50 transition-colors hover:bg-black/5"
+            aria-label={t('common.close')}
+          >
+            <X size={15} aria-hidden />
+          </button>
+        </div>
+        <p className="px-1 pb-3 text-[12px] leading-relaxed text-black/55">{t('schedule.hint')}</p>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value.slice(0, 4000))}
+          maxLength={4000}
+          rows={4}
+          placeholder={t('chat.messagePlaceholderSoft')}
+          aria-label={t('schedule.title')}
+          className="ucxp-scroll min-h-[92px] w-full resize-none rounded-2xl border border-black/10 bg-white px-3.5 py-2.5 text-[14px] leading-snug text-black outline-none placeholder:text-black/35 focus:border-black/25"
+          style={{ background: 'rgba(0,0,0,0.03)' }}
+        />
+        <div className="mt-3 px-1 font-ndot text-[9.5px] tracking-[0.24em] text-black/45">
+          {t('schedule.when')}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5 px-1">
+          {presets.map((p, i) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => {
+                setPresetIdx(i)
+                setSendAt(p.at())
+              }}
+              aria-pressed={presetIdx === i}
+              className={`h-9 rounded-full border px-3.5 text-[11px] font-bold transition-colors ${
+                presetIdx === i
+                  ? 'border-transparent bg-[var(--blue)] text-white'
+                  : 'border-black/12 bg-white text-black/60 hover:border-black/30 hover:text-black'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex items-center gap-2.5 rounded-2xl border border-black/10 px-3.5 py-2.5" style={{ background: 'rgba(0,0,0,0.03)' }}>
+          <CalendarClock size={15} className="shrink-0 text-[var(--blue)]" aria-hidden />
+          <input
+            type="datetime-local"
+            value={(() => {
+              const d = new Date(sendAt)
+              const pad = (n: number) => String(n).padStart(2, '0')
+              return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+            })()}
+            min={(() => {
+              const d = new Date()
+              const pad = (n: number) => String(n).padStart(2, '0')
+              return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+            })()}
+            onChange={(e) => {
+              const ts = new Date(e.target.value).getTime()
+              if (Number.isFinite(ts)) {
+                setSendAt(ts)
+                setPresetIdx(-1)
+              }
+            }}
+            aria-label={t('schedule.custom')}
+            className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-black outline-none [color-scheme:light]"
+          />
+        </div>
+        <div className="mt-2.5 flex items-center gap-2 rounded-2xl border border-black/8 px-3.5 py-2.5" style={{ background: 'rgba(0,0,0,0.02)' }}>
+          <Clock size={14} className="shrink-0 text-black/40" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-black/75">
+            {t('schedule.sendAt', {
+              time: new Date(sendAt).toLocaleString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            })}
+          </span>
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 rounded-full border border-black/12 px-4 text-[12.5px] font-bold text-black/60 transition-colors hover:bg-black/5"
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={queue}
+            disabled={!text.trim() || inPast || busy}
+            className="flex h-10 items-center gap-1.5 rounded-full bg-[var(--blue)] px-4 text-[12.5px] font-bold text-white transition-all hover:opacity-90 disabled:opacity-40"
+          >
+            <CalendarClock size={14} aria-hidden />
+            {t('schedule.queue')}
+          </button>
+        </div>
+        <div className="mt-3 text-center">
+          <span className="text-[10.5px] font-semibold text-black/40">{t('schedule.privacyNote')}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ═══════════════════ SEND LATER — outbox sheet ═══════════════════ */
+
+function ShellScheduledSheet({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n()
+  const scheduled = useErkama((s) => s.scheduled)
+  const conversations = useErkama((s) => s.conversations)
+  const me = useErkama((s) => s.me)
+  // 1-second re-render so the countdowns tick.
+  const [, setTick] = React.useState(0)
+  React.useEffect(() => {
+    const iv = setInterval(() => setTick((x) => x + 1), 1000)
+    return () => clearInterval(iv)
+  }, [])
+
+  const nameOf = (cid: string): string => {
+    const c = conversations.find((x) => x.id === cid)
+    if (!c) return t('schedule.convGone')
+    if (c.name) return c.name
+    const other = c.members.find((m) => m.id !== me?.id)
+    return other?.displayName ?? t('schedule.convGone')
+  }
+
+  const items = [...scheduled].sort((a, b) => a.sendAt - b.sendAt)
+
+  return (
+    <div
+      className="fixed inset-0 z-[280] flex items-center justify-center bg-black/45 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('schedule.outboxTitle')}
+      onClick={onClose}
+    >
+      <div
+        className="ucxp-scroll w-full max-w-md rounded-3xl border border-black/8 bg-white p-4 shadow-2xl"
+        style={{ background: 'rgba(255,255,255,0.98)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-2 flex items-center justify-between px-1">
+          <div className="font-ndot text-[10px] tracking-[0.28em] text-black/60">
+            {t('schedule.outboxTitle')}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-black/50 transition-colors hover:bg-black/5"
+            aria-label={t('common.close')}
+          >
+            <X size={15} aria-hidden />
+          </button>
+        </div>
+        <p className="px-1 pb-3 text-[12px] leading-relaxed text-black/55">{t('schedule.outboxHint')}</p>
+        {items.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 py-10 text-center">
+            <CalendarClock size={26} className="text-black/30" aria-hidden />
+            <span className="text-[12.5px] font-semibold text-black/50">{t('schedule.empty')}</span>
+          </div>
+        ) : (
+          <div className="ucxp-scroll max-h-80 space-y-2 overflow-y-auto px-1">
+            {items.map((s) => {
+              const due = s.sendAt <= Date.now()
+              const retrying = s.attempts > 0 && due
+              return (
+                <div
+                  key={s.id}
+                  className="rounded-2xl border px-3.5 py-2.5"
+                  style={{
+                    borderColor: retrying ? 'rgba(215,25,33,0.4)' : 'rgba(0,0,0,0.08)',
+                    background: 'rgba(0,0,0,0.02)',
+                  }}
+                >
+                  <div className="flex items-center gap-2">
+                    <Clock size={13} className="shrink-0 text-[var(--blue)]" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-[12px] font-bold text-black/80">
+                      {nameOf(s.convId)}
+                    </span>
+                    <span
+                      className="shrink-0 text-[11px] font-semibold tabular-nums"
+                      style={{ color: retrying ? 'var(--erk-red, #D71921)' : 'rgba(0,0,0,0.45)' }}
+                    >
+                      {retrying
+                        ? t('schedule.retrying', { n: s.attempts })
+                        : due
+                          ? t('schedule.sending')
+                          : formatDistanceToNow(new Date(s.sendAt), { addSuffix: true })}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 break-words text-[13px] leading-snug text-black/80">
+                    {s.text}
+                  </p>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-black/40">
+                      {new Date(s.sendAt).toLocaleString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => useErkama.getState().cancelScheduled(s.id)}
+                      className="flex h-9 items-center gap-1 rounded-full border border-black/12 px-3 text-[10.5px] font-bold text-black/55 transition-colors hover:border-black/30 hover:text-black"
+                    >
+                      <X size={11} aria-hidden />
+                      {t('schedule.cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => useErkama.getState().sendScheduledNow(s.id)}
+                      disabled={due && !retrying}
+                      className="flex h-9 items-center gap-1 rounded-full bg-[var(--blue)] px-3 text-[10.5px] font-bold text-white transition-all hover:opacity-90 disabled:opacity-40"
+                    >
+                      <Send size={11} aria-hidden />
+                      {t('schedule.sendNow')}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        <div className="mt-3 text-center">
+          <span className="text-[10.5px] font-semibold text-black/40">{t('schedule.privacyNote')}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ═══════════════════ INTERACTIVE E2EE POLL ═══════════════════ */
+
+/** Live tally over sealed VOTE envelopes (latest vote per sender wins),
+ *  poll-close via the sealed SIGNAL protocol envelope ({t:'pollclose'}).
+ *  Fully interactive: tap to vote, revote freely, author can close. */
+function ShellPollBody({
+  m,
+  sealed,
+  mine,
+  threadMessages,
+  threadPlaintext,
+}: {
+  m: MessageDTO
+  sealed: Record<string, unknown>
+  mine: boolean
+  threadMessages: MessageDTO[]
+  threadPlaintext: Record<string, string | null>
+}) {
+  const { t } = useI18n()
+  const myId = useErkama((s) => s.me?.id)
+  const [busyVote, setBusyVote] = React.useState(false)
+
+  const question = typeof sealed.question === 'string' ? sealed.question : t('preview.poll')
+  const options = Array.isArray(sealed.options) ? (sealed.options as string[]) : []
+  const qid = typeof sealed.qid === 'string' ? sealed.qid : m.id
+
+  const tally = React.useMemo(() => {
+    const counts: number[] = options.map(() => 0)
+    const latest = new Map<string, number>()
+    let closed = false
+    for (const msg of threadMessages) {
+      const raw = threadPlaintext[msg.id]
+      if (typeof raw !== 'string') continue
+      if (msg.kind === 'SIGNAL') {
+        try {
+          const sig = JSON.parse(raw) as { t?: string; qid?: string }
+          // Author-enforced governance: only the poll AUTHOR's close signal
+          // freezes voting (envelopes are signed, senderId is server
+          // truth) — a rogue member client cannot close anyone else's poll.
+          if (
+            sig &&
+            sig.t === 'pollclose' &&
+            sig.qid === qid &&
+            msg.senderId === m.senderId
+          )
+            closed = true
+        } catch {
+          /* malformed signal */
+        }
+        continue
+      }
+      if (msg.kind !== 'VOTE') continue
+      try {
+        const v = JSON.parse(raw) as { t?: string; qid?: string; optionIdx?: number }
+        if (!v || v.t !== 'vote' || v.qid !== qid) continue
+        const idx = v.optionIdx
+        if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0 || idx >= options.length) continue
+        latest.set(msg.senderId, idx) // latest vote per sender wins (revote = change)
+      } catch {
+        /* malformed vote envelope */
+      }
+    }
+    for (const idx of latest.values()) counts[idx] += 1
+    return { counts, latest, total: latest.size, closed }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadMessages, threadPlaintext, qid, options.join('|')])
+
+  const myVote = myId ? tally.latest.get(myId) : undefined
+
+  const vote = async (idx: number) => {
+    if (tally.closed || busyVote) return
+    setBusyVote(true)
+    try {
+      await useErkama.getState().sendVote(qid, idx)
+    } finally {
+      setBusyVote(false)
+    }
+  }
+
+  if (options.length === 0) {
+    return <div className="ucxp-bubble">📊 {question}</div>
+  }
+
+  return (
+    <div className="ucxp-bubble" style={{ minWidth: 250, display: 'block' }}>
+      <strong style={{ display: 'block', marginBottom: 6 }}>📊 {question}</strong>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+        {options.map((opt, idx) => {
+          const n = tally.counts[idx] ?? 0
+          const pct = tally.total > 0 ? Math.round((n / tally.total) * 100) : 0
+          const mineVote = myVote === idx
+          return (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => void vote(idx)}
+              disabled={tally.closed}
+              aria-pressed={mineVote}
+              className="ucxp-poll-opt"
+              style={mineVote ? { borderColor: 'rgba(0,120,252,0.55)' } : undefined}
+            >
+              <span
+                className="ucxp-poll-fill"
+                style={{ width: `${pct}%`, background: mineVote ? 'rgba(0,120,252,0.16)' : 'rgba(0,0,0,0.06)' }}
+                aria-hidden
+              />
+              <span className="ucxp-poll-label">{opt}</span>
+              {mineVote ? <Check size={13} className="ucxp-poll-check" aria-hidden /> : null}
+              <span className="ucxp-poll-n">{n}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)' }}>
+          {t('poll.voters', { n: tally.total })}
+        </span>
+        {tally.closed ? (
+          <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.04em', color: 'var(--green)' }}>
+            {t('poll.closed')}
+          </span>
+        ) : (
+          <span style={{ fontSize: 9.5, fontWeight: 600, color: 'rgba(0,0,0,0.35)' }}>
+            {t('poll.tapToVote')}
+          </span>
+        )}
+      </div>
+      {/* Poll governance — the AUTHOR freezes voting; every client renders
+          the frozen tally from the sealed SIGNAL envelope. */}
+      {mine && !tally.closed ? (
+        <button
+          type="button"
+          onClick={() => {
+            if (busyVote) return
+            setBusyVote(true)
+            void useErkama
+              .getState()
+              .sendPollClose(qid)
+              .finally(() => setBusyVote(false))
+          }}
+          className="ucxp-poll-close"
+        >
+          <BarChart3 size={12} aria-hidden />
+          {t('poll.close')}
+        </button>
+      ) : null}
     </div>
   )
 }

@@ -13,7 +13,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { timingSafeEqual } from 'node:crypto'
 import { dbDir, dataDir, projectRoot } from '@/lib/paths'
-import { errorResponse, HttpError, checkRate } from '@/lib/auth'
+import { errorResponse, HttpError, checkRate, rateKeyFromRequest } from '@/lib/auth'
 import { resolveSyncToken } from '@/lib/sync-token'
 
 export const dynamic = 'force-dynamic'
@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
     // monitors need). The full diagnostic block (secretFilePresent, script/
     // driver presence, daemonLog, lastPurge, vaultUserFolders) is only
     // returned with the timing-safe x-ucxp-sync-token like its siblings.
-    if (!checkRate('persistence-status', 12, 60 * 1000)) {
+    if (!checkRate(`persistence-status:${rateKeyFromRequest(req)}`, 12, 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')
     }
     const full = await collectStatus()

@@ -47,12 +47,15 @@ export async function POST(req: NextRequest) {
     assertDatabaseConfigured()
     assertSameOrigin(req)
     // SECURITY (audit S-6): body-size guard BEFORE parsing (login parity) —
-    // registration bodies are tiny; anything bigger — or missing/
-    // transfer-encoded — is abuse (unbounded-body memory DoS).
-    assertBoundedBody(req, 32_768)
-    // Rate limit: 5 registrations per hour per client.
-    // 30 signups/hour/IP — tight enough against scripted spam, loose
-    // enough that a family / school / office on the SAME NAT (shared
+    // anything bigger — or missing/transfer-encoded — is abuse (unbounded-
+    // body memory DoS). AUDIT WAVE 3 FIX: the old 32KB bound made the
+    // vault-blob cap below UNREACHABLE (a legit sealed vault up to 256KB
+    // died as a generic 413 before its own validation could answer) — the
+    // bound now covers the largest legal body (vault 262,144 chars + keys
+    // + profile fields) with headroom.
+    assertBoundedBody(req, 327_680)
+    // Rate limit: 30 signups/hour/IP — tight enough against scripted spam,
+    // loose enough that a family / school / office on the SAME NAT (shared
     // egress IP) can onboard everyone in one session.
     if (!checkRate(`register:${rateKeyFromRequest(req)}`, 30, 60 * 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')

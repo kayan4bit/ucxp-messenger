@@ -13,7 +13,40 @@
 //      silent (our own Web Audio sound plays, avoiding double-alert).
 // ─────────────────────────────────────────────────────────────
 
-const BASE_TITLE = 'UCXP MESSENGER'
+// Title layer — SINGLE SOURCE OF TRUTH for document.title. Both the
+// unread badge (here) and the Screen-Shield privacy mask (overlays.tsx)
+// used to write document.title independently and fought each other: an
+// incoming message un-veiled the masked title, and the shield's stale
+// one-shot ref froze a pre-badge title after lifting. Now the shield
+// only toggles `badgeMasked` here; every write goes through titleFor().
+const BASE_TITLE_FALLBACK = 'UCXP MESSENGER'
+/** The pre-badge base title — captured once from the SSR-rendered
+ *  document.title (the branded “UCXP MESSENGER BY KAYAN ERKAMA…” string)
+ *  so clearUnreadBadge() restores what the page actually shipped with. */
+let baseTitle: string | null = null
+let badgeMasked = false
+let maskedTitle = ''
+
+function resolveBaseTitle(): string {
+  if (baseTitle === null) {
+    const t = typeof document !== 'undefined' ? document.title : ''
+    baseTitle = t && !/^\(\d+\)/.test(t) ? t : BASE_TITLE_FALLBACK
+  }
+  return baseTitle
+}
+
+/** Screen-Shield hand-off: while masked, the tab title shows the
+ *  shield's neutral mask; unmasking re-applies the CURRENT badge title. */
+export function setBadgeMasked(masked: boolean, maskTitle = '●●●●●●'): void {
+  badgeMasked = masked
+  maskedTitle = maskTitle
+  if (typeof document === 'undefined') return
+  try {
+    document.title = masked ? maskedTitle : titleFor(lastBadgeCount < 0 ? 0 : lastBadgeCount)
+  } catch {
+    /* ignore */
+  }
+}
 
 let cachedIcon: string | null = null
 let cachedFavicon: string | null = null
@@ -151,7 +184,8 @@ function notificationIcon(): string | null {
 // ── Layer 1: title badge ─────────────────────────────────────
 
 function titleFor(count: number): string {
-  return count > 0 ? `(${count > 99 ? '99+' : count}) ${BASE_TITLE}` : BASE_TITLE
+  const base = resolveBaseTitle()
+  return count > 0 ? `(${count > 99 ? '99+' : count}) ${base}` : base
 }
 
 // ── Layer 2: favicon badge ───────────────────────────────────
@@ -229,10 +263,13 @@ let lastBadgeCount = -1
 export function refreshUnreadBadge(count: number): void {
   if (typeof document === 'undefined') return
   const n = Math.max(0, Math.floor(count))
-  if (n === lastBadgeCount) return
+  if (n === lastBadgeCount && !badgeMasked) return
   lastBadgeCount = n
   try {
-    document.title = titleFor(n)
+    // While the Screen-Shield is veiled the badge NEVER writes the title
+    // (the mask stays up even when a message lands). It still updates the
+    // favicon count, which is reapplied on unmask via titleFor().
+    if (!badgeMasked) document.title = titleFor(n)
   } catch {
     /* ignore */
   }

@@ -10,7 +10,7 @@
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { requireUser, HttpError, errorResponse, toPublicUser, assertBoundedBody } from '@/lib/auth'
+import { requireUser, HttpError, errorResponse, toPublicUser, assertBoundedBody, checkRate } from '@/lib/auth'
 import { AddContactBody, ContactDTO } from '@/lib/contracts'
 import { writeMailboxFile } from '@/lib/entity-store'
 import { isBlockedPair, getOrCreatePrivacy, audienceAllows } from '@/lib/privacy-server'
@@ -87,13 +87,20 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const me = await requireUser(req)
+    // RATE LIMIT (audit wave 3): the mailbox-mirror refresh below scans +
+    // rewrites DISK files for TWO users per call — unthrottled, that was a
+    // free I/O amplifier against other users' mirror files.
+    if (!checkRate(`contact-del:${me.id}`, 20, 60_000)) throw new HttpError(429, 'RATE LIMITED')
     const userId = req.nextUrl.searchParams.get('userId') ?? ''
     if (!userId) throw new HttpError(400, 'MISSING userId')
-    await db.contact.deleteMany({ where: { ownerId: me.id, targetUserId: userId } })
+    const edge = await db.contact.deleteMany({ where: { ownerId: me.id, targetUserId: userId } })
     // ENTITY-STORE mirror — refresh BOTH users' mailbox tiers (each file
-    // lists its own contact edges).
-    await writeMailboxFile(me.id)
-    await writeMailboxFile(userId)
+    // lists its own contact edges). Only when the caller ACTUALLY had this
+    // edge: mirroring an arbitrary userId with no edge was pure I/O waste.
+    if (edge.count > 0) {
+      await writeMailboxFile(me.id)
+      await writeMailboxFile(userId)
+    }
     return NextResponse.json({ ok: true })
   } catch (err) {
     return errorResponse(err)

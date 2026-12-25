@@ -13,9 +13,12 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft,
   BarChart3,
+  CalendarClock,
   Camera,
   CheckCheck,
   ChevronDown,
+  ChevronUp,
+  Clock,
   Coins,
   Copy,
   Dices,
@@ -31,6 +34,7 @@ import {
   Mic,
   Plus,
   Reply,
+  Search,
   Send,
   Settings2,
   Sparkles,
@@ -98,6 +102,20 @@ const CAPSULE_PRESETS: Array<{ label: string; ms: number }> = [
   { label: '24 HOURS', ms: 24 * 60 * 60_000 },
   { label: '1 WEEK', ms: 7 * 24 * 60 * 60_000 },
 ]
+
+/** SEND LATER — next occurrence of a wall-clock time (today, or tomorrow
+ *  if that time already passed). Used by the schedule presets. */
+function nextClockAt(h: number, m: number): number {
+  const d = new Date()
+  d.setHours(h, m, 0, 0)
+  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1)
+  return d.getTime()
+}
+
+/** datetime-local value format for the custom schedule picker. */
+function dtLocalValue(ts: number): string {
+  return format(new Date(ts), "yyyy-MM-dd'T'HH:mm")
+}
 
 /** Tray pill styling — glass material; UCXP-red accents while in flight. */
 function trayPillClass(active: boolean): string {
@@ -603,6 +621,14 @@ export default function ChatPane({
   const [pollOpen, setPollOpen] = React.useState(false)
   const [rollOpen, setRollOpen] = React.useState(false)
   const [walletOpen, setWalletOpen] = React.useState(false)
+  // SEND LATER — composer tool + outbox sheet.
+  const [scheduleOpen, setScheduleOpen] = React.useState(false)
+  const [scheduledOpen, setScheduledOpen] = React.useState(false)
+  // In-thread search over the DECRYPTED plaintext cache (client-local).
+  const [searchOpen, setSearchOpen] = React.useState(false)
+  const [searchQ, setSearchQ] = React.useState('')
+  const [searchIdx, setSearchIdx] = React.useState(0)
+  const [searchHitId, setSearchHitId] = React.useState<string | null>(null)
   /** Tray pill send-in-flight highlight (INK / BURN seal the draft directly). */
   const [kindBusy, setKindBusy] = React.useState<'ink' | 'burn' | null>(null)
   // ── E2EE voice notes (mic → sealed FILE envelope) ──
@@ -652,6 +678,12 @@ export default function ChatPane({
     setPollOpen(false)
     setRollOpen(false)
     setWalletOpen(false)
+    setScheduleOpen(false)
+    setScheduledOpen(false)
+    setSearchOpen(false)
+    setSearchQ('')
+    setSearchIdx(0)
+    setSearchHitId(null)
     setKindBusy(null)
     // C3-F16 — the arm never survives a conversation switch.
     if (armTimerRef.current) {
@@ -1280,6 +1312,33 @@ export default function ChatPane({
     }
   }
 
+  // ── SEND LATER outbox + in-thread search (hooks BEFORE the early return —
+  // rules-of-hooks: these selectors must run on every render) ──
+  const scheduled = useErkama((s) => s.scheduled)
+  const scheduledForConv = React.useMemo(
+    () =>
+      activeId
+        ? scheduled.filter((s) => s.convId === activeId).sort((a, b) => a.sendAt - b.sendAt)
+        : [],
+    [scheduled, activeId],
+  )
+  // Search runs over the DECRYPTED plaintext cache; hidden-for-me and
+  // metadata-grade envelopes are excluded exactly like the visible list.
+  const searchHits = React.useMemo(() => {
+    const q = searchQ.trim().toLowerCase()
+    if (!searchOpen || !q || !thread) return []
+    return thread.messages
+      .filter(
+        (m) =>
+          !hiddenForMe.has(m.id) &&
+          m.kind !== 'REACTION' &&
+          m.kind !== 'VOTE' &&
+          m.kind !== 'SIGNAL' &&
+          (thread.plaintext[m.id] ?? '').toLowerCase().includes(q),
+      )
+      .map((m) => m.id)
+  }, [searchOpen, searchQ, thread, hiddenForMe])
+
   // ── empty state (no active channel) ──
   if (!activeId || !conv) {
     return (
@@ -1331,6 +1390,15 @@ export default function ChatPane({
       m.kind !== 'SIGNAL',
   )
   const isGroup = conv.type === 'GROUP'
+
+  const jumpToHit = (idx: number) => {
+    if (searchHits.length === 0) return
+    const i = ((idx % searchHits.length) + searchHits.length) % searchHits.length
+    setSearchIdx(i)
+    const id = searchHits[i]
+    setSearchHitId(id)
+    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
 
   // Draft a reply from the last few visible lines. The plaintext is already
   // decrypted in this tab; it is handed to our own server, which forwards it
@@ -1440,6 +1508,24 @@ export default function ChatPane({
           </div>
         </button>
         <div className="flex shrink-0 items-center gap-2">
+          {/* in-thread search over decrypted plaintext (client-local) */}
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((v) => !v)
+              setSearchQ('')
+              setSearchIdx(0)
+              setSearchHitId(null)
+            }}
+            title={t('search.open')}
+            aria-label={t('search.open')}
+            aria-expanded={searchOpen}
+            className={`lg-glass-btn flex h-10 w-10 items-center justify-center rounded-full ${
+              searchOpen ? 'lg-glass-danger text-white' : 'text-erk'
+            }`}
+          >
+            <Search size={16} />
+          </button>
           {/* call actions — single CallLauncher (audio + video + quality, busy-guarded) */}
           <CallLauncher conversationId={conv.id} />
           <button
@@ -1462,6 +1548,95 @@ export default function ChatPane({
           </button>
         </div>
       </div>
+
+      {/* ── in-thread search bar (replaces the scheduled strip while open) ── */}
+      {searchOpen ? (
+        <div className="hairline-b flex h-11 shrink-0 items-center gap-2 px-4 md:px-5">
+          <Search size={14} className="shrink-0 text-erk-dim" aria-hidden />
+          <input
+            autoFocus
+            value={searchQ}
+            onChange={(e) => {
+              setSearchQ(e.target.value)
+              setSearchIdx(0)
+              setSearchHitId(null)
+            }}
+            onKeyDown={(e) => {
+              // OFF-BY-ONE GUARD: the very first Enter (no hit selected
+              // yet) jumps to hit #1 — not to hit #2.
+              if (e.key === 'Enter')
+                jumpToHit(searchHitId === null ? searchIdx : searchIdx + (e.shiftKey ? -1 : 1))
+              if (e.key === 'Escape') {
+                setSearchOpen(false)
+                setSearchQ('')
+                setSearchHitId(null)
+              }
+            }}
+            placeholder={t('search.placeholder')}
+            aria-label={t('search.placeholder')}
+            className="min-w-0 flex-1 bg-transparent text-[13px] text-erk-fg outline-none placeholder:text-erk-dim"
+          />
+          {searchQ.trim() ? (
+            <>
+              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-erk-dim" role="status">
+                {searchHits.length === 0
+                  ? t('search.noHits')
+                  : `${searchIdx + 1}/${searchHits.length}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => jumpToHit(searchIdx - 1)}
+                disabled={searchHits.length === 0}
+                title={t('search.prev')}
+                aria-label={t('search.prev')}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-erk-dim transition-colors hover:bg-erk/10 hover:text-erk disabled:opacity-30"
+              >
+                <ChevronUp size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => jumpToHit(searchIdx + 1)}
+                disabled={searchHits.length === 0}
+                title={t('search.next')}
+                aria-label={t('search.next')}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-erk-dim transition-colors hover:bg-erk/10 hover:text-erk disabled:opacity-30"
+              >
+                <ChevronDown size={15} />
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen(false)
+              setSearchQ('')
+              setSearchHitId(null)
+            }}
+            title={t('search.close')}
+            aria-label={t('search.close')}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-erk-dim transition-colors hover:bg-erk/10 hover:text-erk"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      ) : scheduledForConv.length > 0 ? (
+        /* ── SEND LATER strip — pending scheduled sends for THIS chat ── */
+        <button
+          type="button"
+          onClick={() => setScheduledOpen(true)}
+          className="hairline-b flex h-10 w-full shrink-0 items-center gap-2 px-4 text-left transition-colors hover:bg-erk/5 md:px-5"
+        >
+          <Clock size={14} className="shrink-0 text-erk-red" aria-hidden />
+          <span className="truncate text-[11.5px] font-bold text-erk-fg">
+            {t('schedule.pending', { n: scheduledForConv.length })}
+          </span>
+          <span className="ml-auto shrink-0 text-[11px] font-semibold tabular-nums text-erk-dim">
+            {scheduledForConv[0].sendAt > 0
+              ? t('schedule.next', { time: format(new Date(scheduledForConv[0].sendAt), 'HH:mm') })
+              : t('schedule.sending')}
+          </span>
+        </button>
+      ) : null}
 
       {/* ── messages ── */}
       <div ref={scrollRef} className="erk-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-5 md:px-6">
@@ -1500,7 +1675,15 @@ export default function ChatPane({
             // thread must never stagger-animate on open).
             const isFresh = Date.now() - new Date(m.createdAt).getTime() < 5000
             return (
-              <div key={m.id} className={`mb-3 ${isFresh ? 'lg-pop-msg' : ''}`}>
+              <div
+                key={m.id}
+                id={`msg-${m.id}`}
+                className={`mb-3 scroll-mt-24 ${isFresh ? 'lg-pop-msg' : ''} ${
+                  searchHitId === m.id
+                    ? 'rounded-2xl ring-2 ring-erk-red/70 ring-offset-4 ring-offset-transparent'
+                    : ''
+                }`}
+              >
                 <ChatBubble
                   message={m}
                   plaintext={thread.plaintext[m.id]}
@@ -1786,6 +1969,22 @@ export default function ChatPane({
               <Wallet size={15} aria-hidden />
               <NDotText className="text-[9.5px] tracking-[0.14em]" weight={700}>
                 {t('tools.wallet')}
+              </NDotText>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setToolsOpen(false)
+                setScheduleOpen(true)
+              }}
+              disabled={imgBusy || !!upload}
+              title={t('tools.scheduleHint')}
+              aria-label={t('tools.scheduleHint')}
+              className={trayPillClass(false)}
+            >
+              <CalendarClock size={15} aria-hidden />
+              <NDotText className="text-[9.5px] tracking-[0.14em]" weight={700}>
+                {t('tools.schedule')}
               </NDotText>
             </button>
           </div>
@@ -2158,6 +2357,22 @@ export default function ChatPane({
           plaintext={thread?.plaintext ?? {}}
           onClose={() => setWalletOpen(false)}
         />
+      ) : null}
+      {scheduleOpen ? (
+        <ScheduleDialog
+          convId={conv.id}
+          initialText={draft}
+          replyToId={replyTo?.id ?? null}
+          onQueued={() => {
+            setScheduleOpen(false)
+            clearDraftAfterSend()
+            useErkama.getState().pushToast('ok', t('schedule.queuedToast'))
+          }}
+          onClose={() => setScheduleOpen(false)}
+        />
+      ) : null}
+      {scheduledOpen ? (
+        <ScheduledDialog conversationId={conv.id} onClose={() => setScheduledOpen(false)} />
       ) : null}
 
       {/* ── peer / group profile drawer ── */}
@@ -2723,6 +2938,225 @@ function PollDialog({ onClose }: { onClose: () => void }) {
         <ErkButton variant="danger" loading={busy} disabled={!canSend} onClick={() => void send()}>
           <BarChart3 size={15} /> {t('poll.send')}
         </ErkButton>
+      </div>
+    </ToolModalShell>
+  )
+}
+
+/** SEND LATER — draft + when → per-account scheduled outbox (client-side).
+ *  Nothing is transmitted now: the store dispatch ticker seals + sends the
+ *  text through the normal E2EE path when the moment arrives. */
+function ScheduleDialog({
+  convId,
+  initialText,
+  replyToId,
+  onQueued,
+  onClose,
+}: {
+  convId: string
+  initialText: string
+  replyToId: string | null
+  onQueued: () => void
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  const [text, setText] = React.useState(initialText)
+  const [presetIdx, setPresetIdx] = React.useState(0)
+  const [sendAt, setSendAt] = React.useState(() => Date.now() + 5 * 60_000)
+  const [busy, setBusy] = React.useState(false)
+
+  const presets: Array<{ label: string; at: () => number }> = [
+    { label: '5 MIN', at: () => Date.now() + 5 * 60_000 },
+    { label: '15 MIN', at: () => Date.now() + 15 * 60_000 },
+    { label: '1 HOUR', at: () => Date.now() + 60 * 60_000 },
+    { label: '3 HOURS', at: () => Date.now() + 3 * 60 * 60_000 },
+    { label: t('schedule.tonight'), at: () => nextClockAt(21, 0) },
+    { label: t('schedule.tomorrow'), at: () => nextClockAt(9, 0) },
+  ]
+
+  const pickPreset = (i: number) => {
+    setPresetIdx(i)
+    setSendAt(presets[i].at())
+  }
+
+  const queue = () => {
+    const clean = text.trim().slice(0, 4000)
+    if (!clean || busy) return
+    setBusy(true)
+    try {
+      if (useErkama.getState().scheduleMessage(convId, clean, sendAt, replyToId)) onQueued()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const inPast = sendAt <= Date.now() + 5_000
+
+  return (
+    <ToolModalShell title={t('schedule.title')} onClose={onClose}>
+      <p className="pb-3 text-[11.5px] leading-relaxed text-erk-dim">{t('schedule.hint')}</p>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value.slice(0, 4000))}
+        maxLength={4000}
+        rows={5}
+        placeholder={t('chat.messagePlaceholder')}
+        aria-label={t('schedule.title')}
+        className="max-h-48 min-h-[110px] w-full resize-none rounded-2xl border border-erk-line bg-erk-bg px-3.5 py-2.5 text-[14px] leading-snug text-erk-fg outline-none placeholder:text-erk-dim focus:border-erk-dim"
+      />
+      <NDotText as="div" className="mb-2 mt-4 block text-[10px] tracking-[0.28em] text-erk-dim" weight={700}>
+        {t('schedule.when')}
+      </NDotText>
+      <div className="flex flex-wrap gap-1.5">
+        {presets.map((p, i) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={() => pickPreset(i)}
+            aria-pressed={presetIdx === i}
+            className={`h-11 rounded-full border px-4 text-[11px] font-bold tracking-wide transition-colors ${
+              presetIdx === i
+                ? 'border-erk-red bg-erk-red text-white'
+                : 'border-erk-line bg-erk-bg text-erk-dim hover:border-erk-dim/60 hover:text-erk'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex items-center gap-2.5 rounded-2xl border border-erk-line bg-erk-bg px-3.5 py-2.5">
+        <CalendarClock size={14} className="shrink-0 text-erk-red" aria-hidden />
+        <input
+          type="datetime-local"
+          value={dtLocalValue(sendAt)}
+          min={dtLocalValue(Date.now())}
+          onChange={(e) => {
+            const ts = new Date(e.target.value).getTime()
+            if (Number.isFinite(ts)) {
+              setSendAt(ts)
+              setPresetIdx(-1)
+            }
+          }}
+          aria-label={t('schedule.custom')}
+          className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-erk-fg outline-none [color-scheme:dark]"
+        />
+      </div>
+      <div className="mt-3 flex items-center gap-2 rounded-2xl border border-erk-line/60 bg-erk-bg/60 px-3.5 py-2.5">
+        <Clock size={14} className="shrink-0 text-erk-dim" aria-hidden />
+        <NDotText className="min-w-0 flex-1 truncate text-[12px] text-erk-fg" weight={700}>
+          {t('schedule.sendAt', { time: format(new Date(sendAt), 'MMM d · HH:mm') })}
+        </NDotText>
+      </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <ErkButton variant="ghost" onClick={onClose}>
+          {t('common.cancel')}
+        </ErkButton>
+        <ErkButton variant="danger" loading={busy} disabled={!text.trim() || inPast} onClick={queue}>
+          <CalendarClock size={15} /> {t('schedule.queue')}
+        </ErkButton>
+      </div>
+      <div className="mt-3 text-center">
+        <span className="text-[10.5px] font-semibold text-erk-dim/80">
+          {t('schedule.privacyNote')} · {text.length}/4000
+        </span>
+      </div>
+    </ToolModalShell>
+  )
+}
+
+/** SEND LATER outbox sheet — every queued send, live countdowns, cancel /
+ *  send-now. Queued text never touches the server until dispatch. */
+function ScheduledDialog({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+  const { t } = useI18n()
+  const scheduled = useErkama((s) => s.scheduled)
+  const conversations = useErkama((s) => s.conversations)
+  const meId = useErkama((s) => s.me?.id)
+  // 1-second re-render so the countdowns tick.
+  const [, setTick] = React.useState(0)
+  React.useEffect(() => {
+    const iv = setInterval(() => setTick((x) => x + 1), 1000)
+    return () => clearInterval(iv)
+  }, [])
+
+  const nameOf = (cid: string): string => {
+    const c = conversations.find((x) => x.id === cid)
+    if (!c) return t('schedule.convGone')
+    if (c.name) return c.name
+    const other = c.members.find((m) => m.id !== meId)
+    return other?.displayName ?? t('schedule.convGone')
+  }
+
+  const items = [...scheduled].sort((a, b) => a.sendAt - b.sendAt)
+
+  return (
+    <ToolModalShell title={t('schedule.outboxTitle')} onClose={onClose}>
+      <p className="pb-3 text-[11.5px] leading-relaxed text-erk-dim">{t('schedule.outboxHint')}</p>
+      {items.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 py-10 text-center">
+          <CalendarClock size={26} className="text-erk-dim" aria-hidden />
+          <span className="text-[12.5px] font-semibold text-erk-dim">{t('schedule.empty')}</span>
+        </div>
+      ) : (
+        <div className="erk-scroll max-h-80 space-y-2 overflow-y-auto pr-1">
+          {items.map((s) => {
+            const due = s.sendAt <= Date.now()
+            const retrying = s.attempts > 0 && due
+            return (
+              <div
+                key={s.id}
+                className={`rounded-2xl border px-3.5 py-2.5 ${
+                  retrying ? 'border-erk-red/50' : 'border-erk-line'
+                } bg-erk-bg`}
+              >
+                <div className="flex items-center gap-2">
+                  <Clock size={13} className="shrink-0 text-erk-red" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate text-[12px] font-bold text-erk-fg">
+                    {nameOf(s.convId)}
+                  </span>
+                  <span
+                    className={`shrink-0 text-[11px] font-semibold tabular-nums ${
+                      retrying ? 'text-erk-red' : 'text-erk-dim'
+                    }`}
+                  >
+                    {retrying
+                      ? t('schedule.retrying', { n: s.attempts })
+                      : due
+                        ? t('schedule.sending')
+                        : formatDistanceToNow(new Date(s.sendAt), { addSuffix: true })}
+                  </span>
+                </div>
+                <p className="mt-1.5 line-clamp-2 break-words text-[13px] leading-snug text-erk-fg/90">
+                  {s.text}
+                </p>
+                <div className="mt-2 flex items-center gap-1.5">
+                  <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-erk-dim/80">
+                    {format(new Date(s.sendAt), 'MMM d · HH:mm')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => useErkama.getState().cancelScheduled(s.id)}
+                    className="flex h-9 items-center gap-1 rounded-full border border-erk-line px-3 text-[10.5px] font-bold text-erk-dim transition-colors hover:border-erk-red/60 hover:text-erk-red"
+                  >
+                    <X size={12} aria-hidden />
+                    {t('schedule.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => useErkama.getState().sendScheduledNow(s.id)}
+                    disabled={due && !retrying}
+                    className="flex h-9 items-center gap-1 rounded-full bg-erk-red px-3 text-[10.5px] font-bold text-white transition-all hover:bg-erk-red/85 disabled:opacity-40"
+                  >
+                    <Send size={12} aria-hidden />
+                    {t('schedule.sendNow')}
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <div className="mt-3 text-center">
+        <span className="text-[10.5px] font-semibold text-erk-dim/80">{t('schedule.privacyNote')}</span>
       </div>
     </ToolModalShell>
   )

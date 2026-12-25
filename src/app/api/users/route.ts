@@ -139,6 +139,11 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const me = await requireUser(req)
+    // SECURITY (audit wave 3): profile/settings PATCH was the only mutating
+    // route without a rate limit — every call does user.update + awaited
+    // ledger sync + a disk-mirror write (up to 768KB bodies). Throttle to
+    // match the other mutating routes.
+    if (!checkRate(`profile:${me.id}`, 30, 60_000)) throw new HttpError(429, 'RATE LIMITED')
     // SECURITY (audit M-3): profile PATCH can carry a ≤400KB avatar — 600KB bound.
     assertBoundedBody(req, 786_432)
     const body = (await req.json().catch(() => null)) as ProfilePatchBody | null

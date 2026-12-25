@@ -6335,3 +6335,118 @@ html[data-theme='bloodmoon'] {
     animation: none;
   }
 }
+
+/* ── SEND LATER strip (pending scheduled sends under the chat header) ── */
+.ucxp-sched-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--panel-border);
+  background: color-mix(in srgb, var(--blue) 5%, transparent);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+.ucxp-sched-strip:hover {
+  background: color-mix(in srgb, var(--blue) 9%, transparent);
+}
+.ucxp-sched-count {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ucxp-sched-next {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── INTERACTIVE E2EE POLL (shell chat) ── */
+.ucxp-poll-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+.ucxp-poll-opt:active {
+  transform: scale(0.99);
+}
+.ucxp-poll-opt:disabled {
+  cursor: default;
+}
+.ucxp-poll-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 9px 0 0 9px;
+  transition: width 0.3s ease;
+}
+.ucxp-poll-label {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ucxp-poll-check {
+  position: relative;
+  z-index: 1;
+  margin-right: 4px;
+  flex-shrink: 0;
+  color: var(--blue);
+}
+.ucxp-poll-n {
+  position: relative;
+  z-index: 1;
+  margin-left: 2px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ucxp-poll-close {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  border: 1px dashed rgba(0, 0, 0, 0.18);
+  border-radius: 10px;
+  background: transparent;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.ucxp-poll-close:hover {
+  color: var(--blue);
+  border-color: rgba(0, 120, 252, 0.5);
+}
