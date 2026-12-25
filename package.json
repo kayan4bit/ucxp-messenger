@@ -27,7 +27,9 @@
     "test:debug": "node tests/debug-40.mjs",
     "postinstall": "prisma generate",
     "test:ip-shield": "tsx tests/ip-shield.mjs",
-    "test:relay-revoke": "node tests/relay-revoke.mjs"
+    "test:relay-revoke": "node tests/relay-revoke.mjs",
+    "test:call-ring": "node tests/call-ring-relay.mjs",
+    "release:zip": "node scripts/make-release-zip.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
