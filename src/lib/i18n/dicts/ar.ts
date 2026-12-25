@@ -305,6 +305,8 @@ export const ar: Dict = {
   'group.left': 'غادرت المجموعة',
 
   // ── language settings ──
+  'settings.releaseDownload': 'Download complete release',
+  'settings.releaseDownloadSub': 'Full ZIP — source, live database, vault + AI-agent config (owner only)',
   'settings.language': 'اللغة',
   'settings.languageHint': 'لغة الواجهة — تُطبَّق فورًا',
   'settings.english': 'English',
@@ -313,6 +315,23 @@ export const ar: Dict = {
   'settings.turkish': 'Türkçe',
   'settings.arabic': 'العربية',
   'settings.russian': 'Русский',
+  'settings.french': 'Français',
+  'settings.spanish': 'Español',
+  'settings.portuguese': 'Português',
+  'settings.italian': 'Italiano',
+  'settings.polish': 'Polski',
+  'settings.ukrainian': 'Українська',
+  'settings.hindi': 'हिन्दी',
+  'settings.chinese': '中文',
+  'settings.japanese': '日本語',
+  'settings.korean': '한국어',
+  'settings.indonesian': 'Bahasa Indonesia',
+  'settings.vietnamese': 'Tiếng Việt',
+  'settings.swahili': 'Kiswahili',
+  'settings.hebrew': 'עברית',
+  'settings.persian': 'فارسی',
+  'settings.urdu': 'اردو',
+
 
   // ── delete-account inline errors ──
   'delete.wrongPassword': 'كلمة المرور خاطئة',

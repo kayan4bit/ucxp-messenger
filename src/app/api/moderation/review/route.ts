@@ -155,8 +155,16 @@ export async function POST(req: NextRequest) {
     if (kind === 'TEXT') {
       throw new HttpError(400, 'TEXT REVIEW RETIRED — VERDICTS ARE ON-DEVICE')
     }
-    const imageB64 = typeof body.imageB64 === 'string' ? body.imageB64.slice(0, MAX_IMAGE_B64) : undefined
-    if (!imageB64) throw new HttpError(400, 'MISSING imageB64 FOR IMAGE REVIEW')
+    // BUGFIX (audit): the old `.slice(0, MAX_IMAGE_B64)` silently truncated
+    // oversized images into corrupt base64 and shipped garbage to the LLM
+    // reviewer (random verdicts). Like every other bounded route: 413.
+    if (typeof body.imageB64 !== 'string' || !body.imageB64) {
+      throw new HttpError(400, 'MISSING imageB64 FOR IMAGE REVIEW')
+    }
+    if (body.imageB64.length > MAX_IMAGE_B64) {
+      throw new HttpError(413, 'IMAGE TOO LARGE')
+    }
+    const imageB64 = body.imageB64
 
     // ── THE REASON MODEL (server LLM, thinking enabled) ──
     let verdict: ReviewVerdict

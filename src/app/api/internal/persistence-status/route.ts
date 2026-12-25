@@ -8,14 +8,25 @@
 // a redacted status block only — the connection string never
 // leaves the host.
 // ─────────────────────────────────────────────────────────────
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { timingSafeEqual } from 'node:crypto'
 import { dbDir, dataDir, projectRoot } from '@/lib/paths'
-import { errorResponse } from '@/lib/auth'
+import { errorResponse, HttpError, checkRate } from '@/lib/auth'
+import { resolveSyncToken } from '@/lib/sync-token'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+
+const SYNC_TOKEN = resolveSyncToken()
+
+function tokenOk(supplied: string): boolean {
+  if (!SYNC_TOKEN || !supplied) return false
+  const a = Buffer.from(supplied, 'utf8')
+  const b = Buffer.from(SYNC_TOKEN, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 const REDACTIONS = [
   /postgres(ql)?:\/\/[^:\s"']+:[^@\s"']{4,}@/g,
@@ -36,9 +47,32 @@ function readJson(path: string): Record<string, unknown> | null {
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    return NextResponse.json(await collectStatus())
+    // BUGFIX (audit): this route was fully public — unauthenticated readdir/
+    // readFile on every hit (I/O amplification) and it leaked deployment
+    // diagnostics (secret presence, script paths, raw daemon log tail) to
+    // anyone. Now: rate-limited for everyone, and the PUBLIC shape is a
+    // minimal heartbeat (connector/daemon/connected — exactly what uptime
+    // monitors need). The full diagnostic block (secretFilePresent, script/
+    // driver presence, daemonLog, lastPurge, vaultUserFolders) is only
+    // returned with the timing-safe x-ucxp-sync-token like its siblings.
+    if (!checkRate('persistence-status', 12, 60 * 1000)) {
+      throw new HttpError(429, 'RATE LIMITED')
+    }
+    const full = await collectStatus()
+    const token = req.headers.get('x-ucxp-sync-token') ?? ''
+    if (!tokenOk(token)) {
+      const last = full.lastStatus as Record<string, unknown> | null
+      return NextResponse.json({
+        connector: full.connector,
+        daemon: full.daemon,
+        connected: last ? last.connected : null,
+        objects: last ? last.objects : null,
+        lastPassAt: last ? last.at ?? last.lastPassAt : null,
+      })
+    }
+    return NextResponse.json(full)
   } catch (err) {
     // Controlled shape even on unexpected I/O failures — a broken probe must
     // never surface an opaque stack trace to the network.

@@ -151,17 +151,13 @@ export async function POST(req: NextRequest) {
       return res
     }
 
-    const session = await createSession(
-      user.id,
-      rememberMe,
-      // AUDIT C5-M2: coarse device class, not the raw UA string.
-      deviceClass,
-      deviceToken,
-    )
-
     // ── NEW-DEVICE SIGN-IN ALERT — first login from an unseen device
     // class token fires a Web Push alert + audit event (account-security
     // feature H: new-device notifications).
+    // BUGFIX (audit): the prior-device lookup used to run AFTER createSession
+    // had already inserted a Session row carrying the same deviceToken — so
+    // `prior` always existed and the alert was dead code in every case. The
+    // lookup now runs BEFORE the session row is created.
     if (deviceToken) {
       const prior = await db.session.findFirst({
         where: { userId: user.id, deviceToken },
@@ -177,6 +173,14 @@ export async function POST(req: NextRequest) {
         })
       }
     }
+
+    const session = await createSession(
+      user.id,
+      rememberMe,
+      // AUDIT C5-M2: coarse device class, not the raw UA string.
+      deviceClass,
+      deviceToken,
+    )
 
     // FILE-FIRST VAULT: every sign-in guarantees the user's own folder
     // exists on this machine (data/users/<handle>/, identity mirror

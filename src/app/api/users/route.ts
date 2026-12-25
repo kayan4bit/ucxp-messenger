@@ -90,6 +90,7 @@ export async function GET(req: NextRequest) {
             OR LOWER("displayName") LIKE ${like} ESCAPE '\\'
           )
         ORDER BY "createdAt" DESC
+        LIMIT 256
       `
       const ranked = rows
         .map((u) => ({
@@ -249,6 +250,16 @@ export async function PATCH(req: NextRequest) {
           s.notifPrivacy === 'full' || s.notifPrivacy === 'sender' || s.notifPrivacy === 'stealth'
             ? s.notifPrivacy
             : (base.notifPrivacy ?? 'full'),
+        // BUGFIX ("walk-by guard switch turns itself off"): walkByGuard and
+        // uiZoom were absent from this whitelist — the merged settings object
+        // dropped them, so the server response reverted the toggle the client
+        // had optimistically applied. Both keys now round-trip like the rest.
+        walkByGuard:
+          typeof s.walkByGuard === 'boolean' ? s.walkByGuard : (base.walkByGuard ?? false),
+        uiZoom:
+          s.uiZoom === '90' || s.uiZoom === '100' || s.uiZoom === '110'
+            ? s.uiZoom
+            : (base.uiZoom ?? '100'),
       }
       if (
         JSON.stringify(merged) === JSON.stringify(base) ||

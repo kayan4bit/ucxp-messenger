@@ -522,6 +522,7 @@ export interface S2CEvents {
   'erk:verified': (p: VerifiedPayload) => void
   'erk:glyph': (p: GlyphPayload) => void
   'erk:conv:revoked': (p: ConvRevokedPayload) => void
+  'erk:auth:revoked': (p: { reason: string }) => void
 }
 
 /** GET /api/socket-auth (Bearer token) — used by the realtime service to authenticate sockets. */
@@ -918,4 +919,5 @@ export interface S2CEvents {
   'erk:call:hangup': (p: CallHangupPayload) => void
   'erk:call:signal': (p: CallSignalPayload) => void
   'erk:call:state': (p: CallStatePayload) => void
+  'erk:auth:revoked': (p: { reason: string }) => void
 }

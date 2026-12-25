@@ -63,13 +63,9 @@ export async function POST(req: NextRequest) {
         throw new HttpError(401, 'INVALID CODE')
       }
       logSecurityEvent(user.id, 'LOGIN_OK', 'TOTP SECOND FACTOR VERIFIED')
-      const session = await createSession(
-        user.id,
-        pending.rememberMe,
-        pending.deviceClass,
-        pending.deviceToken,
-      )
-      // new-device detection (same logic as password login)
+      // BUGFIX (audit, same as password login): the prior-device lookup must
+      // run BEFORE createSession inserts the Session row with this
+      // deviceToken, otherwise it always matches and never alerts.
       if (pending.deviceToken) {
         const prior = await db.session.findFirst({
           where: { userId: user.id, deviceToken: pending.deviceToken },
@@ -85,6 +81,12 @@ export async function POST(req: NextRequest) {
           })
         }
       }
+      const session = await createSession(
+        user.id,
+        pending.rememberMe,
+        pending.deviceClass,
+        pending.deviceToken,
+      )
       const payload: AuthPayload = {
         user: { ...toPublicUser(user), settings: toSettings(user) },
         vault: user.vaultBlob && user.vaultSalt ? { blob: user.vaultBlob, salt: user.vaultSalt } : null,

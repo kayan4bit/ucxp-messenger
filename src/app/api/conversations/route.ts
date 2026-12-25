@@ -5,11 +5,10 @@
 // on purpose (task constraint: exactly these files).
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from 'next/server'
-import { randomBytes } from 'crypto'
 import { rmSync } from 'fs'
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
-import { requireUser, HttpError, errorResponse, toPublicUser, validateAvatarDataUrl, assertBoundedBody, checkRate } from '@/lib/auth'
+import { requireUser, HttpError, errorResponse, toPublicUser, validateAvatarDataUrl, assertBoundedBody, checkRate, randomToken } from '@/lib/auth'
 import {
   ConversationDTO,
   ConversationType,
@@ -384,12 +383,10 @@ export async function POST(req: NextRequest) {
       avatar = av
     }
     // 6-char invite code for public communities (CSPRNG — audit L-17).
-    const joinCode = isPublic
-      ? Array.from(
-          { length: 6 },
-          () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[randomBytes(1)[0] % 31],
-        ).join('')
-      : null
+    // BUGFIX (audit): the old `randomBytes(1)[0] % 31` had modulo bias
+    // (256 % 31 = 8 → the first 8 alphabet chars ~12% over-represented);
+    // randomToken() is the existing rejection-sampled unbiased helper.
+    const joinCode = isPublic ? randomToken(6, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789') : null
     const conv = await db.conversation.create({
       data: {
         type: 'GROUP',

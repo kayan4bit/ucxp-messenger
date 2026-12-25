@@ -18,7 +18,7 @@ import { logTeamAudit, requireTeamMember } from '@/lib/teams'
 export async function POST(req: NextRequest) {
   try {
     assertSameOrigin(req)
-    const { member, team } = await requireTeamMember(req)
+    const { member, team, session: ctxSession } = await requireTeamMember(req)
     if (!checkRate(`team-pw:${member.id}`, 10, 15 * 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')
     }
@@ -38,7 +38,14 @@ export async function POST(req: NextRequest) {
       where: { id: member.id },
       data: { passwordHash: hashPassword(next), mustChangePassword: false },
     })
-    await logTeamAudit(team.id, member.id, 'PASSWORD_ROTATED', 'member rotated own credential')
+    // BUGFIX (audit): rotating your own password left every OTHER live team
+    // session valid (14d remember-me) — a session hijacker could even rotate
+    // the password to lock out the real member while staying connected.
+    // Rotate = revoke all sessions except the one making this request.
+    await db.teamSession.deleteMany({
+      where: { memberId: member.id, id: { not: ctxSession.id } },
+    })
+    await logTeamAudit(team.id, member.id, 'PASSWORD_ROTATED', 'member rotated own credential (other sessions revoked)')
     await writeTeamMembersFile(team.id)
     return NextResponse.json({ ok: true })
   } catch (err) {

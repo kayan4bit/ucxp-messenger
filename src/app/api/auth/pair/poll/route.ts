@@ -23,7 +23,9 @@ import {
   rateKeyFromRequest,
   toPublicUser,
   toSettings,
+  logSecurityEvent,
 } from '@/lib/auth'
+import { pushSecurityAlert } from '@/lib/push'
 
 interface WrappedVault {
   ephPub: { kty: string; crv: string; x?: string; y?: string }
@@ -70,6 +72,26 @@ export async function GET(req: NextRequest) {
     }
 
     // Session minted at consume time (C6-F1) — 30-day (remember-me).
+    // BUGFIX (audit): new-device detection was entirely absent on device
+    // linking — a QR link is a brand-new device by definition, so it must
+    // fire the same LOGIN_NEW_DEVICE alert + push the user gets on every
+    // other first-time sign-in path. Lookup runs BEFORE createSession so
+    // the just-inserted row cannot mask it.
+    if (row.deviceToken) {
+      const prior = await db.session.findFirst({
+        where: { userId: user.id, deviceToken: row.deviceToken },
+        select: { id: true },
+      })
+      if (!prior) {
+        logSecurityEvent(user.id, 'LOGIN_NEW_DEVICE', 'device-link (QR pairing)')
+        void pushSecurityAlert({
+          userId: user.id,
+          reason: 'new-device',
+          title: 'UCXP · new device linked',
+          body: 'A new device was linked to your account via QR pairing. If this was not you, revoke sessions now.',
+        })
+      }
+    }
     const session = await createSession(user.id, true, null, row.deviceToken)
 
     const res = NextResponse.json({

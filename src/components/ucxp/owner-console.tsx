@@ -288,6 +288,27 @@ export default function OwnerConsole({ open, onClose }: { open: boolean; onClose
               <div className="text-[9px] tracking-[0.2em] text-erk-dim/60">SYNC CYCLE TAIL</div>
               <div className="mt-1 font-mono text-[9px] leading-relaxed text-erk-dim/80">{data.system.sync.tail}</div>
             </div>
+            {/* COMPLETE RELEASE PACKAGE — owner-only live ZIP: source (git
+                HEAD) + live SQLite database + sealed vault + AI-agent docs.
+                Built at request time by GET /api/download/release so it
+                always reflects the running deployment. */}
+            <div className="col-span-2 border border-white/10 p-3">
+              <div className="text-[9px] tracking-[0.2em] text-erk-dim/60">RELEASE PACKAGE</div>
+              <div className="mt-1 font-ndot tracking-wider text-white/90">
+                SOURCE · DATABASE · VAULT · AGENT DOCS
+              </div>
+              <p className="mt-1 text-[9px] leading-relaxed text-erk-dim/60">
+                Everything in one ZIP — contains credential material (password
+                hashes, sealed vaults). Owner-only by design; never publish it.
+              </p>
+              <a
+                href="/api/download/release"
+                download
+                className="mt-2 inline-block border border-erk/40 bg-erk/10 px-3 py-1.5 text-[10px] font-semibold tracking-[0.18em] text-erk hover:bg-erk/20"
+              >
+                DOWNLOAD COMPLETE RELEASE (.ZIP)
+              </a>
+            </div>
           </div>
         )}
 

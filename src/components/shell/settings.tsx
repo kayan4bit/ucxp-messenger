@@ -18,6 +18,7 @@ import {
   Camera,
   ChevronRight,
   DatabaseZap,
+  Download,
   FileText,
   Activity,
   KeyRound,
@@ -1567,6 +1568,21 @@ function SettingsBody({
             title={t('settings.privacyDoc')}
             sub={t('settings.privacyDocSub')}
             onClick={onOpenPrivacyDoc}
+          />
+        </div>
+      </section>
+
+      {/* ═══════════ RELEASE PACKAGE (owner-only download) ═══════════ */}
+      <section>
+        <div className="ucxp-eyebrow is-muted">RELEASE PACKAGE</div>
+        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column' }}>
+          <MenuRow
+            icon={<Download strokeWidth={2} />}
+            title={t('settings.releaseDownload')}
+            sub={t('settings.releaseDownloadSub')}
+            onClick={() => {
+              window.location.href = '/api/download/release'
+            }}
           />
         </div>
       </section>
