@@ -452,6 +452,7 @@ function RingingIn() {
   const fromDisplayName = useCall((s) => s.fromDisplayName) ?? 'Unknown'
   const fromUserId = useCall((s) => s.fromUserId)
   const kind = useCall((s) => s.kind)
+  const quality = useCall((s) => s.quality)
   const conversationId = useCall((s) => s.conversationId)
   const acceptCall = useCall((s) => s.acceptCall)
   const declineCall = useCall((s) => s.declineCall)
@@ -462,52 +463,73 @@ function RingingIn() {
   const peer = fromUserId ? users[fromUserId] : undefined
   const conv = conversations.find((c) => c.id === conversationId)
 
-  // SQUISH FIX: .ucxp-tk-center is a plain centered flex box with no
-  // overflow — the ~530px glass card clipped top AND bottom on landscape
-  // phones, leaving ACCEPT/DECLINE unreachable. Scroll the phase and let
-  // margin:auto center the card whenever there is room (auto margins
-  // collapse to 0 on overflow, so the top is never clipped).
+  // REAL CALL SCREEN (full-bleed): the incoming call is no longer a small
+  // centered card — it is a dedicated call surface like a phone dialer:
+  // blurred avatar backdrop, concentric pulse rings, oversized identity,
+  // and big round ACCEPT / DECLINE actions with a ring countdown.
+  // SQUISH FIX retained: the phase scrolls and margin-auto centers when the
+  // viewport is short (landscape phones) so actions are never clipped.
   return (
     <div
-      className="ucxp-tk-center"
+      className="ucxp-tk-center ucxp-tk-rin"
       style={{
         overflowY: 'auto',
-        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 24px)',
-        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 24px)',
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 22px)',
       }}
     >
-      <div
-        className="ucxp-gate-card ucxp-tk-card ucxp-rise"
-        style={{ margin: 'auto' }}
-      >
-        <span className="ucxp-tk-inbadge">
-          <span className="ucxp-tk-dot is-red" aria-hidden />
+      <div className="ucxp-tk-rin-inner ucxp-rise" style={{ margin: 'auto' }}>
+        {/* blurred identity backdrop — the caller paints the whole screen */}
+        <div className="ucxp-tk-rin-bg" aria-hidden>
+          {peer?.avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element -- data-URL avatar, not a next/image asset
+            <img src={peer.avatar} alt="" className="ucxp-tk-rin-bgimg" />
+          ) : null}
+          <span
+            className="ucxp-tk-rin-bggrad"
+            style={{ background: `radial-gradient(80% 60% at 50% 38%, ${peer?.accent || '#0A66E9'}55, transparent 70%)` }}
+          />
+        </div>
+
+        <span className="ucxp-tk-rin-badge">
+          {kind === 'video' ? <Video size={14} aria-hidden /> : <Phone size={14} aria-hidden />}
           {kind === 'video' ? t('call.incomingVideo') : t('call.incomingVoice')}
         </span>
 
-        <div className="ucxp-tk-avatar-wrap">
-          <span className="ucxp-tk-pulse" aria-hidden />
-          <Avatar user={peer ?? { displayName: fromDisplayName, avatar: null, accent: '' }} size={116} className="ucxp-tk-avatar" />
+        <div className="ucxp-tk-rin-hero">
+          <span className="ucxp-tk-rin-ring r1" aria-hidden />
+          <span className="ucxp-tk-rin-ring r2" aria-hidden />
+          <span className="ucxp-tk-rin-ring r3" aria-hidden />
+          <Avatar user={peer ?? { displayName: fromDisplayName, avatar: null, accent: '' }} size={132} className="ucxp-tk-rin-avatar" />
         </div>
 
-        <h1 className="ucxp-tk-title">{fromDisplayName}</h1>
-        <p className="ucxp-tk-sub">
+        <h1 className="ucxp-tk-rin-title">{fromDisplayName}</h1>
+        <p className="ucxp-tk-rin-sub">
           {conv?.name ? t('call.inChannel', { name: conv.name }) : t('call.directChannel')}
         </p>
 
-        <div className="ucxp-tk-badges">
-          <span className="ucxp-tk-tag">end-to-end encrypted</span>
-          <span className="ucxp-tk-tag">{left}s</span>
+        <div className="ucxp-tk-rin-meta">
+          <span className="ucxp-tk-rin-chip">
+            <ScanFace size={13} aria-hidden />
+            E2EE · {qualityLabel(quality ?? '720p')}
+          </span>
+          <span className="ucxp-tk-rin-chip is-count" aria-live="polite">
+            {left}s
+          </span>
         </div>
 
-        <div className="ucxp-tk-row">
-          <button type="button" className="ucxp-danger-pill is-xl" onClick={declineCall}>
-            <PhoneOff strokeWidth={2.1} />
-            {t('call.decline')}
+        <div className="ucxp-tk-rin-actions">
+          <button type="button" className="ucxp-tk-rin-decline" onClick={declineCall}>
+            <span className="ucxp-tk-rin-actcircle is-red">
+              <PhoneOff size={26} aria-hidden />
+            </span>
+            <span className="ucxp-tk-rin-actlabel">{t('call.decline')}</span>
           </button>
-          <button type="button" className="ucxp-cta is-xl" onClick={() => void acceptCall()}>
-            <Phone strokeWidth={2.1} />
-            {t('call.accept')}
+          <button type="button" className="ucxp-tk-rin-accept" onClick={() => void acceptCall()}>
+            <span className="ucxp-tk-rin-actcircle is-green">
+              {kind === 'video' ? <Video size={26} aria-hidden /> : <Phone size={26} aria-hidden />}
+            </span>
+            <span className="ucxp-tk-rin-actlabel">{t('call.accept')}</span>
           </button>
         </div>
       </div>

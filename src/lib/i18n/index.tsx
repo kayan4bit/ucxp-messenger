@@ -33,9 +33,30 @@ import { de } from './dicts/de'
 import { tr } from './dicts/tr'
 import { ar } from './dicts/ar'
 import { ru } from './dicts/ru'
+import { fr } from './dicts/fr'
+import { es } from './dicts/es'
+import { pt } from './dicts/pt'
+import { it } from './dicts/it'
+import { pl } from './dicts/pl'
+import { uk } from './dicts/uk'
+import { hi } from './dicts/hi'
+import { zh } from './dicts/zh'
+import { ja } from './dicts/ja'
+import { ko } from './dicts/ko'
+import { id } from './dicts/id'
+import { vi } from './dicts/vi'
+import { sw } from './dicts/sw'
+import { he } from './dicts/he'
+import { fa } from './dicts/fa'
+import { ur } from './dicts/ur'
 import type { Dict } from './dicts/en'
 
-export type Lang = 'en' | 'nl' | 'de' | 'tr' | 'ar' | 'ru'
+export type Lang =
+  | 'en' | 'nl' | 'de' | 'tr' | 'ar' | 'ru'
+  | 'fr' | 'es' | 'pt' | 'it'
+  | 'pl' | 'uk' | 'hi' | 'zh'
+  | 'ja' | 'ko' | 'id' | 'vi'
+  | 'sw' | 'he' | 'fa' | 'ur'
 
 // To add a language (e.g. 'es' Spanish, 'fr' French):
 //   1. extend the Lang union above,
@@ -53,17 +74,39 @@ export const LANGUAGES: { code: Lang; label: string; native: string; dir: 'ltr' 
   { code: 'tr', label: 'Turkish', native: 'Türkçe', dir: 'ltr' },
   { code: 'ar', label: 'Arabic', native: 'العربية', dir: 'rtl' },
   { code: 'ru', label: 'Russian', native: 'Русский', dir: 'ltr' },
+  { code: 'fr', label: 'French', native: 'Français', dir: 'ltr' },
+  { code: 'es', label: 'Spanish', native: 'Español', dir: 'ltr' },
+  { code: 'pt', label: 'Portuguese', native: 'Português', dir: 'ltr' },
+  { code: 'it', label: 'Italian', native: 'Italiano', dir: 'ltr' },
+  { code: 'pl', label: 'Polish', native: 'Polski', dir: 'ltr' },
+  { code: 'uk', label: 'Ukrainian', native: 'Українська', dir: 'ltr' },
+  { code: 'hi', label: 'Hindi', native: 'हिन्दी', dir: 'ltr' },
+  { code: 'zh', label: 'Chinese', native: '中文', dir: 'ltr' },
+  { code: 'ja', label: 'Japanese', native: '日本語', dir: 'ltr' },
+  { code: 'ko', label: 'Korean', native: '한국어', dir: 'ltr' },
+  { code: 'id', label: 'Indonesian', native: 'Bahasa Indonesia', dir: 'ltr' },
+  { code: 'vi', label: 'Vietnamese', native: 'Tiếng Việt', dir: 'ltr' },
+  { code: 'sw', label: 'Swahili', native: 'Kiswahili', dir: 'ltr' },
+  { code: 'he', label: 'Hebrew', native: 'עברית', dir: 'rtl' },
+  { code: 'fa', label: 'Persian', native: 'فارسی', dir: 'rtl' },
+  { code: 'ur', label: 'Urdu', native: 'اردو', dir: 'rtl' },
 ]
 
 const STORAGE_KEY = 'ucxp.lang'
 /** Fired on window by setLangPref; detail = { lang: Lang }. */
 const LANG_EVENT = 'ucxp:lang'
 
-const DICTS: Record<Lang, Dict> = { en, nl, de, tr, ar, ru }
+const DICTS: Record<Lang, Partial<Dict>> = {
+  en, nl, de, tr, ar, ru,
+  fr, es, pt, it, pl, uk, hi, zh,
+  ja, ko, id, vi, sw, he, fa, ur,
+}
 
 // t() is fully dynamic (string keys), so lookups go through plain
 // string-indexed records. The typed dicts above remain the
 // compile-time contract; these are just runtime views of them.
+// New languages are PARTIAL dictionaries (high-traffic keys translated,
+// the rest falls back to English at lookup time).
 const EN_LOOKUP: Record<string, string> = { ...en }
 const LOOKUPS: Record<Lang, Record<string, string>> = {
   en: EN_LOOKUP,
@@ -72,6 +115,22 @@ const LOOKUPS: Record<Lang, Record<string, string>> = {
   tr: { ...tr },
   ar: { ...ar },
   ru: { ...ru },
+  fr: { ...fr },
+  es: { ...es },
+  pt: { ...pt },
+  it: { ...it },
+  pl: { ...pl },
+  uk: { ...uk },
+  hi: { ...hi },
+  zh: { ...zh },
+  ja: { ...ja },
+  ko: { ...ko },
+  id: { ...id },
+  vi: { ...vi },
+  sw: { ...sw },
+  he: { ...he },
+  fa: { ...fa },
+  ur: { ...ur },
 }
 
 function isLang(value: unknown): value is Lang {

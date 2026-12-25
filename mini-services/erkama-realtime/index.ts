@@ -470,12 +470,43 @@ io.on('connection', (socket: Socket) => {
       user.conversationIds = data.conversationIds
       user.members = data.members ?? {}
       return user
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      // BUGFIX (audit): a REVOKED token (logout / ban / session delete) used
+      // to keep its rooms and keep RECEIVING fan-out until the tab closed —
+      // the refresh only gated SENDING. A definitive rejection (4xx from the
+      // auth API) now evicts the socket outright; only transient network/5xx
+      // failures keep the current rooms (a down API must not mass-drop every
+      // connected user).
+      if (/auth rejected \((401|403)\)/.test(msg)) {
+        console.log(
+          `[ERKAMA REALTIME] token revoked — evicting socket ${socket.id} user=${user.userId}`,
+        )
+        socket.emit('erk:auth:revoked', { reason: 'session-revoked' })
+        socket.disconnect(true)
+        return null
+      }
       // API unavailable — do NOT hand back the stale membership as truth for
       // new sends; the caller's fast-path only consults this result for NEW
       // conversations, existing sends keep their auth-time grant.
       return null
     }
+  }
+
+  // BUGFIX (audit): revoked/logged-out sockets that never send again had no
+  // membership refresh at all — they kept receiving conv:<id> fan-out on the
+  // stale room set until the tab closed. A per-socket sweep re-verifies every
+  // MEMBERSHIP_TTL_MS and diff-joins/leaves rooms (refreshMembership also
+  // evicts sockets whose token has been revoked — logout, ban, revoke-all).
+  // Cleared on disconnect (see below) so it never outlives the socket.
+  let sweepTimer: ReturnType<typeof setInterval> | null = null
+  const startSweep = () => {
+    if (sweepTimer) return
+    sweepTimer = setInterval(() => {
+      void refreshMembership().then((u) => {
+        if (u) lastMembershipAt = Date.now()
+      })
+    }, MEMBERSHIP_TTL_MS + 2_000)
   }
 
   /** Authenticated AND a member of the conversation (auto-refreshes stale membership). */
@@ -615,6 +646,10 @@ io.on('connection', (socket: Socket) => {
         console.log(
           `[ERKAMA REALTIME] auth ok user=${data.userId} socket=${socket.id} convs=${data.conversationIds.length} online=${presence.size}`,
         )
+        // Start the periodic membership/revocation sweep (BUGFIX audit —
+        // see refreshMembership): every ~22s the room set is re-verified
+        // against the API and revoked tokens are evicted.
+        startSweep()
       } catch (err) {
         const error = err instanceof Error ? err.message : 'authentication failed'
         console.log(`[ERKAMA REALTIME] auth rejected ${socket.id}: ${error}`)
@@ -1018,6 +1053,10 @@ io.on('connection', (socket: Socket) => {
 
   socket.on('disconnect', (reason: string) => {
     clearTimeout(authTimer)
+    if (sweepTimer) {
+      clearInterval(sweepTimer)
+      sweepTimer = null
+    }
     const user = userData()
     if (!user) {
       console.log(`[ERKAMA REALTIME] disconnect ${socket.id} (${reason}, never authenticated)`)

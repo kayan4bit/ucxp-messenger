@@ -112,3 +112,49 @@ value is deliberately ignored) · `UCXP_AT_REST_KEY` · `UCXP_SYNC_TOKEN` ·
   build was perfectly green. `HOSTNAME=0.0.0.0` is now unconditional. Verified
   by unpacking a real `build.sh` artifact and booting it: `Local:
   http://localhost:3000`, landing 200, `/api/health` honest.
+
+## Languages (i18n) — 22 languages
+
+`src/lib/i18n/` — zero-dependency engine. `en` is the full source dict
+(`Dict` type); the original five (nl/de/tr/ar/ru) are full dicts; the newer
+sixteen (fr es pt it pl uk hi zh ja ko id vi sw he fa ur) are `Partial<Dict>`
+high-coverage dicts that fall back to English per key at lookup time. To add
+another language: create `dicts/<code>.ts` as `Partial<Dict>`, register it in
+`index.tsx` (imports, `Lang` union, `LANGUAGES`, `LOOKUPS`), and add the
+`settings.<code>` native-name key to every dictionary. RTL (he/fa/ur/ar) gets
+`dir: 'rtl'` and the engine flips `<html dir>` automatically.
+
+## Incoming call screen
+
+The full-bleed ringing surface is `RingingIn` in
+`src/components/shell/call-takeover.tsx` (CSS: `ucxp-tk-rin-*` in
+`globals.css`): blurred avatar backdrop, concentric pulse rings, big round
+ACCEPT/DECLINE. The relay holds offline invites as **pending rings** and
+delivers them the moment the recipient's next socket authenticates; logout /
+ban / revoke-all now evicts sockets within ~22s via the membership sweep
+(`refreshMembership` + `startSweep` in `mini-services/erkama-realtime/index.ts`).
+
+## Downloadable release (owner-only)
+
+`GET /api/download/release` — assembles a live ZIP on request:
+`ucxp-messenger-source.zip` (the git tree, packaged into the stage at deploy
+time as `ucxp-source.zip`), `database/custom.db` (+wal/shm), `vault/**`
+(the sealed data/ vault), `AGENTS.md`, `README-RELEASE.md`, `.env.example`.
+Built with the in-repo zero-dep ZIP writer (`src/lib/zip-builder.ts`,
+STORE method). Owner-gated + rate-limited + audit-logged: the zip contains
+credential material (scrypt2 password hashes, sealed vault blobs) BY DESIGN,
+so it must never be a public URL. Stage build adds:
+`git archive --format=zip -o .zcode-site/stage/ucxp-source.zip HEAD`.
+
+## AI agent integration (this deployment)
+
+- Server-side LLM: `src/app/api/moderation/review/route.ts` uses the
+  `z-ai-web-dev-sdk` (`ZAI.create()` → `zai.chat.completions.create`) for the
+  image-abuse reason model. That SDK runs server-side only — never import it
+  into client components.
+- Opt-in drafting assistant: `/api/ai/status` + `/api/ai/assist`, configured
+  via `UCXP_AI_BASE_URL` + `UCXP_AI_API_KEY`; the composer hides the control
+  when unconfigured.
+- Agent configuration for THIS repo is `AGENTS.md` (this file) + the
+  `.env.example` names. The release zip carries both, so a fresh machine can
+  hand an agent the package and it boots with `bun run dev`.

@@ -15,7 +15,7 @@ import {
   coarseDeviceClass,
 } from '@/lib/auth'
 import { parseSettings, RegisterBody, AuthPayload } from '@/lib/contracts'
-import { appendKeyTransparency } from '@/lib/auth'
+import { appendKeyTransparency, randomToken } from '@/lib/auth'
 import { signalAccount } from '@/lib/account-durability'
 import { writeUserFileStrict, writeMailboxFile } from '@/lib/entity-store'
 import { ensureProfile } from '@/lib/profile'
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
       // limit (NOT 12: truncation silently breaks handle-based login when
       // the user expects the full name to be the handle).
       const base = displayName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 24)
-      username = base.length >= 3 ? base : `ucxp${Math.floor(Math.random() * 9000 + 1000)}`
+      username = base.length >= 3 ? base : `ucxp${randomToken(4, "0123456789")}`
     }
     if (!USERNAME_RE.test(username)) throw new HttpError(400, 'INVALID USERNAME (3..24: A-Z 0-9 _)')
 
@@ -149,7 +149,7 @@ export async function POST(req: NextRequest) {
       while (await db.user.findUnique({ where: { username: candidate } })) {
         attempt++
         if (attempt > 8) {
-          candidate = `${username.slice(0, 19)}${Math.floor(Math.random() * 9000 + 1000)}`
+          candidate = `${username.slice(0, 19)}${randomToken(4, "0123456789")}`
           break
         }
         candidate = `${username.slice(0, 22)}${attempt}`

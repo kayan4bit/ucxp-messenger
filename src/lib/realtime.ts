@@ -89,7 +89,12 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
     // Auth handshake required by the realtime service (10s window)
     s.emit('erk:auth', { token })
   })
+  // Set when the relay evicts this socket for a REVOKED token — suppresses
+  // the server-disconnect auto-reconnect below (a dead token would only be
+  // rejected again on every retry).
+  let evictedByRevocation = false
   s.on('disconnect', (reason) => {
+    if (evictedByRevocation) return
     handlers.onConnectChange?.(false)
     // socket.io never auto-reconnects after a SERVER-initiated disconnect, and
     // the relay drops sockets whose auth timed out. Without this the UI stayed
@@ -118,6 +123,19 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
 
   s.on('erk:auth:ok', (d) => handlers.onAuthOk?.(d))
   s.on('erk:auth:error', (d) => handlers.onAuthError?.(d))
+  // Session-level revocation (logout / ban / revoke-all on ANOTHER device):
+  // the relay evicted this socket because the token no longer validates.
+  // Stop the auto-reconnect loop from hammering a dead token — the socket
+  // would reconnect, re-emit erk:auth, and get evicted again forever.
+  s.on('erk:auth:revoked', () => {
+    evictedByRevocation = true
+    try {
+      s.io.reconnection(false)
+    } catch {
+      /* older socket.io client — plain disconnect is enough */
+    }
+    s.disconnect()
+  })
   s.on('erk:message:new', (d) => handlers.onMessageNew?.(d))
   s.on('erk:typing', (d) => handlers.onTyping?.(d))
   s.on('erk:receipt', (d) => handlers.onReceipt?.(d))

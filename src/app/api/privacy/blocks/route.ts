@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireUser, logSecurityEvent, toPublicUser, assertBoundedBody } from '@/lib/auth'
+import { requireUser, logSecurityEvent, toPublicUser, assertBoundedBody, errorResponse, HttpError } from '@/lib/auth'
 import { db } from '@/lib/db'
 import type { BlockedUserDto } from '@/lib/privacy/contracts'
 
@@ -21,8 +21,10 @@ export async function GET(req: NextRequest) {
       createdAt: r.createdAt.toISOString(),
     }))
     return NextResponse.json({ blocks: out })
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 })
+  } catch (err) {
+    // BUGFIX (audit): blanket 401 hid real DB errors; use the shared
+    // errorResponse so the true status is reported.
+    return errorResponse(err)
   }
 }
 
@@ -31,7 +33,8 @@ export async function POST(req: NextRequest) {
     const me = await requireUser(req)
     // block payloads are an id + a 200-char note; bound the parse.
     assertBoundedBody(req, 8_192)
-    const body = (await req.json()) as { userId?: string; note?: string }
+    const body = (await req.json().catch(() => null)) as { userId?: string; note?: string } | null
+    if (!body) throw new HttpError(400, 'INVALID BODY')
     const target = body.userId
     if (!target || typeof target !== 'string') {
       return NextResponse.json({ error: 'USER_ID_REQUIRED' }, { status: 400 })
@@ -49,8 +52,9 @@ export async function POST(req: NextRequest) {
     })
     logSecurityEvent(me.id, 'USER_BLOCKED', target)
     return NextResponse.json({ ok: true })
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 })
+  } catch (err) {
+    // BUGFIX (audit): blanket 401 hid real DB errors.
+    return errorResponse(err)
   }
 }
 
@@ -62,7 +66,8 @@ export async function DELETE(req: NextRequest) {
     await db.blockRecord.deleteMany({ where: { blockerId: me.id, blockedId: target } })
     logSecurityEvent(me.id, 'USER_UNBLOCKED', target)
     return NextResponse.json({ ok: true })
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 })
+  } catch (err) {
+    // BUGFIX (audit): blanket 401 hid real DB errors.
+    return errorResponse(err)
   }
 }

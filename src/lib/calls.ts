@@ -1738,14 +1738,20 @@ rtOnCallEvent({
       })
     }
 
-    // 45s unanswered → MISSED.
+    // 45s unanswered → MISSED. The transient toast alone used to be the
+    // whole record — a user returning to the device never learned someone
+    // tried to reach them. The missed call is now also logged to the local
+    // system event feed (device-local by design: E2EE means the server can
+    // never hold call history) with the caller's name.
     const callId = p.callId
     ringTimeoutTimer = setTimeout(() => {
       const s = useCall.getState()
       if (s.phase === 'ringing-in' && s.callId === callId) {
         resetIdle()
         rtCallHangup(callId, 'MISSED')
-        useErkama.getState().pushToast('info', 'MISSED CALL')
+        const who = s.fromDisplayName ? ` — ${s.fromDisplayName}` : ''
+        useErkama.getState().pushToast('info', `MISSED CALL${who}`)
+        useErkama.getState().logLocalSystemEvent(`MISSED CALL${who}`)
         useErkama.getState().triggerGlyph('heartbeat')
       }
     }, 45_000)
@@ -1789,7 +1795,11 @@ rtOnCallEvent({
     if (st.phase === 'ringing-in') {
       if (p.userId === st.fromUserId) {
         resetIdle()
-        useErkama.getState().pushToast('info', 'CALL CANCELLED')
+        // Caller gave up while we were still ringing — same device-local
+        // missed-call record as the timeout path (see onCallRing).
+        const who = st.fromDisplayName ? ` — ${st.fromDisplayName}` : ''
+        useErkama.getState().pushToast('info', `CALL CANCELLED${who}`)
+        useErkama.getState().logLocalSystemEvent(`MISSED CALL${who} (caller cancelled)`)
       } else {
         delete roster[p.userId]
       }
@@ -1852,6 +1862,14 @@ rtOnCallEvent({
     else if (reason === 'MISSED') erk.pushToast('info', 'NO ANSWER')
     else if (reason === 'NO ANSWER') erk.pushToast('info', 'NO ANSWER — CALL CANCELLED')
     else if (wasLive || reason === 'EMPTY') erk.pushToast('info', 'CALL ENDED')
+    // CALLEE MISSED-CALL RECORD (audit): a hangup landing while we were
+    // still RINGING (caller hit their no-answer guard remotely) used to
+    // vanish without a trace on this device. Caller name comes from the
+    // ringing-in state — local-only, never leaves the device.
+    if (st.phase === 'ringing-in' && (reason === 'MISSED' || reason === 'NO ANSWER' || reason === 'DECLINED')) {
+      const who = st.fromDisplayName ? ` — ${st.fromDisplayName}` : ''
+      erk.logLocalSystemEvent(`MISSED CALL${who}`)
+    }
   },
 
   // ── WebRTC SDP / ICE relay ──

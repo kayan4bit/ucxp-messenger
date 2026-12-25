@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireUser, logSecurityEvent, assertBoundedBody } from '@/lib/auth'
+import { requireUser, logSecurityEvent, assertBoundedBody, errorResponse, HttpError } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { getOrCreatePrivacy } from '@/lib/privacy-server'
 import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs } from '@/lib/privacy/contracts'
@@ -27,8 +27,12 @@ export async function GET(req: NextRequest) {
       /* defaults */
     }
     return NextResponse.json({ server: privacy, client })
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 })
+  } catch (err) {
+    // BUGFIX (audit): every throwable used to collapse into 401 UNAUTHORIZED
+    // (bad JSON / Prisma errors included) which logged users out client-side.
+    // Real auth failures still 401 via errorResponse; everything else reports
+    // its true status.
+    return errorResponse(err)
   }
 }
 
@@ -38,10 +42,11 @@ export async function PUT(req: NextRequest) {
     // privacy prefs are a few hundred bytes; reject oversized bodies before
     // JSON.parse (uniform bound with every other body-reading route).
     assertBoundedBody(req, 32_768)
-    const body = (await req.json()) as {
+    const body = (await req.json().catch(() => null)) as {
       server?: Record<string, unknown>
       client?: Partial<ClientPrivacyPrefs>
-    }
+    } | null
+    if (!body) throw new HttpError(400, 'INVALID BODY')
 
     await getOrCreatePrivacy(me.id)
     const data: Record<string, unknown> = {}
@@ -91,7 +96,8 @@ export async function PUT(req: NextRequest) {
     logSecurityEvent(me.id, 'PRIVACY_CHANGED', `fields: ${Object.keys(data).join(',')}`)
     const privacy = await getOrCreatePrivacy(me.id)
     return NextResponse.json({ server: privacy, client: JSON.parse((data.clientPrefs ?? '{}') as string) })
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 })
+  } catch (err) {
+    // BUGFIX (audit): same as GET — real status codes, no blanket 401.
+    return errorResponse(err)
   }
 }
