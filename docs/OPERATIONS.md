@@ -175,7 +175,11 @@ Isolation and governance guarantees (each one is covered by a test):
    database RPC raises `insufficient_privilege`.
 5. Messages are member-scoped: non-members get 403/404 before any row is read, and
    `senderId` always comes from the session, so a member cannot post as someone else.
-6. Team message bodies are sealed at rest (`sealAtRest`) and are **not** E2EE.
+6. Team message bodies are end-to-end encrypted (`bodyFormat = 'e2ee-v1'`) under
+   the workspace channel key once the manager unlocks the workspace; the server
+   stores ciphertext only and rejects plaintext sends afterwards. Legacy
+   `sealed-v1` rows (pre-E2EE workspaces) remain at-rest sealed. See
+   `docs/TEAMS-E2EE.md`.
 
 ## 9. Migration procedure (approval-gated)
 

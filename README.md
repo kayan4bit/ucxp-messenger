@@ -259,9 +259,12 @@ Teams are a **separate identity universe** from consumer accounts:
   to channels, change retention settings, or transfer ownership (`/team/console`);
 - enforcement exists twice: the Next.js API checks the manager role, and PostgreSQL
   policies plus `SECURITY DEFINER` RPCs refuse non-managers independently;
-- team message bodies are sealed at rest with the deployment key but are **not
-  end-to-end encrypted** (a manager-governed workspace needs retention and removal
-  to be enforceable). Consumer DMs keep their client-side E2EE.
+- team channels are **end-to-end encrypted** with a per-workspace channel key
+  (`docs/TEAMS-E2EE.md`): the manager's device seals the key to each member, the
+  server stores only ciphertext, and removing or suspending a member rotates the
+  key so they can never read what is sent next. Managers govern membership,
+  retention and key epochs — never message content. Personal DMs keep their own
+  X3DH + double-ratchet E2EE; the two universes share no keys.
 
 Data isolation is structural: separate tables, separate session cookie
 (`ucxp_team_session`), every query scoped by the session's `teamId`, and RLS on
@@ -402,7 +405,14 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | Doc | Contents |
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | system structure |
-| [docs/ENCRYPTION.md](docs/ENCRYPTION.md) | E2EE design |
+| [SECURITY.md](SECURITY.md) | vulnerability disclosure policy, safe harbour, response times |
+| [docs/ENCRYPTION.md](docs/ENCRYPTION.md) | E2EE design (personal DMs) |
+| [docs/TEAMS-E2EE.md](docs/TEAMS-E2EE.md) | team workspace E2EE: channel keys, wraps, rotation, what the server cannot read |
+| [docs/MULTI-DEVICE-KEYS.md](docs/MULTI-DEVICE-KEYS.md) | multi-device encrypted key sync: password recovery + QR link hand-over |
+| [docs/METADATA-PROTECTION.md](docs/METADATA-PROTECTION.md) | what the server can and cannot see, per data category |
+| [docs/REPRODUCIBLE-BUILDS.md](docs/REPRODUCIBLE-BUILDS.md) | verify a deployment against a source commit (`/api/build-info`) |
+| [docs/GITHUB-VAULT-EXPOSURE.md](docs/GITHUB-VAULT-EXPOSURE.md) | what the committed vault mirror exposed, and the fix |
+| [docs/MOBILE-RELEASE.md](docs/MOBILE-RELEASE.md) | Android release checklist, iOS plan |
 | [docs/PRIVACY-SYSTEM.md](docs/PRIVACY-SYSTEM.md) | privacy engine |
 | [docs/DATABASE.md](docs/DATABASE.md) | storage model |
 | [docs/DATABASE-AUDIT.md](docs/DATABASE-AUDIT.md) | 31-table audit: RLS, grants, indexes, orphans, manager invariant |
@@ -411,6 +421,7 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | [docs/FREE-HOSTING.md](docs/FREE-HOSTING.md) | ten GitHub-deploy hosts, what each one costs you in constraints |
 | [docs/VAULT-CONNECTOR.md](docs/VAULT-CONNECTOR.md) | vault ↔ GitHub connector: 12 s cadence, bidirectional pull, sealed snapshot |
 | [docs/AUDIT-2026-12-22.md](docs/AUDIT-2026-12-22.md) | persistence/auth audit: boot reconcile, bootstrap DDL drift, seal key, session TTL |
+| [docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md](docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md) | independent read-only security audit (21 findings) and the maintainer response |
 | [docs/ZAI-DEPLOY-DIAGNOSIS.md](docs/ZAI-DEPLOY-DIAGNOSIS.md) | what the z.ai "problem deploying the code" page means and what to check |
 | [docs/ZAI-REBUILD-PROMPT.md](docs/ZAI-REBUILD-PROMPT.md) | copy-paste rebuild prompt, the five variables, and why the password stays out of the repo |
 | [public/demo/ucxp-demo.mp4](public/demo/ucxp-demo.mp4) | 3:23 narrated walkthrough, re-recorded 2026-12-22 (55 s cut kept at `docs/media/ucxp-demo.mp4`) |

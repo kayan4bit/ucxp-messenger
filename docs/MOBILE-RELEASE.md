@@ -1,0 +1,77 @@
+# Mobile releases — Android now, iOS next
+
+UCXP Messenger is a web application first (Next.js 16, PWA, service worker,
+WebRTC). Mobile apps wrap that web client so the E2EE code, themes and all
+features stay identical across platforms. This document is the release plan
+and the honest status of each platform.
+
+## Android — status: buildable, release track defined
+
+Two supported paths (details in `docs/APK-BUILD.md`):
+
+| Path | What it is | When to use |
+|---|---|---|
+| **Capacitor WebView** (recommended) | Native shell that loads the live site (`capacitor.config.json → server.url`) with a custom `WebChromeClient` that grants camera / microphone to `getUserMedia` | Full WebRTC calls, push via FCM, Play Store |
+| **TWA / Bubblewrap** | Trusted Web Activity with Digital Asset Links | Lightest; no native code; calls still work through Chrome |
+
+### Release checklist (Android)
+
+1. **Version and build number** — bump `android:versionName` / `versionCode`
+   in `android/app/build.gradle`; the app shows the server's `/api/build-info`
+   commit under Settings → About so a user can confirm what they run.
+2. **Signing** — create an upload key, store it ONLY in a secure keystore
+   outside the repository (`android/keystore.properties` is gitignored), enable
+   Play App Signing.
+3. **Permissions** — declare exactly: `INTERNET`, `CAMERA`, `RECORD_AUDIO`,
+   `MODIFY_AUDIO_SETTINGS`, `WAKE_LOCK`, `VIBRATE`, `POST_NOTIFICATIONS`
+   (API 33+). No location, contacts, SMS or storage permissions — the app
+   never needs them.
+4. **Network security** — `cleartext: false`, `allowMixedContent: false`
+   (already set in `capacitor.config.json`). The app refuses plain HTTP.
+5. **Privacy labels** — Play Console Data Safety: end-to-end encrypted
+   messages (not accessible), account handle, device class, crash-free usage
+   diagnostics only if enabled; no ads, no trackers, no sale of data.
+6. **Build and verify** — `bun run build && npx cap sync && cd android &&
+   ./gradlew bundleRelease`, install the AAB on a physical device, and run the
+   golden path: create account → link second device via QR → send/receive a
+   message → verify the safety code → audio call → sign out all other sessions.
+7. **Publish** — internal testing track for 24 h, then production.
+
+### What the Android app does NOT do yet
+
+- Native push notifications require an FCM project and a service worker
+  bridge (`src/lib/push.ts` uses Web Push; Capacitor needs
+  `@capacitor/push_notifications` + a small adapter).
+- Background call ringing is limited by WebView lifecycle; a full
+  ConnectionService / CallKit integration is future native work.
+
+## iOS — status: planned
+
+The same Capacitor project can target iOS (`npx cap add ios`) on macOS with
+Xcode. Required additional work before a release:
+
+| Item | Why |
+|---|---|
+| `NSCameraUsageDescription`, `NSMicrophoneUsageDescription` | iOS requires purpose strings for camera / mic |
+| WKWebView media capture | WKWebView needs `WKUIDelegate` + `AVCaptureDevice` permission bridging; `getUserMedia` is not granted by default |
+| App Transport Security | Keep ATS enforced (HTTPS only); no exceptions |
+| Push | APNs via `@capacitor/push-notifications` with the same Web Push adapter |
+| Background calls | CallKit / PushKit (VoIP) for incoming call UI; without it, calls only ring while the app is foreground |
+| Privacy manifest (`PrivacyInfo.xcprivacy`) | Required API reasons for any file-time / disk-space APIs |
+| Review | Apple guideline 5.1.1 (account deletion in-app — UCXP has it) and 2.5.2 (no downloaded executable code — satisfied) |
+
+Build steps on macOS:
+
+```bash
+bun run build && npx cap sync
+npx cap add ios
+npx cap open ios            # configure signing team + bundle id space.z.ucxp.messenger
+```
+
+Release order: TestFlight (internal → external), review, App Store.
+
+## Keep the server verified
+
+The apps talk to the deployment reported by `/api/build-info`. When the
+server changes, rebuild and re-sync the app so the wrapped client and the
+server come from the same commit (`docs/REPRODUCIBLE-BUILDS.md`).
