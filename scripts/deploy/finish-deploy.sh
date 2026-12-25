@@ -4,7 +4,7 @@
 #
 # PREREQ (the only missing piece): .persistence.conf in the workspace root
 # must contain the Prisma Postgres connection string:
-#   UCXP_PG_URL='postgres://USER:PASSWORD@db.prisma.io:5432/DB?sslmode=require'
+#   UCXP_PG_URL='postgres://<user>:<secret>@db.prisma.io:5432/<db>?sslmode=require'
 #
 # The previous stage copy of that secret was lost when .zcode-site/stage was
 # rebuilt in this session; the user must re-supply it once (from the Prisma
