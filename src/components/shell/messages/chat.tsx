@@ -752,6 +752,13 @@ function Composer({
                   display: 'flex',
                   flexDirection: 'column',
                   minWidth: 230,
+                  // BUGFIX: the menu is taller than the chat panel on short
+                  // viewports and overflowed upward past the panel's clipped
+                  // top (first rows hidden behind the conversation header).
+                  // Cap it to the free space above the composer and scroll.
+                  maxHeight: 'min(56vh, calc(100vh - 280px))',
+                  overflowY: 'auto',
+                  overscrollBehavior: 'contain',
                 }}
               >
                 <button
@@ -940,7 +947,13 @@ function Composer({
             value={draft}
             onChange={(e) => onDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              // SEND WITH ENTER (user toggle): on = Enter sends / Shift+Enter
+              // is a line break (the default). Off = Enter is a line break and
+              // only Ctrl/Cmd+Enter sends — no more half-finished accidents.
+              const sendWithEnter = useErkama.getState().me?.settings.sendWithEnter !== false
+              const enter = e.key === 'Enter' && !e.shiftKey
+              const explicit = e.key === 'Enter' && (e.ctrlKey || e.metaKey)
+              if (sendWithEnter ? enter : explicit) {
                 e.preventDefault()
                 void send()
               }

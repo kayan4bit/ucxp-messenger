@@ -73,6 +73,15 @@ export interface UserSettings {
   walkByGuard?: boolean
   /** UI ZOOM (accessibility) — scales the whole app surface: 90 / 100 / 110. */
   uiZoom?: '90' | '100' | '110'
+  /** SEND WITH ENTER — on (default): Enter sends, Shift+Enter adds a line.
+   *  Off: Enter adds a line and only Ctrl/Cmd+Enter sends — the classic
+   *  "I sent a half-finished message" guard (Slack / Telegram behaviour). */
+  sendWithEnter?: boolean
+  /** REDUCE MOTION — disables non-essential transitions and animations
+   *  (also honours the OS prefers-reduced-motion setting). */
+  reducedMotion?: boolean
+  /** COMPACT CHATS — tighter message rows and list spacing for power users. */
+  compactChats?: boolean
 }
 
 export function parseSettings(raw: string | null | undefined): UserSettings {

@@ -265,6 +265,12 @@ export async function PATCH(req: NextRequest) {
           s.uiZoom === '90' || s.uiZoom === '100' || s.uiZoom === '110'
             ? s.uiZoom
             : (base.uiZoom ?? '100'),
+        sendWithEnter:
+          typeof s.sendWithEnter === 'boolean' ? s.sendWithEnter : (base.sendWithEnter ?? true),
+        reducedMotion:
+          typeof s.reducedMotion === 'boolean' ? s.reducedMotion : (base.reducedMotion ?? false),
+        compactChats:
+          typeof s.compactChats === 'boolean' ? s.compactChats : (base.compactChats ?? false),
       }
       if (
         JSON.stringify(merged) === JSON.stringify(base) ||

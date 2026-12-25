@@ -4462,7 +4462,12 @@ async function decryptThreadInner(
   const verified: Record<string, boolean> = {}
   for (const m of messages) {
     if (m.kind === 'SYSTEM') {
-      updates[m.id] = '[SYSTEM EVENT]'
+      // BUGFIX: local security events (walk-by guard, screen shield…) carry
+      // their real text in plaintext. A later decrypt pass used to overwrite
+      // it with this generic placeholder, so the chat showed bare
+      // "[SYSTEM EVENT]" pills. Keep the text that is already there.
+      const existing = get().threads[conversationId]?.plaintext[m.id]
+      updates[m.id] = existing && existing.trim() ? existing : '[SYSTEM EVENT]'
       verified[m.id] = true // system events carry no sender identity
       continue
     }

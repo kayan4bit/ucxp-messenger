@@ -251,6 +251,8 @@ function ChatApp({ initialSettingsOpen = false }: { initialSettingsOpen?: boolea
   return (
     <div
       className="ucxp-root"
+      data-reduced-motion={me?.settings.reducedMotion === true ? 'true' : 'false'}
+      data-compact={me?.settings.compactChats === true ? 'true' : 'false'}
       style={
         me?.settings.uiZoom && me.settings.uiZoom !== '100'
           ? { zoom: parseInt(me.settings.uiZoom, 10) / 100 }
@@ -551,7 +553,13 @@ function App({ initialSettingsOpen = false }: { initialSettingsOpen?: boolean })
 
   if (phase === 'boot' || betaAccepted === null) return <BootSplash />
 
-  if (!betaAccepted) {
+  // BUGFIX ("signed-in user bounced back to the terms screen on reload"):
+  // the gate used to run BEFORE the session phase, so anyone with a valid
+  // remembered session but no local beta flag (cleared storage, another
+  // browser profile, registered via the public sign-up form) was kicked out
+  // of the app on every reload. Registration already requires accepting the
+  // terms, so an authenticated session never sees the gate again.
+  if (!betaAccepted && phase === 'auth') {
     return (
       <>
         <BetaGate
