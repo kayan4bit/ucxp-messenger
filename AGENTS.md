@@ -158,3 +158,26 @@ so it must never be a public URL. Stage build adds:
 - Agent configuration for THIS repo is `AGENTS.md` (this file) + the
   `.env.example` names. The release zip carries both, so a fresh machine can
   hand an agent the package and it boots with `bun run dev`.
+
+## 2026-12-26 additions — read before changing these areas
+
+- **Teams are end-to-end encrypted** (`docs/TEAMS-E2EE.md`). Schema: `Team.currentKeyEpoch`,
+  `TeamMember.e2ee*`, `TeamMessage.keyEpoch`, model `TeamKeyWrap`. Key management lives in
+  `src/app/api/team/keys/route.ts` (server assigns epoch numbers; clients never do). Crypto is
+  browser-only in `src/lib/team-e2ee.ts`; orchestration in `src/lib/team-crypto-client.ts`.
+  Rules: never import those two files from a server route for decryption; never accept a
+  plaintext team send once `currentKeyEpoch > 0`; a password change must re-seal the private
+  key in the same request; a credential reset must re-issue (or clear) the key.
+- **User settings whitelist** — every new `UserSettings` key must be added to the merge in
+  `src/app/api/users/route.ts` or the server response silently reverts the client toggle.
+  Current opt-in toggles: `sendWithEnter`, `reducedMotion`, `compactChats` (plus the existing
+  privacy toggles). Add i18n keys to all 22 dictionaries in `src/lib/i18n/dicts/`.
+- **Theming** — use the skin tokens (`--field`, `--card`, `--card-strong`, `--ink`, `--muted`);
+  a hard-coded `#fff` background renders white-on-white on dark skins.
+- **Build provenance** — `GET /api/build-info` returns the commit + schema/lockfile hashes;
+  set `UCXP_GIT_SHA` in the stage when `.git` is absent.
+- **Secrets** — `data/users/` and `data/teams/*/members.jsonc` are gitignored (audit ISA-001).
+  Never re-track them; the vault is restored from Postgres at deploy time.
+- **Security process** — `SECURITY.md` (disclosure), `docs/REPRODUCIBLE-BUILDS.md`,
+  `docs/METADATA-PROTECTION.md`, `docs/MULTI-DEVICE-KEYS.md`, `docs/GITHUB-VAULT-EXPOSURE.md`,
+  `docs/MOBILE-RELEASE.md`, and the independent audit + maintainer triage under `docs/audit/`.

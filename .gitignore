@@ -74,6 +74,10 @@ db/sync/watchdog.lock
 /databases/
 /upload/
 /download/
+# Local database backups carry the at-rest key + sync token next to the db
+# (independent audit ISA-012) — never commit them.
+/backups/
+backups/
 /agent-ctx/
 /HANDOFF-PROMPT.md
 .env
@@ -86,10 +90,17 @@ db/sync/watchdog.lock
 *.db-shm
 *.db-wal
 
-# ── FILE-FIRST EXCEPTION: the JSONC vault (data/) IS tracked on
-# purpose — it is the redeploy-proof, E2EE-ciphertext-only mirror of
-# every account, mailbox, group and team (see src/lib/entity-store.ts).
-# Only transient atomic-write leftovers stay out of git.
+# ── FILE-FIRST VAULT MIRROR (data/) ──
+# The vault is restored at deploy time from the Postgres mirror (see
+# scripts/deploy/README.md), NOT from git. Files that carry credential
+# material must therefore never be committed, even though the rest of
+# the mirror may be tracked for structure/templates:
+#   · data/users/**                scrypt password hashes + password-sealed
+#                                  key vaults + private mailboxes
+#   · data/teams/*/members.jsonc   team member password hashes (+ sealed keys)
+# Independent audit ISA-001 (docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md).
+data/users/
+data/teams/*/members.jsonc
 data/**/*.tmp
 data/**/*.tmp.*
 
