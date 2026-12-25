@@ -37,7 +37,7 @@ Stage build (from the repo root, after `bun run build`):
   cp .persistence.conf .vault-at-rest.key .zcode-site/stage/
   chmod 600 .zcode-site/stage/.persistence.conf .zcode-site/stage/.vault-at-rest.key
   # full source archive for the owner-only live release download route
-  git archive --format=zip -o .zcode-site/stage/ucxp-source.zip HEAD
+  node scripts/make-release-zip.mjs && cp ucxp-source.zip .zcode-site/stage/
   node skills/site-deploy/scripts/zcode-site.mjs deploy .zcode-site/stage
 
 Env (no secrets needed for the base app):
