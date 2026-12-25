@@ -261,8 +261,8 @@ function Pill({ tone, children }: { tone: 'ok' | 'blue' | 'muted'; children: Rea
         fontSize: 12.5,
         fontWeight: 600,
         color,
-        background: 'rgba(255,255,255,0.9)',
-        boxShadow: '0 2px 8px rgba(24,46,82,0.08)',
+        background: 'var(--card-strong)',
+        boxShadow: 'var(--shadow-card)',
       }}
     >
       {children}
@@ -296,8 +296,8 @@ function TextAction({
         padding: '0 14px',
         borderRadius: 16,
         border: 0,
-        background: 'rgba(255,255,255,0.92)',
-        boxShadow: '0 2px 8px rgba(24,46,82,0.08)',
+        background: 'var(--card-strong)',
+        boxShadow: 'var(--shadow-card)',
         color: tone === 'red' ? 'var(--red)' : 'var(--blue)',
         fontSize: 13.5,
         fontWeight: 600,
@@ -1097,6 +1097,26 @@ function SettingsBody({
             sub={t('shell.privGhostHint')}
             on={settings.ghostMode ?? false}
             onChange={(v) => void updateSettings({ ghostMode: v })}
+          />
+
+          {/* ── MESSAGING & DISPLAY (user toggles) ── */}
+          <ToggleRow
+            title={t('settings.sendWithEnter')}
+            sub={t('settings.sendWithEnterHint')}
+            on={settings.sendWithEnter !== false}
+            onChange={(v) => void updateSettings({ sendWithEnter: v })}
+          />
+          <ToggleRow
+            title={t('settings.compactChats')}
+            sub={t('settings.compactChatsHint')}
+            on={settings.compactChats === true}
+            onChange={(v) => void updateSettings({ compactChats: v })}
+          />
+          <ToggleRow
+            title={t('settings.reducedMotion')}
+            sub={t('settings.reducedMotionHint')}
+            on={settings.reducedMotion === true}
+            onChange={(v) => void updateSettings({ reducedMotion: v })}
           />
 
           {/* ── PANIC LOCK — one-tap vault re-seal + idle auto-lock ── */}

@@ -559,7 +559,7 @@ html.light .ucxp-panel {
   white-space: nowrap;
 }
 .ucxp-ghost-pill:hover {
-  background: #fff;
+  background: var(--card-strong);
 }
 .ucxp-ghost-pill:active {
   transform: scale(0.97);
@@ -1414,7 +1414,7 @@ html.light .ucxp-panel {
   transition: background 0.15s ease, transform 0.15s ease;
 }
 .ucxp-compose-plus:hover {
-  background: #fff;
+  background: var(--card-strong);
 }
 .ucxp-compose-plus:active {
   transform: scale(0.92);
@@ -1660,7 +1660,7 @@ html.light .ucxp-panel {
   transition: background 0.15s ease, transform 0.15s ease;
 }
 .ucxp-newcall:hover {
-  background: #fff;
+  background: var(--card-strong);
 }
 .ucxp-newcall:active {
   transform: scale(0.98);
@@ -1738,7 +1738,7 @@ html.light .ucxp-panel {
   transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 .ucxp-call-act:hover {
-  background: #fff;
+  background: var(--card-strong);
 }
 .ucxp-call-act:active {
   transform: scale(0.92);
@@ -1936,7 +1936,7 @@ html.light .ucxp-panel {
   transition: background 0.15s ease, transform 0.15s ease;
 }
 .ucxp-stage-ctl:hover {
-  background: #fff;
+  background: var(--card-strong);
 }
 .ucxp-stage-ctl:active {
   transform: scale(0.97);
@@ -2860,7 +2860,7 @@ html.light .ucxp-panel {
   cursor: pointer;
 }
 .ucxp-tk-mode.is-active {
-  background: #fff;
+  background: var(--card-strong);
   color: var(--ink);
   border-color: var(--on-accent);
 }
@@ -3121,11 +3121,18 @@ html.light .ucxp-panel {
 .ucxp-set-row-main {
   flex: 1;
   min-width: 0;
+  /* column block — title above subtitle, left-aligned (was inline spans
+     that ran together: "40 skinsLive-preview…", centred) */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
 }
 .ucxp-set-row-title {
   font-size: 16px;
   font-weight: 600;
   color: var(--ink);
+  line-height: 1.3;
 }
 .ucxp-set-row-sub {
   font-size: 13.5px;
@@ -3161,7 +3168,7 @@ html.light .ucxp-panel {
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  background: #fff;
+  background: var(--ink);
   box-shadow: 0 2px 6px rgba(24, 35, 47, 0.25);
   transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
@@ -3204,10 +3211,10 @@ html.light .ucxp-panel {
   color: var(--ink);
 }
 .ucxp-seg-item.is-active {
-  background: #fff;
+  background: var(--card-strong);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 3px 10px rgba(24, 46, 82, 0.12);
+  box-shadow: var(--shadow-card);
 }
 
 /* slider */
@@ -3254,7 +3261,7 @@ html.light .ucxp-panel {
   width: 20px;
   height: 20px;
   border-radius: 999px;
-  background: #fff;
+  background: var(--ink);
   box-shadow: 0 2px 8px rgba(24, 35, 47, 0.3);
   transform: translateX(-50%);
   transition: box-shadow 0.15s ease;
@@ -3401,7 +3408,7 @@ html.light .ucxp-panel {
 }
 .ucxp-search-field:focus-within {
   border-color: color-mix(in srgb, var(--blue) 40%, transparent);
-  background: #fff;
+  background: var(--field);
 }
 .ucxp-search-field svg {
   width: 18px;
@@ -3427,7 +3434,7 @@ html.light .ucxp-panel {
   gap: 14px;
   padding: 15px 16px;
   border-radius: 14px;
-  background: #fff;
+  background: var(--card);
   border: 1px solid var(--hover);
   box-shadow: 0 3px 12px rgba(24, 46, 82, 0.07);
   cursor: pointer;
@@ -3506,16 +3513,24 @@ html.light .ucxp-panel {
 .ucxp-menu-row-main {
   flex: 1;
   min-width: 0;
+  /* block column: without this the title + subtitle are inline spans
+     that run together on one centred line (settings layout bug) */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 2px;
 }
 .ucxp-menu-row-title {
   font-size: 15px;
   font-weight: 600;
   color: var(--ink);
+  line-height: 1.3;
 }
 .ucxp-menu-row-sub {
   font-size: 13px;
   color: var(--muted);
-  margin-top: 1px;
+  line-height: 1.4;
 }
 .ucxp-menu-row .ucxp-chev {
   width: 16px;
@@ -3541,7 +3556,7 @@ html.light .ucxp-panel {
   height: 50px;
   padding: 0 18px;
   border-radius: 15px;
-  background: #fff;
+  background: var(--field);
   border: 1px solid var(--divider-strong);
   font: inherit;
   font-size: 16px;
@@ -4299,7 +4314,7 @@ textarea.ucxp-input {
   z-index: 6;
 }
 .ucxp-scrollfab:hover {
-  background: #fff;
+  background: var(--card-strong);
 }
 .ucxp-scrollfab-badge {
   position: absolute;
@@ -4380,14 +4395,16 @@ textarea.ucxp-input {
   outline-offset: 3px;
 }
 
-/* Footer — WCAG AA contrast (audit #12: washed-out gray on light blue) */
+/* Footer — WCAG AA contrast (audit #12: washed-out gray on light blue).
+   Themed: a fixed dark gray was unreadable on dark skins, so the color
+   now derives from the skin's ink token (AA on every palette). */
 .ucxp-foot {
-  color: #3c4860;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
   font-weight: 500;
 }
 .ucxp-foot .ucxp-foot-brand,
 .ucxp-foot button {
-  color: #3c4860;
+  color: var(--ink);
   font-weight: 600;
 }
 .ucxp-foot button:hover {
@@ -6449,4 +6466,57 @@ html[data-theme='bloodmoon'] {
 .ucxp-poll-close:hover {
   color: var(--blue);
   border-color: rgba(0, 120, 252, 0.5);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   USER TOGGLES — REDUCE MOTION & COMPACT CHATS
+   Driven by data attributes on .ucxp-root (set from me.settings in
+   app-root). Both are opt-in and never touch the E2EE pipeline.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* REDUCE MOTION — kill non-essential transitions/animations app-wide.
+   Also honours the OS-level prefers-reduced-motion preference. */
+.ucxp-root[data-reduced-motion='true'] *,
+.ucxp-root[data-reduced-motion='true'] *::before,
+.ucxp-root[data-reduced-motion='true'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ucxp-root *,
+  .ucxp-root *::before,
+  .ucxp-root *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* COMPACT CHATS — denser conversation list + message thread. */
+.ucxp-root[data-compact='true'] .ucxp-row {
+  min-height: 46px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.ucxp-root[data-compact='true'] .ucxp-chat-body {
+  padding: 14px 28px 10px 28px;
+}
+.ucxp-root[data-compact='true'] .ucxp-msg.is-streak-first {
+  margin-top: 5px;
+}
+.ucxp-root[data-compact='true'] .ucxp-bubble {
+  padding: 8px 14px;
+  font-size: 14.5px;
+  line-height: 1.36;
+}
+.ucxp-root[data-compact='true'] .ucxp-sender-name {
+  margin-bottom: 1px;
+}
+.ucxp-root[data-compact='true'] .ucxp-syspill,
+.ucxp-root[data-compact='true'] .ucxp-day {
+  margin-top: 4px;
+  margin-bottom: 4px;
 }
