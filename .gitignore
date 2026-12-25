@@ -125,3 +125,4 @@ bun.lock
 # realtime sync token (stage-shipped copy of db/sync/sync-token)
 .sync-token
 ucxp-source.zip
+.zcode-site-download/
