@@ -13,11 +13,11 @@ import {
   MessageKind,
   SendMessageBody,
 } from '@/lib/contracts'
+import { toMessageDTO, MessageWithRels } from '@/lib/message-dto'
 import { syncConversationFiles } from '@/lib/entity-store'
 import { pushNewMessage } from '@/lib/push'
 import { messageSendDenied } from '@/lib/privacy-server'
 
-type MessageWithRels = Prisma.MessageGetPayload<{ include: { sender: true; media: true } }>
 
 const MESSAGE_KINDS: MessageKind[] = [
   'TEXT', 'IMAGE', 'FILE', 'REACTION',
@@ -57,40 +57,6 @@ function isB64ish(v: unknown): v is string {
     if (v.startsWith(p)) return B64_RE.test(v.slice(p.length))
   }
   return B64_RE.test(v)
-}
-
-function parseJwk(raw: string): ErJWK {
-  try {
-    return JSON.parse(raw) as ErJWK
-  } catch {
-    return { kty: 'EC', crv: 'P-256' }
-  }
-}
-
-function toMessageDTO(m: MessageWithRels): MessageDTO {
-  return {
-    id: m.id,
-    conversationId: m.conversationId,
-    senderId: m.senderId,
-    kind: m.kind as MessageKind,
-    replyToId: m.replyToId,
-    ciphertext: m.ciphertext,
-    iv: m.iv,
-    signature: m.signature,
-    mediaId: m.mediaId,
-    media: m.media ? { id: m.media.id, mimeType: m.media.mimeType, size: m.media.size } : null,
-    ttlSeconds: m.ttlSeconds,
-    expiresAt: m.expiresAt ? m.expiresAt.toISOString() : null,
-    createdAt: m.createdAt.toISOString(),
-    sender: {
-      id: m.sender.id,
-      displayName: m.sender.displayName,
-      accent: m.sender.accent,
-      avatar: m.sender.avatar,
-      publicIdentityKey: parseJwk(m.sender.publicIdentityKey),
-      signingPublicKey: parseJwk(m.sender.signingPublicKey),
-    },
-  }
 }
 
 async function assertMember(conversationId: string, userId: string): Promise<void> {

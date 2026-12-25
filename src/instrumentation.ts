@@ -46,6 +46,16 @@ export async function register(): Promise<void> {
     }
   }
 
+  // Existing databases never re-run the from-empty DDL, so a column added in
+  // this release has to be carried over explicitly before any query touches it.
+  try {
+    const { ensureColumnUpgrades } = await import('@/lib/db-bootstrap')
+    const added = await ensureColumnUpgrades(db)
+    if (added.length > 0) console.log(`[DATABASE] column upgrades applied: ${added.join(', ')}`)
+  } catch (err) {
+    console.error('[DATABASE] column upgrade hook failed:', err)
+  }
+
   try {
     const { bootDurability } = await import('@/lib/account-durability')
     await bootDurability()

@@ -23,6 +23,7 @@ import {
   Flame,
   Lock,
   Mic,
+  Pencil,
   Play,
   Reply,
   Trash2,
@@ -452,6 +453,7 @@ function ChatBubbleInner({
   convType,
   replyQuote,
   onReply,
+  onEdit,
   onDeleteEveryone,
   deleteArmed,
   onDeleteMe,
@@ -472,6 +474,8 @@ function ChatBubbleInner({
   replyQuote?: { name: string; preview: string } | null
   /** Wire up the reply action (composer quote bar). */
   onReply?: () => void
+  /** Rewrite this message — own TEXT messages only, offered by the pane. */
+  onEdit?: () => void
   /** Delete for everyone — sender's own messages only (server retracts the row). */
   onDeleteEveryone?: () => void
   /** C3-F16 — delete-for-everyone arm is LIVE on this message ('TAP AGAIN TO CONFIRM'). */
@@ -998,7 +1002,7 @@ function ChatBubbleInner({
       ) : null}
 
       {/* message actions — reply + delete (visible on hover / always on touch) */}
-      {onReply || onDeleteEveryone || onDeleteMe ? (
+      {onReply || onEdit || onDeleteEveryone || onDeleteMe ? (
         <div className="mb-1 flex shrink-0 flex-col items-center gap-1 self-center">
           {onReply ? (
             <button
@@ -1009,6 +1013,17 @@ function ChatBubbleInner({
               className="flex h-7 w-7 items-center justify-center rounded-full text-erk-dim opacity-0 transition-opacity hover:bg-erk/10 hover:text-erk focus:opacity-100 group-hover:opacity-100 md:opacity-0 md:group-hover:opacity-100 max-md:opacity-100"
             >
               <Reply size={15} />
+            </button>
+          ) : null}
+          {onEdit ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              aria-label={t('bubble.edit')}
+              title={t('bubble.edit')}
+              className="flex h-7 w-7 items-center justify-center rounded-full text-erk-dim opacity-0 transition-opacity hover:bg-erk/10 hover:text-erk focus:opacity-100 group-hover:opacity-100 md:opacity-0 md:group-hover:opacity-100 max-md:opacity-100"
+            >
+              <Pencil size={14} />
             </button>
           ) : null}
           {onDeleteEveryone ? (
@@ -1089,6 +1104,11 @@ function ChatBubbleInner({
             {message.ttlSeconds && remaining !== null ? (
               <span className={solidFill ? 'text-white' : 'text-erk-red'}>
                 {remaining > 0 ? `${remaining}s` : t('bubble.expiring')}
+              </span>
+            ) : null}
+            {message.editedAt ? (
+              <span className="italic opacity-80" title={format(new Date(message.editedAt), 'HH:mm')}>
+                {t('bubble.edited')}
               </span>
             ) : null}
             <span>{format(new Date(message.createdAt), 'HH:mm')}</span>

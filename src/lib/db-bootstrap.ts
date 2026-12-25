@@ -143,6 +143,7 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "ttlSeconds" INTEGER,
     "expiresAt" DATETIME,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "editedAt" DATETIME,
     CONSTRAINT "Message_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "Conversation" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "Message_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "Message_replyToId_fkey" FOREIGN KEY ("replyToId") REFERENCES "Message" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
@@ -436,3 +437,42 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
   `CREATE INDEX "TeamMessage_expiresAt_idx" ON "TeamMessage"("expiresAt")`,
   `CREATE INDEX "TeamAudit_teamId_createdAt_idx" ON "TeamAudit"("teamId", "createdAt")`,
 ]
+
+// ─────────────────────────────────────────────────────────────
+// COLUMN UPGRADES — for databases that already exist.
+//
+// The embedded DDL above only runs when the User table is missing, so a
+// deployment that has been live for weeks never sees a NEW column and the
+// Prisma client (which selects every scalar) fails on it. Each entry is
+// applied only when PRAGMA table_info says the column is absent, so it is
+// safe to run on every boot.
+// ─────────────────────────────────────────────────────────────
+
+export const COLUMN_UPGRADES: Array<{ table: string; column: string; ddl: string }> = [
+  {
+    table: 'Message',
+    column: 'editedAt',
+    ddl: 'ALTER TABLE "Message" ADD COLUMN "editedAt" DATETIME',
+  },
+]
+
+/** Idempotent: returns the columns it actually added (for the boot log). */
+export async function ensureColumnUpgrades(
+  db: { $queryRawUnsafe: (q: string) => Promise<unknown>; $executeRawUnsafe: (q: string) => Promise<unknown> },
+): Promise<string[]> {
+  const added: string[] = []
+  for (const upgrade of COLUMN_UPGRADES) {
+    try {
+      const rows = (await db.$queryRawUnsafe(
+        `PRAGMA table_info("${upgrade.table}")`,
+      )) as Array<{ name?: string }>
+      if (!Array.isArray(rows)) continue
+      if (rows.some((r) => r?.name === upgrade.column)) continue
+      await db.$executeRawUnsafe(upgrade.ddl)
+      added.push(`${upgrade.table}.${upgrade.column}`)
+    } catch {
+      /* a non-SQLite engine (or a missing table) is handled elsewhere */
+    }
+  }
+  return added
+}

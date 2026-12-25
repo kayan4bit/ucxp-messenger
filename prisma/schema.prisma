@@ -325,6 +325,8 @@ model Message {
   ttlSeconds     Int? // self-destruct TTL
   expiresAt      DateTime?
   createdAt      DateTime     @default(now())
+  /** Set the first time the sender rewrites the body; drives the "edited" tag. */
+  editedAt       DateTime?
 
   @@index([conversationId, createdAt])
   @@index([expiresAt])

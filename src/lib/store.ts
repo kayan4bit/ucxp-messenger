@@ -630,6 +630,8 @@ interface ErkamaState {
   closeConversation: () => void
   /** Returns false when encryption failed (draft is kept for retry). */
   sendText: (text: string, ttlSeconds: number, replyToId?: string | null) => Promise<boolean>
+  /** Rewrite one of my own TEXT messages; re-seals and re-broadcasts it. */
+  editText: (messageId: string, text: string) => Promise<boolean>
   /** FORWARD — re-encrypt + resend a decrypted plaintext into ANOTHER
    *  conversation (true end-to-end forward, never plaintext on the wire). */
   forwardTextTo: (convId: string, text: string) => Promise<boolean>
@@ -1500,6 +1502,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       ttlSeconds: null,
       expiresAt: null,
       createdAt: new Date().toISOString(),
+      editedAt: null,
       sender: {
         id: 'system',
         displayName: 'SYSTEM',
@@ -1724,6 +1727,47 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
         get().pushToast('error', `MESSAGE NOT SENT — SERVER ERROR (${err.status})`)
       } else {
         get().pushToast('error', 'MESSAGE NOT SENT — ENCRYPTION ERROR, REOPEN THE CHAT')
+      }
+      return false
+    }
+  },
+
+  async editText(messageId, text) {
+    const { activeId, vault, me } = get()
+    if (!activeId || !vault || !me) return false
+    const conv = get().conversations.find((c) => c.id === activeId)
+    if (!conv) return false
+    const next = text.trim()
+    if (!next) return false
+    try {
+      const guard = await guardOutgoingText(next)
+      if (guard.blocked) {
+        get().pushToast('error', 'EDIT BLOCKED BY ON-DEVICE SAFETY GUARD')
+        return false
+      }
+      const { st, armorCtx } = await resolveSealState(set, get, conv)
+      const sealed = await e2ee.compositeSeal(st, next, activeId, me.id, 'TEXT', armorCtx)
+      set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
+      persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+      const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+      const { message } = await api.editMessage(activeId, messageId, {
+        ciphertext: sealed.ciphertext,
+        iv: sealed.iv,
+        signature,
+      })
+      applyMessageEdit(set, get, activeId, message, next)
+      rtMessage(activeId, message)
+      return true
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (err instanceof ApiError && err.status === 410) {
+        get().pushToast('error', 'EDIT FAILED — THIS MESSAGE HAS EXPIRED')
+      } else if (err instanceof ApiError && err.status === 403) {
+        get().pushToast('error', 'EDIT FAILED — ONLY THE SENDER CAN EDIT THIS MESSAGE')
+      } else if (err instanceof TypeError || /fetch|network/i.test(msg)) {
+        get().pushToast('error', 'EDIT FAILED — NO CONNECTION, TRY AGAIN WHEN ONLINE')
+      } else {
+        get().pushToast('error', 'EDIT FAILED — REOPEN THE CHAT AND TRY AGAIN')
       }
       return false
     }
@@ -3088,7 +3132,14 @@ async function postAuthInit(set: SetState, get: GetState) {
     onMessageNew: ({ conversationId, message }) => {
       const state = get()
       const isActive = state.activeId === conversationId
-      const known = state.threads[conversationId]?.messages?.some((m) => m.id === message.id)
+      const knownMsg = state.threads[conversationId]?.messages?.find((m) => m.id === message.id)
+      // An EDIT arrives as the same id with a fresh ciphertext + editedAt.
+      // The old handler dropped every known id, so other devices never saw it.
+      if (knownMsg && message.editedAt && message.editedAt !== knownMsg.editedAt) {
+        applyMessageEdit(set, get, conversationId, message, undefined)
+        return
+      }
+      const known = !!knownMsg
       const convKnown = state.conversations.some((c) => c.id === conversationId)
 
       if (known) return
@@ -4664,6 +4715,39 @@ async function retractBurnMessage(
 }
 
 /** Append a message (optimistic or realtime), decrypting if possible. */
+/**
+ * Replace a message that was edited by its author: the stored ciphertext AND
+ * the cached plaintext both change, and the "edited" stamp comes from the
+ * server (the device clock is not authoritative).
+ */
+function applyMessageEdit(
+  set: SetState,
+  get: GetState,
+  conversationId: string,
+  message: MessageDTO,
+  plaintext: string | undefined,
+) {
+  set((s) => {
+    const thread = s.threads[conversationId]
+    if (!thread) return {}
+    const index = thread.messages.findIndex((m) => m.id === message.id)
+    if (index === -1) return {}
+    const messages = thread.messages.slice()
+    messages[index] = message
+    const plain: Record<string, string | null> = { ...thread.plaintext }
+    if (plaintext !== undefined) plain[message.id] = plaintext
+    const conversations = s.conversations.map((c) =>
+      c.id === conversationId && c.lastMessage?.id === message.id
+        ? { ...c, lastMessage: message }
+        : c,
+    )
+    return { threads: { ...s.threads, [conversationId]: { ...thread, messages, plaintext: plain } }, conversations }
+  })
+  if (plaintext === undefined) {
+    void decryptThread(set, get, conversationId, [message])
+  }
+}
+
 function appendMessage(
   set: SetState,
   get: GetState,

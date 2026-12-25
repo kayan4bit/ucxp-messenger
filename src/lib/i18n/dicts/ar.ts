@@ -387,6 +387,8 @@ export const ar: Dict = {
   // ── message deletion ──
   'bubble.deleteEveryone': 'حذف لدى الجميع',
   'bubble.deleteMe': 'حذف لديّ فقط',
+  'bubble.edit': 'تعديل الرسالة',
+  'bubble.edited': 'تم التعديل',
   'bubble.tapAgain': 'انقر مرة أخرى للتأكيد',
   'toast.deletedEveryone': 'تم حذف الرسالة لدى الجميع',
   'toast.deletedMe': 'تم إخفاء الرسالة على هذا الجهاز',

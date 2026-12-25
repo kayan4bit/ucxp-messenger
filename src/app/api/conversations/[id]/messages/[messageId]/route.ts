@@ -13,8 +13,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { rmSync } from 'fs'
 import { db } from '@/lib/db'
 import { requireUser, HttpError, errorResponse, assertBoundedBody } from '@/lib/auth'
-import { DeleteMessageBody, DeleteMessageResponse } from '@/lib/contracts'
+import { DeleteMessageBody, DeleteMessageResponse, EditMessageBody, EditMessageResponse } from '@/lib/contracts'
 import { syncConversationFiles } from '@/lib/entity-store'
+import { toMessageDTO, MessageWithRels } from '@/lib/message-dto'
+import { assertBoundedBody as bound } from '@/lib/auth'
 
 async function assertMember(conversationId: string, userId: string): Promise<void> {
   const member = await db.conversationMember.findUnique({
@@ -22,6 +24,65 @@ async function assertMember(conversationId: string, userId: string): Promise<voi
     select: { id: true },
   })
   if (!member) throw new HttpError(404, 'CONVERSATION NOT FOUND')
+}
+
+// ── PATCH — sender-only rewrite of a text message ─────────────
+// The client re-seals for the same conversation (the server still stores
+// only ciphertext). Rules:
+//   · only the AUTHOR may rewrite (403 otherwise, checked before any write)
+//   · only TEXT (media captions would need a re-upload; SYSTEM is server-only)
+//   · expired/disappearing messages cannot be rewritten — the TTL stands
+//   · the FIRST rewrite stamps editedAt; later rewrites keep the original
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string; messageId: string }> },
+) {
+  try {
+    const me = await requireUser(req)
+    const { id, messageId } = await params
+    await assertMember(id, me.id)
+
+    bound(req, 131_072)
+    const body = (await req.json().catch(() => null)) as Partial<EditMessageBody> | null
+    if (!body || typeof body !== 'object') throw new HttpError(400, 'INVALID BODY')
+    if (typeof body.ciphertext !== 'string' || body.ciphertext.length === 0) {
+      throw new HttpError(400, 'INVALID CIPHERTEXT')
+    }
+    if (body.ciphertext.length > 87_382) throw new HttpError(400, 'CIPHERTEXT TOO LARGE (MAX ≈64KB)')
+    if (typeof body.iv !== 'string' || body.iv.length === 0 || body.iv.length > 64) {
+      throw new HttpError(400, 'INVALID IV')
+    }
+    if (body.signature !== undefined && body.signature !== null &&
+        (typeof body.signature !== 'string' || body.signature.length > 1024)) {
+      throw new HttpError(400, 'INVALID SIGNATURE')
+    }
+
+    const existing = await db.message.findUnique({ where: { id: messageId } })
+    if (!existing || existing.conversationId !== id) throw new HttpError(404, 'MESSAGE NOT FOUND')
+    if (existing.senderId !== me.id) throw new HttpError(403, 'ONLY THE SENDER CAN EDIT A MESSAGE')
+    if (existing.kind !== 'TEXT') throw new HttpError(400, 'ONLY TEXT MESSAGES CAN BE EDITED')
+    if (existing.expiresAt && existing.expiresAt.getTime() <= Date.now()) {
+      throw new HttpError(410, 'MESSAGE ALREADY EXPIRED')
+    }
+
+    const updated = await db.message.update({
+      where: { id: messageId },
+      data: {
+        ciphertext: body.ciphertext,
+        iv: body.iv,
+        signature: body.signature ?? existing.signature,
+        editedAt: existing.editedAt ?? new Date(),
+      },
+      include: { sender: true, media: true },
+    })
+
+    await syncConversationFiles(id)
+
+    const res: EditMessageResponse = { message: toMessageDTO(updated as unknown as MessageWithRels) }
+    return NextResponse.json(res)
+  } catch (err) {
+    return errorResponse(err)
+  }
 }
 
 export async function DELETE(
