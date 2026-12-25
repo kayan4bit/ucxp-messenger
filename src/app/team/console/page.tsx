@@ -14,6 +14,21 @@ import {
 } from '@/components/team/team-shell'
 import { teamApi, TeamApiError } from '@/lib/team-api'
 import type { TeamDTO, TeamMemberDTO } from '@/lib/team-contracts'
+import {
+  issueMemberKeys,
+  recalledTeamPassword,
+  unlockTeamWorkspace,
+} from '@/lib/team-crypto-client'
+
+/** 14-char temporary credential (client-generated so the manager's device can
+ *  seal the new member's private key under it before it is sent). */
+function generateTempPassword(): string {
+  const alphabet = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const bytes = crypto.getRandomValues(new Uint8Array(14))
+  let out = ''
+  for (const b of bytes) out += alphabet[b % alphabet.length]
+  return `${out}!a9`
+}
 
 interface AuditEvent {
   id: string
@@ -37,6 +52,10 @@ export default function TeamConsolePage() {
   const [newDisplayName, setNewDisplayName] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [activateNow, setActivateNow] = useState(false)
+  // ── END-TO-END ENCRYPTION status (manager view) ──
+  const [e2eeEpoch, setE2eeEpoch] = useState(0)
+  const [e2eePending, setE2eePending] = useState(0)
+  const [e2eeError, setE2eeError] = useState<string | null>(null)
 
   const [retention, setRetention] = useState('0')
   const [defaultTtl, setDefaultTtl] = useState('0')
@@ -73,16 +92,32 @@ export default function TeamConsolePage() {
     }
   }, [router])
 
+  // Unlock the workspace right after the console loads: this is what
+  // creates epoch 1 on a fresh team and rotates after a member removal.
+  const unlock = useCallback(async () => {
+    const pw = recalledTeamPassword()
+    if (!pw) return
+    try {
+      const state = await unlockTeamWorkspace(pw)
+      setE2eeEpoch(state.currentEpoch)
+      setE2eePending(state.pendingMembers)
+      setE2eeError(null)
+    } catch (err) {
+      setE2eeError(err instanceof Error ? err.message : 'COULD NOT UNLOCK THE WORKSPACE KEY')
+    }
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     void (async () => {
       await Promise.resolve()
       if (!cancelled) await load()
+      if (!cancelled) await unlock()
     })()
     return () => {
       cancelled = true
     }
-  }, [load])
+  }, [load, unlock])
 
   const run = async (action: () => Promise<unknown>, success: string) => {
     setBusy(true)
@@ -90,8 +125,13 @@ export default function TeamConsolePage() {
     setNotice(null)
     try {
       await action()
-      setNotice(success)
+      // An action may have set a more specific notice (a one-time temporary
+      // password) — never clobber it with the generic success text.
+      setNotice((current) => current ?? success)
       await load()
+      // Roster changed → re-run key maintenance: a suspension/removal rotates
+      // the channel key; an approval hands the key to the new active member.
+      await unlock()
     } catch (err) {
       setError(err instanceof TeamApiError ? err.message : 'ACTION FAILED')
     } finally {
@@ -155,6 +195,35 @@ export default function TeamConsolePage() {
         {notice && <Alert tone="ok">{notice}</Alert>}
 
         <Card
+          title="End-to-end encryption"
+          subtitle={
+            e2eeEpoch > 0
+              ? `On — channel key epoch ${e2eeEpoch}. Messages are sealed on member devices; the server stores ciphertext only.`
+              : 'Off — unlock with your password below to create the channel key and encrypt this workspace.'
+          }
+        >
+          <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-white/60">
+            <span
+              className="rounded-full px-2.5 py-1 font-bold"
+              style={{ background: e2eeEpoch > 0 ? 'rgba(47,201,141,0.15)' : 'rgba(255,255,255,0.06)', color: e2eeEpoch > 0 ? '#2fc98d' : '#9aa4bb' }}
+            >
+              {e2eeEpoch > 0 ? 'E2EE ACTIVE' : 'E2EE PENDING'}
+            </span>
+            {e2eeEpoch > 0 && e2eePending > 0 && (
+              <span>
+                {e2eePending} member(s) get the key the next time they sign in.
+              </span>
+            )}
+            {e2eeEpoch > 0 && e2eePending === 0 && <span>Every active member holds the current key.</span>}
+            {e2eeError && <span className="text-[#ff7a86]">{e2eeError}</span>}
+          </div>
+          <p className="mt-2 text-[11.5px] leading-relaxed text-white/40">
+            Removing or suspending a member rotates to a new key they never receive. Manager audit and retention
+            apply to message lifetime and membership — never to message content.
+          </p>
+        </Card>
+
+        <Card
           title="Provision a member"
           subtitle={`New accounts sign in as username@${team.slug}. You issue the credential — the member never sets their own initial password.`}
         >
@@ -163,20 +232,27 @@ export default function TeamConsolePage() {
             onSubmit={(event) => {
               event.preventDefault()
               void run(async () => {
+                // E2EE: the member's key pair is generated HERE and sealed under
+                // the temporary password, and the current channel key is sealed
+                // to their public key — so they can read the workspace from
+                // their first sign-in without any further manager action.
+                const tempPassword = newPassword.trim() || generateTempPassword()
+                const issued = e2eeEpoch > 0 ? await issueMemberKeys(tempPassword) : null
                 const result = await teamApi.provision({
                   username: newUsername.trim().toLowerCase(),
                   displayName: newDisplayName.trim() || undefined,
-                  password: newPassword.trim() || undefined,
+                  password: tempPassword,
                   activate: activateNow,
+                  ...(issued ?? {}),
                 })
                 setNewUsername('')
                 setNewDisplayName('')
                 setNewPassword('')
-                if (result.temporaryPassword) {
-                  setNotice(
-                    `Temporary password for ${result.member.handle}: ${result.temporaryPassword} — copy it now, it is shown once.`,
-                  )
-                }
+                setNotice(
+                  `Temporary password for ${result.member.handle}: ${tempPassword} — copy it now, it is shown once.${
+                    issued ? ' Their encryption key is sealed under it.' : ''
+                  }`,
+                )
               }, 'Member provisioned.')
             }}
           >
@@ -340,10 +416,16 @@ export default function TeamConsolePage() {
                           disabled={busy}
                           className={buttonGhost}
                           onClick={() => {
-                            const next = window.prompt(`New password for ${member.handle} (min 10 chars)`)
+                            const next = window.prompt(
+                              `New password for ${member.handle} (min 10 chars). Their encryption key is re-sealed under it.`,
+                            )
                             if (!next) return
                             void run(
-                              () => teamApi.patchMember(member.id, { password: next }),
+                              async () => {
+                                const issued = e2eeEpoch > 0 ? await issueMemberKeys(next) : null
+                                const res = await teamApi.patchMember(member.id, { password: next, ...(issued ?? {}) })
+                                setNotice(`Temporary password for ${res.member.handle}: ${next} — copy it now, it is shown once.`)
+                              },
                               `Credential reset for ${member.handle} — all their sessions were revoked.`,
                             )
                           }}

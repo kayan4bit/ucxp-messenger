@@ -636,6 +636,31 @@ model Profile {
 // never be joined, enumerated across, or read across by accident.
 // The single manager is the unique row with role = 'MANAGER'
 // (enforced by a partial unique index in the migration).
+// ─────────────────────────────────────────────────────────────────────
+// END-TO-END ENCRYPTION — channel-key wraps. One row per (epoch, member):
+// the 256-bit workspace channel key ECIES-sealed to that member's public
+// key by the manager's device. The server stores only ciphertext and can
+// never open a message body. Removing a member rotates to a new epoch that
+// is only ever wrapped to the remaining members.
+// ─────────────────────────────────────────────────────────────────────
+model TeamKeyWrap {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  epoch     Int
+  memberId  String
+  member    TeamMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// Ephemeral P-256 public key (JWK JSON) used for this wrap.
+  ephPub    String
+  /// AES-256-GCM iv + ciphertext of the channel key (base64, "iv|ct").
+  iv        String
+  ct        String
+  createdAt DateTime @default(now())
+
+  @@unique([teamId, epoch, memberId])
+  @@index([teamId, epoch])
+}
+
 model Team {
   id     String @id @default(cuid())
   /**
@@ -665,6 +690,13 @@ model Team {
    * Team-wide default self-destruct TTL for new messages (0 = off).
    */
   defaultMessageTtlSeconds Int     @default(0)
+  /**
+   * END-TO-END ENCRYPTION — current channel-key epoch. 0 = the workspace has
+   * not yet been upgraded (legacy at-rest-sealed rows only). Once the manager
+   * bootstraps, every new message MUST be 'e2ee-v1' ciphertext under an epoch
+   * <= this value; plaintext sends are rejected from then on.
+   */
+  currentKeyEpoch           Int     @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -673,6 +705,7 @@ model Team {
   conversations TeamConversation[]
   messages      TeamMessage[]
   audit         TeamAudit[]
+  keyWraps      TeamKeyWrap[]
 }
 
 model TeamMember {
@@ -707,8 +740,20 @@ model TeamMember {
   lastLoginAt        DateTime?
   failedLoginCount   Int       @default(0)
   lockedUntil        DateTime?
+  /**
+   * END-TO-END ENCRYPTION — the member's P-256 ECDH public key (JWK JSON).
+   * The private key NEVER leaves the device in plaintext: it is stored
+   * server-side only as `e2eePrivWrapped` (AES-256-GCM under a key derived
+   * from the member's password with PBKDF2-SHA256 + `e2eePrivSalt`), so any
+   * device can recover it from the password alone — same trust model as the
+   * personal messenger's password-sealed vault.
+   */
+  e2eePubKey         String?
+  e2eePrivWrapped    String?
+  e2eePrivSalt       String?
 
   sessions      TeamSession[]
+  keyWraps     TeamKeyWrap[]
   conversations TeamConversationMember[]
   messages      TeamMessage[]            @relation("TeamMessageSender")
 
@@ -789,6 +834,12 @@ model TeamMessage {
    * from server-sealed rows.
    */
   bodyFormat     String           @default("sealed-v1")
+  /**
+   * Channel-key epoch this 'e2ee-v1' body is encrypted under (null for
+   * legacy 'sealed-v1' rows). Lets clients pick the right key after a
+   * member-removal rotation.
+   */
+  keyEpoch       Int?
   replyToId      String?
   replyTo        TeamMessage?     @relation("TeamMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
   replies        TeamMessage[]    @relation("TeamMessageReply")

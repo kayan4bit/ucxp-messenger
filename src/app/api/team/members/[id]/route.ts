@@ -28,11 +28,29 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const target = await loadTarget(team.id, id)
     assertBoundedBody(req, 8_192)
     const body = (await req.json().catch(() => null)) as
-      | { status?: string; displayName?: string; password?: string }
+      | {
+          status?: string
+          displayName?: string
+          password?: string
+          /** E2EE (manager, on credential reset): a fresh key pair sealed under
+           *  the NEW password + the current channel key sealed to its public key. */
+          e2eePubKey?: string
+          e2eePrivWrapped?: string
+          e2eePrivSalt?: string
+          channelWrap?: { ephPub?: string; iv?: string; ct?: string }
+        }
       | null
     if (!body || typeof body !== 'object') throw new HttpError(400, 'INVALID BODY')
 
-    const data: { status?: string; displayName?: string; passwordHash?: string; mustChangePassword?: boolean } = {}
+    const data: {
+      status?: string
+      displayName?: string
+      passwordHash?: string
+      mustChangePassword?: boolean
+      e2eePubKey?: string | null
+      e2eePrivWrapped?: string | null
+      e2eePrivSalt?: string | null
+    } = {}
 
     if (body.status !== undefined) {
       const status = String(body.status).toUpperCase()
@@ -49,15 +67,60 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       if (name.length < 1 || name.length > 32) throw new HttpError(400, 'INVALID DISPLAY NAME')
       data.displayName = name
     }
+    const jwk = (raw: unknown) => {
+      if (typeof raw !== 'string' || raw.length === 0 || raw.length > 1024) return null
+      try {
+        const j = JSON.parse(raw) as Record<string, unknown>
+        return j.kty === 'EC' && j.crv === 'P-256' && typeof j.x === 'string' && typeof j.y === 'string'
+          ? raw
+          : null
+      } catch {
+        return null
+      }
+    }
+    const b64 = (raw: unknown) =>
+      typeof raw === 'string' && raw.length > 0 && raw.length <= 4096 && /^[A-Za-z0-9+/=|]+$/.test(raw) ? raw : null
+    const newPub = jwk(body.e2eePubKey)
+    const newWrapped = b64(body.e2eePrivWrapped)
+    const newSalt =
+      typeof body.e2eePrivSalt === 'string' && /^[A-Za-z0-9+/=]{16,64}$/.test(body.e2eePrivSalt)
+        ? body.e2eePrivSalt
+        : null
+    const newKeyReady = !!(newPub && newWrapped && newSalt)
     if (body.password !== undefined) {
       const pw = String(body.password)
       if (pw.length < 10 || pw.length > 128) throw new HttpError(400, 'PASSWORD MUST BE 10..128')
       data.passwordHash = hashPassword(pw)
       data.mustChangePassword = true
+      // The old private key was sealed under the OLD password and is now
+      // unrecoverable: replace it with the re-issued key, or clear it so the
+      // member registers a fresh pair at next sign-in (manager then wraps).
+      if (newKeyReady) {
+        Object.assign(data, {
+          e2eePubKey: newPub as string,
+          e2eePrivWrapped: newWrapped as string,
+          e2eePrivSalt: newSalt as string,
+        })
+      } else {
+        Object.assign(data, { e2eePubKey: null, e2eePrivWrapped: null, e2eePrivSalt: null })
+      }
     }
     if (Object.keys(data).length === 0) throw new HttpError(400, 'NOTHING TO UPDATE')
 
     const updated = await db.teamMember.update({ where: { id: target.id }, data })
+    if (newKeyReady && body.channelWrap && team.currentKeyEpoch > 0) {
+      const cw = body.channelWrap
+      const eph = jwk(cw.ephPub)
+      const iv = b64(cw.iv)
+      const ct = b64(cw.ct)
+      if (eph && iv && ct) {
+        await db.teamKeyWrap.upsert({
+          where: { teamId_epoch_memberId: { teamId: team.id, epoch: team.currentKeyEpoch, memberId: target.id } },
+          create: { teamId: team.id, epoch: team.currentKeyEpoch, memberId: target.id, ephPub: eph, iv, ct },
+          update: { ephPub: eph, iv, ct },
+        })
+      }
+    }
 
     // A credential reset or a suspension revokes every live session —
     // otherwise a removed device keeps its access until expiry.

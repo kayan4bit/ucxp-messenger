@@ -11,6 +11,7 @@ import {
   authInput,
 } from '@/components/marketing/auth-shell'
 import { teamApi, TeamApiError } from '@/lib/team-api'
+import { rememberTeamPassword } from '@/lib/team-crypto-client'
 
 export default function TeamSignInPage() {
   const router = useRouter()
@@ -26,6 +27,7 @@ export default function TeamSignInPage() {
     setBusy(true)
     try {
       const result = await teamApi.signin({ handle: handle.trim(), password, rememberMe })
+      rememberTeamPassword(password)
       router.replace(result.member.role === 'MANAGER' ? '/team/console' : '/team/chat')
     } catch (err) {
       setError(err instanceof TeamApiError ? err.message : 'SIGN-IN FAILED — TRY AGAIN')

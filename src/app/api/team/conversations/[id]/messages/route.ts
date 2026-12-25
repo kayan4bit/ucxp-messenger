@@ -8,9 +8,16 @@
 // and never a single message. Authors always post as themselves:
 // senderId comes from the session, never from the request body.
 //
-// Bodies are sealed at rest (AES-256-GCM, deployment key) and are
-// NOT end-to-end encrypted: team workspaces are manager-governed so
-// retention/audit policy can apply. Consumer DMs keep their E2EE.
+// TWO BODY FORMATS, told apart by `bodyFormat`:
+//   'e2ee-v1'   END-TO-END ENCRYPTED — the client sealed the body under
+//               the workspace channel key (epoch `keyEpoch`, see
+//               /api/team/keys). The server stores the ciphertext
+//               verbatim and CANNOT read it; retention/TTL apply to the
+//               ciphertext lifetime only. Once the manager bootstraps a
+//               key epoch, plaintext sends are rejected.
+//   'sealed-v1' LEGACY (pre-E2EE workspaces) — at-rest sealed with the
+//               deployment key so manager retention/audit could read it.
+//               Still readable so history is never lost.
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from 'next/server'
 import {
@@ -48,6 +55,8 @@ type Row = {
   senderId: string
   kind: string
   body: string
+  bodyFormat: string
+  keyEpoch: number | null
   replyToId: string | null
   ttlSeconds: number | null
   expiresAt: Date | null
@@ -63,7 +72,11 @@ function toDTO(row: Row, slug: string): TeamMessageDTO {
     senderName: row.sender.displayName,
     senderHandle: `${row.sender.username}@${slug}`,
     kind: row.kind,
-    body: openAtRest(row.body) ?? '[unreadable]',
+    // E2EE rows leave the server exactly as they arrived — the client
+    // opens them with the channel key. Legacy rows are opened at rest.
+    body: row.bodyFormat === 'e2ee-v1' ? row.body : (openAtRest(row.body) ?? '[unreadable]'),
+    bodyFormat: row.bodyFormat === 'e2ee-v1' ? 'e2ee-v1' : 'sealed-v1',
+    keyEpoch: row.keyEpoch,
     replyToId: row.replyToId,
     ttlSeconds: row.ttlSeconds,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
@@ -109,11 +122,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     assertBoundedBody(req, 32_768)
 
     const payload = (await req.json().catch(() => null)) as
-      | { body?: string; ttlSeconds?: number | null; replyToId?: string | null }
+      | { body?: string; bodyFormat?: string; keyEpoch?: number; ttlSeconds?: number | null; replyToId?: string | null }
       | null
-    const text = typeof payload?.body === 'string' ? payload.body.trim() : ''
+    const e2ee = payload?.bodyFormat === 'e2ee-v1'
+    // After the workspace is encrypted there is no way back to plaintext:
+    // the server would otherwise become a silent downgrade oracle.
+    if (team.currentKeyEpoch > 0 && !e2ee) {
+      throw new HttpError(403, 'END-TO-END ENCRYPTION REQUIRED — RELOAD TO PICK UP THE WORKSPACE KEY')
+    }
+    let keyEpoch: number | null = null
+    if (e2ee) {
+      const n = payload?.keyEpoch
+      if (!Number.isInteger(n) || (n as number) < 1 || (n as number) > team.currentKeyEpoch) {
+        throw new HttpError(400, 'KEY EPOCH INVALID')
+      }
+      keyEpoch = n as number
+    }
+    // E2EE bodies are base64 "iv|ct" (~1.4x + 28 bytes overhead) — never
+    // trimmed, because every byte of the ciphertext matters.
+    const text = typeof payload?.body === 'string' ? (e2ee ? payload.body : payload.body.trim()) : ''
     if (!text) throw new HttpError(400, 'MESSAGE BODY REQUIRED')
-    if (text.length > MAX_BODY_CHARS) {
+    if (e2ee && !/^[A-Za-z0-9+/=]+\|[A-Za-z0-9+/=]+$/.test(text)) {
+      throw new HttpError(400, 'CIPHERTEXT MALFORMED')
+    }
+    const maxLen = e2ee ? Math.ceil(MAX_BODY_CHARS * 1.4) + 64 : MAX_BODY_CHARS
+    if (text.length > maxLen) {
       throw new HttpError(413, `MESSAGE TOO LONG (MAX ${MAX_BODY_CHARS} CHARACTERS)`)
     }
 
@@ -149,8 +182,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         conversationId: id,
         senderId: member.id,
         kind: 'TEXT',
-        body: sealAtRest(text),
-        bodyFormat: 'sealed-v1',
+        body: e2ee ? text : sealAtRest(text),
+        bodyFormat: e2ee ? 'e2ee-v1' : 'sealed-v1',
+        keyEpoch,
         replyToId,
         ttlSeconds: ttl,
         expiresAt,

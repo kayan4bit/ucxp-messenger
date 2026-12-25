@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import Link from 'next/link'
+import { clearTeamCrypto, forgetTeamPassword } from '@/lib/team-crypto-client'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { LogOut } from 'lucide-react'
@@ -38,6 +39,9 @@ export function TeamShell({
     setBusy(true)
     try {
       await teamApi.signout()
+      // E2EE: drop every key from memory and the handed-over password.
+      clearTeamCrypto()
+      forgetTeamPassword()
     } catch {
       /* the cookie is cleared server-side; ignore network errors */
     }
