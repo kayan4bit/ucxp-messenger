@@ -386,6 +386,8 @@ export const ru: Dict = {
   // ── message deletion ──
   'bubble.deleteEveryone': 'Удалить у всех',
   'bubble.deleteMe': 'Удалить у меня',
+  'bubble.edit': 'Изменить сообщение',
+  'bubble.edited': 'изменено',
   'bubble.tapAgain': 'НАЖМИТЕ ЕЩЁ РАЗ ДЛЯ ПОДТВЕРЖДЕНИЯ',
   'toast.deletedEveryone': 'СООБЩЕНИЕ УДАЛЕНО У ВСЕХ',
   'toast.deletedMe': 'СООБЩЕНИЕ СКРЫТО НА ЭТОМ УСТРОЙСТВЕ',

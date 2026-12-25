@@ -385,6 +385,8 @@ export const tr: Dict = {
   // ── message deletion ──
   'bubble.deleteEveryone': 'Herkes için sil',
   'bubble.deleteMe': 'Benim için sil',
+  'bubble.edit': 'Mesajı düzenle',
+  'bubble.edited': 'düzenlendi',
   'bubble.tapAgain': 'ONAYLAMAK İÇİN TEKRAR DOKUN',
   'toast.deletedEveryone': 'MESAJ HERKES İÇİN SİLİNDİ',
   'toast.deletedMe': 'MESAJ BU CİHAZDA GİZLENDİ',

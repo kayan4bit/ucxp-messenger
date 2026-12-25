@@ -11,6 +11,8 @@ import { requireUser, errorResponse, HttpError, checkRate } from '@/lib/auth'
 import { MyDataDTO } from '@/lib/contracts'
 import { verifyChain } from '@/lib/account-durability'
 import { existsSync, statSync } from 'fs'
+import { join } from 'path'
+import { dbDir } from '@/lib/paths'
 
 // Disk-backed media assets live under db/uploads/<asset>.bin (audit L-18:
 // the dead UPLOAD_DIR placeholder is gone — the path is owned by the
@@ -86,7 +88,7 @@ export async function GET(req: NextRequest) {
         lastSignalAt:
           ledgerRows.length > 0 ? ledgerRows[ledgerRows.length - 1].createdAt.toISOString() : null,
         chainOk: chain.ok,
-        diskSnapshot: existsSync(`${process.cwd()}/db/accounts/${me.id}.json`),
+        diskSnapshot: existsSync(join(dbDir(), 'accounts', `${me.id}.json`)),
         permanent: !me.isTest,
       },
     }

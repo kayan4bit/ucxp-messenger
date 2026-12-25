@@ -56,3 +56,24 @@ narration duration, so the picture never drifts out of sync with the voice.
 - The clip does not claim end-to-end encryption beyond what `docs/ENCRYPTION.md` and
   `docs/SECURITY-PROPERTIES.md` document. The "sealed on your device" line refers to the existing
   client-side sealing path, and the known limits are listed in those documents.
+
+## Narration revision (2026-12-23)
+
+`scenes.json` was rewritten as a sharper six-beat cut (481 words): a cold open
+about verification instead of trust, a concrete signup beat, the new message
+edit flow folded into the realtime scene, a privacy beat built on deletion and
+session revocation, the team wall, and a close about the sealed vault and the
+multi-host build. Scene ids are unchanged, so `shots.mjs` / `record.mjs` keep
+their action scripts.
+
+The checked-in `public/demo/ucxp-demo.mp4` still carries the OLD narration —
+re-render it before publishing:
+
+```bash
+python3 scripts/demo-video/narrate.py /tmp/demo/audio      # new audio + durations.json
+BASE_URL=http://127.0.0.1:3000 node scripts/demo-video/record.mjs
+python3 scripts/demo-video/assemble.py                     # writes public/demo/ucxp-demo.mp4
+```
+
+This needs Playwright + Chromium and ffmpeg, which are not installed in every
+build environment; the repository copy was not re-rendered here.

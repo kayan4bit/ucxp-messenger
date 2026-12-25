@@ -87,7 +87,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       limit = Math.min(n, 300)
     }
     const rows = await db.teamMessage.findMany({
-      where: { conversationId: id, teamId: team.id },
+      // purgeExpired is throttled to once a minute, so retention (team policy or
+      // per-message TTL) must also be enforced on read — otherwise a message
+      // outlives the lifetime the manager configured for it.
+      where: {
+        conversationId: id,
+        teamId: team.id,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       include: { sender: { select: { displayName: true, username: true } } },

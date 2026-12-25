@@ -173,6 +173,8 @@ export interface MessageDTO {
   ttlSeconds: number | null
   expiresAt: string | null
   createdAt: string
+  /** ISO timestamp of the last sender rewrite, null when never edited. */
+  editedAt: string | null
   sender: Pick<PublicUser, 'id' | 'displayName' | 'accent' | 'avatar' | 'publicIdentityKey' | 'signingPublicKey'>
 }
 
@@ -455,6 +457,17 @@ export interface SendMessageBody {
   mediaId?: string
   /** WhatsApp-style reply — id of the quoted message in the same conversation. */
   replyToId?: string
+}
+
+/** Sender rewrite: the client re-seals the new body for the same conversation. */
+export interface EditMessageBody {
+  ciphertext: string
+  iv: string
+  signature?: string
+}
+
+export interface EditMessageResponse {
+  message: MessageDTO
 }
 
 export interface PostKeysBody {

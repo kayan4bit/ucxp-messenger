@@ -158,3 +158,26 @@ so it must never be a public URL. Stage build adds:
 - Agent configuration for THIS repo is `AGENTS.md` (this file) + the
   `.env.example` names. The release zip carries both, so a fresh machine can
   hand an agent the package and it boots with `bun run dev`.
+
+## Schema changes on a live host (learned the hard way)
+
+- `prisma db push` is **not** part of any boot path, and
+  `src/lib/db-bootstrap.ts` (`BOOTSTRAP_STATEMENTS`) only runs when the `User`
+  table is missing. A database that has been live for a while therefore never
+  picks up a NEW column, while the Prisma client selects every scalar → 500s on
+  every read of that model.
+- Adding a column means three edits: `prisma/schema.prisma`, the matching
+  `BOOTSTRAP_STATEMENTS` entry (or `node scripts/gen-db-bootstrap.mjs`, which
+  needs `bunx`), and one `COLUMN_UPGRADES` entry in `db-bootstrap.ts`. The boot
+  hook then applies it idempotently via `PRAGMA table_info`.
+- Message DTOs live in `src/lib/message-dto.ts`. Do not re-add per-route copies;
+  four copies is how a new DTO field reaches three routes and not the fourth.
+
+## Behaviour test harness
+
+`tests/*.mjs` are real HTTP suites: start a server, then
+`BASE_URL=http://127.0.0.1:PORT node tests/regression-behaviour.mjs`.
+`tests/realtime.mjs` needs `scripts/serve.mjs` (the gateway that maps
+`?XTransformPort=3005` to the relay), so it cannot pass against a bare
+`server.js`. Totals on 2026-12-25: regression 24, privacy 16, messaging 17,
+api-security 27, ip-shield 17, team-e2e 75, totp 7, realtime 2.

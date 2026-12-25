@@ -59,7 +59,34 @@ const nextConfig: NextConfig = {
   // applied to every route including /api — defense in depth on top of the
   // app-level CSRF/same-origin guards in src/lib/auth.ts.
   async headers() {
+    // Authenticated JSON is per-account data. Next only stamps `no-store` on
+    // some handlers, so a reverse proxy or CDN that ignores cookies could
+    // otherwise reuse one user's conversation list for another request. The
+    // GIF proxy is deliberately absent — it caches public provider bytes.
+    const privateApi = [
+      "/api/auth/:path*",
+      "/api/account/:path*",
+      "/api/conversations/:path*",
+      "/api/contacts/:path*",
+      "/api/privacy/:path*",
+      "/api/sessions/:path*",
+      "/api/users/:path*",
+      "/api/status/:path*",
+      "/api/team/:path*",
+      "/api/teams/:path*",
+      "/api/security/:path*",
+      "/api/owner/:path*",
+      "/api/push/:path*",
+      "/api/community/:path*",
+      "/api/moderation/:path*",
+      "/api/self-heal",
+    ].map((source) => ({
+      source,
+      headers: [{ key: "Cache-Control", value: "no-store, private" }],
+    }))
+
     return [
+      ...privateApi,
       {
         source: "/:path*",
         headers: [

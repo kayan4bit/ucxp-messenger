@@ -386,6 +386,8 @@ export const en = {
   // ── message deletion ──
   'bubble.deleteEveryone': 'Delete for everyone',
   'bubble.deleteMe': 'Delete for me',
+  'bubble.edit': 'Edit message',
+  'bubble.edited': 'edited',
   'bubble.tapAgain': 'TAP AGAIN TO CONFIRM',
   'toast.deletedEveryone': 'MESSAGE DELETED FOR EVERYONE',
   'toast.deletedMe': 'MESSAGE HIDDEN ON THIS DEVICE',

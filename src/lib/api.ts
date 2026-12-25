@@ -36,6 +36,8 @@ import type {
   SecurityEventDTO,
   SecurityMonitorDTO,
   SendMessageBody,
+  EditMessageBody,
+  EditMessageResponse,
   SessionDTO,
   UploadFinalizeBody,
   UploadFinalizeResponse,
@@ -259,6 +261,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  /** Rewrite a TEXT message (sender only) — the client re-seals the body. */
+  editMessage: (conversationId: string, messageId: string, body: EditMessageBody) =>
+    request<EditMessageResponse>(
+      `/api/conversations/${conversationId}/messages/${messageId}`,
+      { method: 'PATCH', body: JSON.stringify(body) },
+    ),
   /** Retract a message EVERYWHERE (sender only) — hard-deletes the row. */
   deleteMessageEverywhere: (conversationId: string, messageId: string) =>
     request<DeleteMessageResponse>(

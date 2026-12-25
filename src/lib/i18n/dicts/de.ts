@@ -386,6 +386,8 @@ export const de: Dict = {
   // ── message deletion ──
   'bubble.deleteEveryone': 'Für alle löschen',
   'bubble.deleteMe': 'Für mich löschen',
+  'bubble.edit': 'Nachricht bearbeiten',
+  'bubble.edited': 'bearbeitet',
   'bubble.tapAgain': 'ZUR BESTÄTIGUNG ERNEUT TIPPEN',
   'toast.deletedEveryone': 'NACHRICHT FÜR ALLE GELÖSCHT',
   'toast.deletedMe': 'NACHRICHT AUF DIESEM GERÄT AUSGEBLENDET',

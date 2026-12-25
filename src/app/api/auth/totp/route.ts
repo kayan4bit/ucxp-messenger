@@ -19,6 +19,7 @@ import { db } from '@/lib/db'
 import {
   generateTotpSecret,
   verifyTotp,
+  verifyTotpOnce,
   otpauthUrl,
   issueTotpLoginToken,
   consumeTotpLoginToken,
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
       }
       // AT-REST: the TOTP secret is sealed with the machine key (enc1:).
       const secretPlain = openAtRest(user.totpSecret)
-      if (!secretPlain || !verifyTotp(secretPlain, code)) {
+      if (!secretPlain || !verifyTotpOnce(user.id, secretPlain, code)) {
         logSecurityEvent(user.id, 'TOTP_FAIL')
         throw new HttpError(401, 'INVALID CODE')
       }

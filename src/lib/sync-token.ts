@@ -15,12 +15,13 @@
 // ─────────────────────────────────────────────────────────────
 import { readFileSync } from 'fs'
 import { join } from 'path'
+import { dbDir, projectRoot } from '@/lib/paths'
 
 let cached: string | null = null
 
 function readEnvFile(): string | null {
   try {
-    const m = /^UCXP_SYNC_TOKEN=(.+)$/m.exec(readFileSync(join(process.cwd(), '.env'), 'utf8'))
+    const m = /^UCXP_SYNC_TOKEN=(.+)$/m.exec(readFileSync(join(projectRoot(), '.env'), 'utf8'))
     const t = m?.[1]?.trim()
     return t || null
   } catch {
@@ -30,7 +31,7 @@ function readEnvFile(): string | null {
 
 function readTokenFile(): string | null {
   try {
-    const t = readFileSync(join(process.cwd(), 'db', 'sync', 'sync-token'), 'utf8').trim()
+    const t = readFileSync(join(dbDir(), 'sync', 'sync-token'), 'utf8').trim()
     return t || null
   } catch {
     return null

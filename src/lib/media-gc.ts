@@ -10,9 +10,11 @@
 // ─────────────────────────────────────────────────────────────
 import 'server-only'
 import { readdirSync, rmSync, statSync } from 'fs'
+import { join } from 'node:path'
 import { db } from '@/lib/db'
+import { dbDir } from '@/lib/paths'
 
-const UPLOAD_DIR = `${process.cwd()}/db/uploads`
+const UPLOAD_DIR = join(dbDir(), 'uploads')
 const STALE_SESSION_MS = 6 * 60 * 60 * 1000
 
 const g = globalThis as unknown as { ucxUploadGcBooted?: boolean; ucxUploadGcTimer?: NodeJS.Timeout }

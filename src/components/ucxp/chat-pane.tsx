@@ -45,6 +45,7 @@ import {
   UserPlus,
   Wallet,
   X,
+  Pencil,
 } from 'lucide-react'
 import { useErkama } from '@/lib/store'
 import { api } from '@/lib/api'
@@ -554,6 +555,7 @@ export default function ChatPane({
   const closeConversation = useErkama((s) => s.closeConversation)
   const openConversation = useErkama((s) => s.openConversation)
   const sendText = useErkama((s) => s.sendText)
+  const editText = useErkama((s) => s.editText)
   const sendImage = useErkama((s) => s.sendImage)
   const setTyping = useErkama((s) => s.setTyping)
   const { t } = useI18n()
@@ -600,6 +602,8 @@ export default function ChatPane({
   const [imgBusy, setImgBusy] = React.useState(false)
   const [upload, setUpload] = React.useState<UploadPanelState | null>(null)
   const [replyTo, setReplyTo] = React.useState<{ id: string; name: string; preview: string } | null>(null)
+  // Rewrite-in-progress: the composer becomes the editor for this message.
+  const [editing, setEditing] = React.useState<{ id: string } | null>(null)
   // BUGFIX (audit F-7): in-flight send lock — during the network round-trip
   // every extra Enter used to fire a second identical message. A ref (not
   // state) because the guard must be synchronous inside the async handler.
@@ -872,6 +876,27 @@ export default function ChatPane({
     taRef.current?.focus()
   }
 
+  /** Start rewriting one of my own TEXT messages: seed the composer with the
+   *  decrypted body and switch send into edit mode. */
+  const startEditFor = (m: MessageDTO) => {
+    const th = thread
+    if (!th || m.senderId !== me?.id || m.kind !== 'TEXT') return
+    const text = th.plaintext[m.id]
+    if (!text) {
+      useErkama.getState().pushToast('error', t('bubble.decrypting'))
+      return
+    }
+    setEditing({ id: m.id })
+    setReplyTo(null)
+    setDraft(text)
+    taRef.current?.focus()
+  }
+
+  const cancelEdit = () => {
+    setEditing(null)
+    setDraft('')
+  }
+
   /** LIQUID GLASS MESSAGE MENU — copy the decrypted text of a text-like
    *  message to the clipboard (device-local only; ciphertext never copied). */
   const copyMessageText = (m: MessageDTO) => {
@@ -918,6 +943,13 @@ export default function ChatPane({
     }
     sendingRef.current = true
     try {
+      if (editing) {
+        const rewritten = await editText(editing.id, text)
+        if (!rewritten) return
+        setEditing(null)
+        clearDraftAfterSend()
+        return
+      }
       // Await the result: on an encryption failure the draft is KEPT so the
       // user can retry instead of losing the message silently.
       const sent = await sendText(text, selectedTtl, replyTo?.id ?? undefined)
@@ -1703,6 +1735,9 @@ export default function ChatPane({
                   deleteBusy={deletingId === m.id}
                   deleteArmed={armedDeleteId === m.id}
                   onReply={() => startReplyFor(m)}
+                  onEdit={m.senderId === me?.id && m.kind === 'TEXT' && !!thread.plaintext[m.id]
+                    ? () => startEditFor(m)
+                    : undefined}
                   onContextMenu={(e) => setMsgMenu({ x: e.clientX, y: e.clientY, msgId: m.id })}
                 />
               </div>
@@ -1743,6 +1778,12 @@ export default function ChatPane({
               danger: true,
               onSelect: () => hideForMe(m.id),
             })
+            if (m.senderId === me?.id && m.kind === 'TEXT' && hasText)
+              items.push({
+                label: t('bubble.edit'),
+                icon: <Pencil size={15} />,
+                onSelect: () => startEditFor(m),
+              })
             if (m.senderId === me?.id)
               items.push({
                 label: armedDeleteId === m.id ? t('bubble.tapAgain') : t('bubble.deleteEveryone'),
@@ -1800,6 +1841,25 @@ export default function ChatPane({
             </button>
           ) : null}
         </div>
+
+        {/* rewrite-in-progress bar — the composer now edits this message */}
+        {editing ? (
+          <div className="mb-2 flex items-stretch overflow-hidden rounded-xl bg-erk/10">
+            <span className="w-[3px] shrink-0 bg-erk-bright" aria-hidden />
+            <span className="min-w-0 flex-1 px-3 py-2">
+              <span className="block text-[12px] font-bold text-erk-bright">{t('bubble.edit')}</span>
+              <span className="block truncate text-[13px] text-erk-dim">{t('bubble.edit')}</span>
+            </span>
+            <button
+              type="button"
+              onClick={cancelEdit}
+              aria-label="Cancel edit"
+              className="flex w-11 shrink-0 items-center justify-center text-erk-dim hover:text-erk"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        ) : null}
 
         {/* WhatsApp-style reply quote bar */}
         {replyTo ? (
