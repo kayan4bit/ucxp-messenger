@@ -103,6 +103,33 @@
   color: #3c445e;
 }
 
+/* "Which door am I at?" — the one thing a newcomer must not get wrong. */
+.doorNote {
+  margin: 10px 0 0;
+  max-width: 46ch;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #3c445e;
+  background: rgba(28, 110, 255, 0.06);
+  border: 1px solid rgba(28, 110, 255, 0.18);
+}
+.doorLink {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  color: #1c6eff;
+}
+.asideTeam .doorNote {
+  color: #c3cde0;
+  background: rgba(124, 92, 255, 0.12);
+  border-color: rgba(124, 92, 255, 0.32);
+}
+.asideTeam .doorLink {
+  color: #c9bcff;
+}
+
 .points {
   list-style: none;
   margin: 6px 0 0;

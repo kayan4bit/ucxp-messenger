@@ -29,11 +29,11 @@ const COPY: Record<
     label: 'Messenger',
     title: 'Your conversations stay yours.',
     lead:
-      'Keys are generated on this device and never leave it. The server only ever stores ciphertext, your handle and a password hash.',
+      'This is the PERSONAL door. Your keys are generated on this device and never leave it; the server only ever stores ciphertext, your handle and a password hash.',
     points: [
-      ['End-to-end encrypted', 'Messages are sealed before they leave the browser.'],
+      ['End-to-end encrypted', 'Messages are sealed before they leave the browser. Only you and the person you write to can read them.'],
       ['Redeploy-proof', 'Accounts and history live in the encrypted file vault, mirrored to Postgres — a redeploy erases nothing.'],
-      ['Isolated by design', 'Personal and team identities never share a folder.'],
+      ['Isolated by design', 'A personal account can never read a team workspace, and a team account can never read your personal chats.'],
     ],
     mockBubble: 'Ciphertext only, always.',
     mockChip: '0 plaintext',
@@ -42,14 +42,14 @@ const COPY: Record<
     label: 'Teams',
     title: 'Your workspace, your manager, your rules.',
     lead:
-      'Team workspaces are a separate identity universe. Members sign in as username@team and are provisioned by one manager.',
+      'This is the WORKSPACE door. Team workspaces are a separate identity universe: members sign in as username@team, are provisioned by one manager, and share one end-to-end encrypted channel key.',
     points: [
-      ['username@team handles', 'One door for personal accounts, one for workspaces.'],
-      ['Single-manager control', 'Only the manager provisions, resets and removes.'],
-      ['Strict isolation', 'No cross-reads between teams or personal accounts.'],
+      ['End-to-end encrypted too', 'Every channel is sealed with a workspace key that only members hold. Removing a member rotates the key.'],
+      ['username@team handles', 'A team account is not a personal account — different password, different chats, different door.'],
+      ['Single-manager control', 'The manager provisions members and controls key epochs — but can never read what members wrote.'],
     ],
-    mockBubble: 'alex@acme — provisioned by one manager.',
-    mockChip: '1 MANAGER',
+    mockBubble: 'alex@acme — sealed with the workspace key.',
+    mockChip: 'E2EE · 1 MANAGER',
   },
 }
 
@@ -95,6 +95,25 @@ export function AuthShell({
 
           <h1 className={s.asideTitle}>{copy.title}</h1>
           <p className={s.asideLead}>{copy.lead}</p>
+          <p className={s.doorNote} data-kind={kind}>
+            {isTeam ? (
+              <>
+                Looking for your <strong>personal</strong> chats? Use the{' '}
+                <Link href="/chat" className={s.doorLink}>
+                  personal door
+                </Link>
+                . A team password never works there and a personal password never works here.
+              </>
+            ) : (
+              <>
+                Looking for a <strong>team workspace</strong> (username@team)? Use the{' '}
+                <Link href="/team/signin" className={s.doorLink}>
+                  workspace door
+                </Link>
+                . Both doors are end-to-end encrypted; they never share keys, passwords or chats.
+              </>
+            )}
+          </p>
 
           <ul className={s.points}>
             {copy.points.map(([name, desc], i) => {
