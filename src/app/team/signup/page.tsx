@@ -11,6 +11,7 @@ import {
   authInput,
 } from '@/components/marketing/auth-shell'
 import { teamApi, TeamApiError } from '@/lib/team-api'
+import { rememberTeamPassword } from '@/lib/team-crypto-client'
 
 export default function TeamSignUpPage() {
   const router = useRouter()
@@ -39,6 +40,7 @@ export default function TeamSignUpPage() {
         displayName: displayName.trim() || username.trim(),
         password,
       })
+      rememberTeamPassword(password)
       router.replace('/team/console')
     } catch (err) {
       setError(err instanceof TeamApiError ? err.message : 'COULD NOT CREATE THE WORKSPACE')

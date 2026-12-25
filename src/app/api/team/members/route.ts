@@ -50,9 +50,24 @@ export async function POST(req: NextRequest) {
     if (!checkRate(`team-provision:${manager.id}`, 60, 60 * 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')
     }
-    assertBoundedBody(req, 8_192)
+    // Large enough for the optional E2EE key material (JWK + sealed key + wrap).
+    assertBoundedBody(req, 16_384)
     const body = (await req.json().catch(() => null)) as
-      | { username?: string; displayName?: string; password?: string; activate?: boolean }
+      | {
+          username?: string
+          displayName?: string
+          password?: string
+          activate?: boolean
+          /** E2EE (optional): the manager's device generated this member's
+           *  key pair and sealed the private key under the TEMPORARY
+           *  password, so the member can recover it at first sign-in. */
+          e2eePubKey?: string
+          e2eePrivWrapped?: string
+          e2eePrivSalt?: string
+          /** E2EE (optional): the current channel-key epoch sealed to the
+           *  new member, so they can read the workspace from day one. */
+          channelWrap?: { ephPub?: string; iv?: string; ct?: string }
+        }
       | null
     if (!body || typeof body !== 'object') throw new HttpError(400, 'INVALID BODY')
 
@@ -86,6 +101,34 @@ export async function POST(req: NextRequest) {
     if (existing) throw new HttpError(409, 'THAT TEAM USERNAME IS TAKEN')
 
     const status = body.activate === true || !team.requireMemberApproval ? 'ACTIVE' : 'INVITED'
+
+    // ── E2EE key material (validated, never interpreted) ──
+    const jwk = (raw: unknown) => {
+      if (typeof raw !== 'string' || raw.length === 0 || raw.length > 1024) return null
+      try {
+        const j = JSON.parse(raw) as Record<string, unknown>
+        return j.kty === 'EC' && j.crv === 'P-256' && typeof j.x === 'string' && typeof j.y === 'string'
+          ? raw
+          : null
+      } catch {
+        return null
+      }
+    }
+    const b64 = (raw: unknown, max = 4096) =>
+      typeof raw === 'string' && raw.length > 0 && raw.length <= max && /^[A-Za-z0-9+/=|]+$/.test(raw)
+        ? raw
+        : null
+    const pubKey = jwk(body.e2eePubKey)
+    const privWrapped = b64(body.e2eePrivWrapped)
+    const privSalt =
+      typeof body.e2eePrivSalt === 'string' && /^[A-Za-z0-9+/=]{16,64}$/.test(body.e2eePrivSalt)
+        ? body.e2eePrivSalt
+        : null
+    const e2eeReady = !!(pubKey && privWrapped && privSalt)
+    const cw = body.channelWrap
+    const wrapFields = cw ? { eph: jwk(cw.ephPub), iv: b64(cw.iv), ct: b64(cw.ct) } : null
+    const wrapReady = !!(wrapFields?.eph && wrapFields.iv && wrapFields.ct)
+
     const created = await db.teamMember.create({
       data: {
         teamId: team.id,
@@ -96,13 +139,29 @@ export async function POST(req: NextRequest) {
         status,
         mustChangePassword: true,
         createdBy: manager.id,
+        ...(e2eeReady
+          ? { e2eePubKey: pubKey as string, e2eePrivWrapped: privWrapped as string, e2eePrivSalt: privSalt as string }
+          : {}),
       },
     })
+    // Hand the new member the CURRENT channel key epoch (if one exists).
+    if (wrapReady && team.currentKeyEpoch > 0) {
+      await db.teamKeyWrap.create({
+        data: {
+          teamId: team.id,
+          epoch: team.currentKeyEpoch,
+          memberId: created.id,
+          ephPub: wrapFields!.eph as string,
+          iv: wrapFields!.iv as string,
+          ct: wrapFields!.ct as string,
+        },
+      })
+    }
     await logTeamAudit(
       team.id,
       manager.id,
       'MEMBER_PROVISIONED',
-      `${username}@${team.slug} (${status})`,
+      `${username}@${team.slug} (${status})${e2eeReady ? ' · e2ee key issued' : ''}`,
     )
     await syncTeamFiles(team.id)
 

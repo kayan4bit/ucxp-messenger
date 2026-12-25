@@ -5,6 +5,15 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Card, TeamShell, buttonGhost, buttonPrimary, inputClass } from '@/components/team/team-shell'
 import { teamApi, TeamApiError } from '@/lib/team-api'
+import {
+  clearTeamCrypto,
+  currentChannelKey,
+  openFromChannel,
+  recalledTeamPassword,
+  rememberTeamPassword,
+  sealForChannel,
+  unlockTeamWorkspace,
+} from '@/lib/team-crypto-client'
 import type {
   TeamConversationSummaryDTO,
   TeamDTO,
@@ -47,6 +56,58 @@ export default function TeamChatPage() {
   const [newChannel, setNewChannel] = useState('')
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const activeIdRef = useRef<string | null>(null)
+  // ── END-TO-END ENCRYPTION ──
+  // epoch 0 = legacy workspace (not yet bootstrapped); > 0 = every new
+  // message is sealed under the channel key of that epoch.
+  const [epoch, setEpoch] = useState(0)
+  const [unlocked, setUnlocked] = useState(false)
+  const [unlocking, setUnlocking] = useState(false)
+  const [unlockPassword, setUnlockPassword] = useState('')
+  const [unlockError, setUnlockError] = useState<string | null>(null)
+  const [decrypted, setDecrypted] = useState<Record<string, string>>({})
+
+  const doUnlock = useCallback(async (password: string) => {
+    setUnlocking(true)
+    setUnlockError(null)
+    try {
+      const state = await unlockTeamWorkspace(password)
+      rememberTeamPassword(password)
+      setEpoch(state.currentEpoch)
+      setUnlocked(state.ready)
+      if (!state.ready && state.currentEpoch > 0) {
+        setUnlockError(
+          'You do not hold the channel key for this workspace yet — your manager grants it from the console.',
+        )
+      } else {
+        setDecrypted({}) // re-decrypt the thread with the fresh key
+      }
+    } catch (err) {
+      clearTeamCrypto()
+      setUnlocked(false)
+      setUnlockError(
+        err instanceof Error && /KEY/.test(err.message)
+          ? err.message
+          : 'Could not unlock the encrypted workspace — check your password.',
+      )
+    } finally {
+      setUnlocking(false)
+    }
+  }, [])
+
+  // After the session loads: unlock with the password handed over from
+  // sign-in, or show the unlock prompt. Members without a channel key yet
+  // (manager has not bootstrapped) can still read legacy history.
+  useEffect(() => {
+    if (!me) return
+    const pw = recalledTeamPassword()
+    if (pw) void doUnlock(pw)
+    else {
+      void teamApi
+        .keys()
+        .then((k) => setEpoch(k.currentEpoch))
+        .catch(() => undefined)
+    }
+  }, [me, doUnlock])
 
   useEffect(() => {
     activeIdRef.current = activeId
@@ -120,6 +181,34 @@ export default function TeamChatPage() {
 
   const messages = thread.id === activeId ? thread.items : NO_MESSAGES
 
+  // Open every 'e2ee-v1' body we have a key for (once per message id).
+  useEffect(() => {
+    if (!team || !activeId || epoch === 0) return
+    let alive = true
+    void (async () => {
+      for (const m of messages) {
+        if (m.bodyFormat !== 'e2ee-v1' || !m.keyEpoch || decrypted[m.id] !== undefined) continue
+        try {
+          const text = await openFromChannel(team.id, m.conversationId, m.keyEpoch, m.body)
+          if (alive) setDecrypted((prev) => (prev[m.id] === text ? prev : { ...prev, [m.id]: text }))
+        } catch {
+          if (alive) {
+            setDecrypted((prev) =>
+              prev[m.id] === undefined ? { ...prev, [m.id]: '[encrypted — key for this epoch not held]' } : prev,
+            )
+          }
+        }
+      }
+    })()
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, team, activeId, epoch, unlocked])
+
+  const bodyOf = (m: TeamMessageDTO): string =>
+    m.bodyFormat === 'e2ee-v1' ? (decrypted[m.id] ?? 'Decrypting…') : m.body
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
   }, [messages.length])
@@ -155,8 +244,18 @@ export default function TeamChatPage() {
       items: prev.id === conversationId ? [...prev.items, optimistic] : [optimistic],
     }))
     try {
+      // END-TO-END: seal under the channel key; the server only ever sees
+      // "iv|ct". Legacy (epoch 0) workspaces send plaintext until the
+      // manager bootstraps the first key.
+      const sealed =
+        epoch > 0 && currentChannelKey()
+          ? await sealForChannel(team!.id, conversationId, epoch, text)
+          : null
+      if (epoch > 0 && !sealed) throw new Error('WORKSPACE KEY NOT UNLOCKED')
       const result = await teamApi.send(conversationId, {
-        body: text,
+        body: sealed ? sealed.body : text,
+        bodyFormat: sealed ? 'e2ee-v1' : undefined,
+        keyEpoch: sealed ? sealed.keyEpoch : undefined,
         ttlSeconds,
         replyToId: optimistic.replyToId,
       })
@@ -172,8 +271,9 @@ export default function TeamChatPage() {
         ),
       )
     } catch (err) {
+      setDraft(text)
       setThread((prev) => ({ id: prev.id, items: prev.items.filter((m) => m.id !== optimistic.id) }))
-      setError(err instanceof TeamApiError ? err.message : 'MESSAGE FAILED TO SEND')
+      setError(err instanceof TeamApiError ? err.message : err instanceof Error ? err.message : 'MESSAGE FAILED TO SEND')
     } finally {
       setSending(false)
     }
@@ -325,11 +425,40 @@ export default function TeamChatPage() {
           title={activeConversation ? `#${activeConversation.name}` : 'Team chat'}
           subtitle={
             activeConversation?.topic ??
-            'Team messages are encrypted in transit and sealed at rest; they are not end-to-end encrypted.'
+            (epoch > 0
+              ? `End-to-end encrypted · channel key epoch ${epoch} · the server stores ciphertext only.`
+              : 'Not yet end-to-end encrypted — the manager turns it on from the console (one click).')
           }
         >
           {error && <Alert tone="error">{error}</Alert>}
           {notice && <Alert tone="ok">{notice}</Alert>}
+
+          {epoch > 0 && !unlocked && (
+            <Card title="Unlock the encrypted workspace" subtitle="Your password opens your private key, which opens the channel key. Nothing is sent except a password check.">
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void doUnlock(unlockPassword)
+                }}
+              >
+                <input
+                  className={`${inputClass} flex-1`}
+                  type="password"
+                  value={unlockPassword}
+                  onChange={(event) => setUnlockPassword(event.target.value)}
+                  placeholder="Your team password"
+                  autoComplete="current-password"
+                  required
+                  aria-label="Team password"
+                />
+                <button type="submit" className={buttonPrimary} disabled={unlocking || unlockPassword.length === 0}>
+                  {unlocking ? 'Unlocking…' : 'Unlock'}
+                </button>
+              </form>
+              {unlockError && <Alert tone="error">{unlockError}</Alert>}
+            </Card>
+          )}
 
           {!activeId ? (
             <p className="mt-3 text-[13px] text-white/40">
@@ -370,16 +499,17 @@ export default function TeamChatPage() {
                                 mine ? 'border-white/40 text-white/75' : 'border-[#8f74ff]/60 text-white/45'
                               }`}
                             >
-                              {replyTarget.senderName}: {replyTarget.body}
+                              {replyTarget.senderName}: {bodyOf(replyTarget)}
                             </p>
                           )}
-                          <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                          <p className="whitespace-pre-wrap break-words">{bodyOf(message)}</p>
                           <div
                             className={`mt-1 flex items-center gap-2 text-[10px] ${
                               mine ? 'text-white/65' : 'text-white/30'
                             }`}
                           >
                             <span>{new Date(message.createdAt).toLocaleTimeString()}</span>
+                            {message.bodyFormat === 'e2ee-v1' && <span title="End-to-end encrypted">🔒 E2EE</span>}
                             {message.ttlSeconds ? <span>· burns in {message.ttlSeconds}s</span> : null}
                             <button
                               type="button"
@@ -410,7 +540,7 @@ export default function TeamChatPage() {
                 {replyTo && (
                   <div className="flex items-center justify-between gap-2 rounded-xl bg-[#8f74ff]/10 px-3 py-1.5 text-[11.5px] font-medium text-[#c9bcff] ring-1 ring-[#8f74ff]/20">
                     <span className="truncate">
-                      Replying to {replyTo.senderName}: {replyTo.body}
+                      Replying to {replyTo.senderName}: {bodyOf(replyTo)}
                     </span>
                     <button type="button" className="font-semibold underline" onClick={() => setReplyTo(null)}>
                       cancel
@@ -447,7 +577,7 @@ export default function TeamChatPage() {
                   <button
                     type="button"
                     className={buttonPrimary}
-                    disabled={sending || draft.trim().length === 0}
+                    disabled={sending || draft.trim().length === 0 || (epoch > 0 && !unlocked)}
                     onClick={() => void send()}
                   >
                     {sending ? 'Sending…' : 'Send'}

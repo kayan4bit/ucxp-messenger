@@ -54,6 +54,11 @@ export interface TeamMessageDTO {
   senderHandle: string | null
   kind: string
   body: string
+  /** 'e2ee-v1' (client-sealed ciphertext, open with the channel key) or
+   *  legacy 'sealed-v1' (server-opened plaintext from pre-E2EE workspaces). */
+  bodyFormat?: 'e2ee-v1' | 'sealed-v1'
+  /** Channel-key epoch for 'e2ee-v1' bodies. */
+  keyEpoch?: number | null
   replyToId: string | null
   ttlSeconds: number | null
   expiresAt: string | null
@@ -142,4 +147,25 @@ export function toTeamConversationDTO(
     createdAt: conversation.createdAt.toISOString(),
     updatedAt: conversation.updatedAt.toISOString(),
   }
+}
+
+export interface TeamKeyWrapDTO {
+  epoch: number
+  ephPub: string
+  iv: string
+  ct: string
+}
+
+/** GET /api/team/keys — everything a member needs to unlock the workspace. */
+export interface TeamKeysPayload {
+  currentEpoch: number
+  role: 'MANAGER' | 'MEMBER'
+  memberId: string
+  hasPublicKey: boolean
+  myWrappedPrivateKey: string | null
+  myPrivateKeySalt: string | null
+  wraps: TeamKeyWrapDTO[]
+  unwrappedMembers: Array<{ id: string; displayName: string; hasPublicKey: boolean }>
+  rotationNeeded: boolean
+  members: Array<{ id: string; displayName: string; status: string; hasPublicKey: boolean }>
 }

@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import type {
+  TeamKeysPayload,
   TeamConversationDTO,
   TeamConversationSummaryDTO,
   TeamDTO,
@@ -68,7 +69,18 @@ export const teamApi = {
       body: JSON.stringify(body),
     }),
 
-  patchMember: (id: string, body: { status?: string; displayName?: string; password?: string }) =>
+  patchMember: (
+    id: string,
+    body: {
+      status?: string
+      displayName?: string
+      password?: string
+      e2eePubKey?: string
+      e2eePrivWrapped?: string
+      e2eePrivSalt?: string
+      channelWrap?: { ephPub: string; iv: string; ct: string }
+    },
+  ) =>
     request<{ member: TeamMemberDTO }>(`/api/team/members/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(body),
@@ -110,7 +122,36 @@ export const teamApi = {
       `/api/team/conversations/${conversationId}/messages?limit=${limit}`,
     ),
 
-  send: (conversationId: string, body: { body: string; ttlSeconds?: number | null; replyToId?: string | null }) =>
+  // ── END-TO-END ENCRYPTION (workspace channel keys) ──
+  keys: () => request<TeamKeysPayload>('/api/team/keys'),
+
+  registerKey: (body: { pubKey: string; privWrapped: string; privSalt: string }) =>
+    request<{ ok: boolean }>('/api/team/keys', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'register', ...body }),
+    }),
+
+  /** Manager: create the NEXT epoch from the supplied wraps (server assigns the number). */
+  bootstrapKeys: (wraps: Array<{ memberId: string; ephPub: string; iv: string; ct: string }>) =>
+    request<{ ok: boolean; epoch: number }>('/api/team/keys', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'bootstrap', wraps }),
+    }),
+
+  /** Manager: seal the CURRENT epoch for one late-joining member. */
+  wrapKeyForMember: (memberId: string, wrap: { ephPub: string; iv: string; ct: string }) =>
+    request<{ ok: boolean; epoch: number }>('/api/team/keys', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'wrap', memberId, ...wrap }),
+    }),
+
+  /** Manager only: one member's public key JWK (needed to seal a wrap to them). */
+  memberPublicKey: (memberId: string) =>
+    request<{ pubKey: string | null }>(`/api/team/keys?memberId=${encodeURIComponent(memberId)}`).then(
+      (r) => r.pubKey,
+    ),
+
+  send: (conversationId: string, body: { body: string; bodyFormat?: 'e2ee-v1'; keyEpoch?: number; ttlSeconds?: number | null; replyToId?: string | null }) =>
     request<{ message: TeamMessageDTO }>(`/api/team/conversations/${conversationId}/messages`, {
       method: 'POST',
       body: JSON.stringify(body),
