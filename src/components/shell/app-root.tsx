@@ -429,6 +429,7 @@ function App({ initialSettingsOpen = false }: { initialSettingsOpen?: boolean })
   const [gateTermsOpen, setGateTermsOpen] = useState(false)
   const [gatePrivacyOpen, setGatePrivacyOpen] = useState(false)
   const [hadSession, setHadSession] = useState(false)
+  const sessionNotice = useErkama((s) => s.sessionNotice)
 
   useEffect(() => {
     void boot()
@@ -589,7 +590,12 @@ function App({ initialSettingsOpen = false }: { initialSettingsOpen?: boolean })
   return phase === 'auth' ? (
     // C3-F7: the stale-session banner finally carries its text — the old
     // `hadSession ? undefined : undefined` could never show anything.
-    <SignIn notice={hadSession ? t('gate.staleSessionNotice') : undefined} />
+    // A session the SERVER retired mid-use says so explicitly (see
+    // store.handleSessionExpired); the localStorage marker only covers
+    // reloads.
+    <SignIn
+      notice={sessionNotice ?? (hadSession ? t('gate.staleSessionNotice') : undefined)}
+    />
   ) : phase === 'unlock' ? (
     <VaultUnlock />
   ) : phase === 'banned' ? (

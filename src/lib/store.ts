@@ -31,7 +31,7 @@ import {
   type Vault,
 } from '@/lib/e2ee/vault'
 import { loadConvPrefs, saveConvPrefs, EMPTY_PREFS } from '@/lib/conv-prefs'
-import { api, ApiError, asConversationList, setAuthToken } from '@/lib/api'
+import { api, ApiError, asConversationList, setAuthToken, setUnauthorizedHandler } from '@/lib/api'
 import { ensurePersistentStorage } from '@/lib/pwa'
 import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs, type ServerPrivacy } from '@/lib/privacy/contracts'
 import { guardOutgoingText, guardOutgoingMedia, deviceToken as getDeviceToken } from '@/lib/safety-guard'
@@ -530,6 +530,9 @@ async function loadRatchetStates(userId: string): Promise<{ out: RatchetOutMap; 
 interface ErkamaState {
   phase: Phase
   bootError: string | null
+  /** Shown on the sign-in screen after the server retired our session
+   *  (expiry, revocation from another device, password rotation). */
+  sessionNotice: string | null
   /** Server-enforced ban reason (BANNED accounts see BannedScreen). */
   bannedReason: string | null
   me: (PublicUser & { settings: UserSettings }) | null
@@ -611,11 +614,16 @@ interface ErkamaState {
    *  no re-login, no data loss. Trigger: hotkey (Ctrl/Cmd+Shift+L),
    *  settings row, or the idle auto-lock timer. */
   lockNow: () => Promise<void>
+  /** The server rejected our session mid-flight — leave the app honestly. */
+  handleSessionExpired: () => void
   logout: () => Promise<void>
   panicWipe: () => Promise<void>
   /** Password-confirmed cryptographic account deletion (server wipes DB rows
    * + disk tiers + uploads; ban records survive). Returns success. */
   deleteAccount: (password: string) => Promise<boolean>
+  /** Rotate the login password: re-seal the vault client-side, then move the
+   *  scrypt hash + sealed blob together and revoke the OTHER sessions. */
+  changePassword: (input: { currentPassword: string; newPassword: string; totp?: string }) => Promise<boolean>
   /** Local-only security event appended to the ACTIVE thread (never networked). */
   logLocalSystemEvent: (text: string) => void
 
@@ -845,6 +853,7 @@ function notificationSeq(): number {
 export const useErkama = create<ErkamaState>()((set, get) => ({
   phase: 'boot',
   bootError: null,
+  sessionNotice: null,
   bannedReason: null,
   me: null,
   vault: null,
@@ -1155,6 +1164,116 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     void postAuthInit(set, get)
   },
 
+  async changePassword({ currentPassword, newPassword, totp }) {
+    const { vault, me } = get()
+    if (!vault || !me) return false
+    if (newPassword.length < 8) {
+      get().pushToast('error', 'PASSWORD TOO SHORT (MIN 8)')
+      return false
+    }
+    if (newPassword === currentPassword) {
+      get().pushToast('error', 'NEW PASSWORD MUST DIFFER FROM THE CURRENT ONE')
+      return false
+    }
+    try {
+      // The vault is sealed under the OLD password. Re-seal it with the new
+      // one BEFORE telling the server, so the two halves never disagree.
+      const packed = await packVault(vault.identityPrivJwk, vault.signingPrivJwk, newPassword)
+      const res = await api.changePassword({
+        currentPassword,
+        newPassword,
+        vaultBlob: packed.blob,
+        vaultSalt: packed.salt,
+        totp,
+      })
+      saveVault({ ...vault, userId: me.id }, get().rememberMe)
+      get().logLocalSystemEvent(
+        res.revokedSessions > 0
+          ? `PASSWORD CHANGED — VAULT RE-SEALED, ${res.revokedSessions} OTHER DEVICE(S) SIGNED OUT`
+          : 'PASSWORD CHANGED — VAULT RE-SEALED',
+      )
+      get().pushToast('ok', 'PASSWORD UPDATED')
+      return true
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.status === 0
+            ? 'PASSWORD NOT CHANGED — REQUEST TIMED OUT'
+            : err.message
+          : 'PASSWORD NOT CHANGED'
+      get().pushToast('error', msg)
+      return false
+    }
+  },
+
+  // ── SESSION EXPIRED MID-FLIGHT ────────────────────────────────
+  // The server stopped accepting our token (TTL, revocation from another
+  // device, admin ban, password rotation). Before this existed the app just
+  // kept running and every request came back 401: the user saw
+  // "MESSAGE NOT SENT — SERVER ERROR (401)" forever with no way out.
+  handleSessionExpired() {
+    const st = get()
+    if (st.phase === 'auth' || st.phase === 'banned' || st.phase === 'boot') return
+    disconnectRealtime()
+    // Media keeps running outside the socket — tear the call down too.
+    void (async () => {
+      try {
+        const { useCall } = await import('@/lib/calls')
+        const callPhase = useCall.getState().phase
+        if (callPhase !== 'idle') {
+          if (callPhase === 'ringing-in') await useCall.getState().declineCall()
+          else await useCall.getState().hangup('SESSION EXPIRED')
+        }
+      } catch {
+        /* call engine unavailable */
+      }
+    })()
+    clearSessionToken()
+    setAuthToken(null)
+    clearVault()
+    revokeAllMediaBlobUrls()
+    for (const t of typingTimeouts.values()) clearTimeout(t)
+    typingTimeouts.clear()
+    // Unsent drafts and scheduled sends stay on this device (per-user LS
+    // keys): a timeout must not cost the user their text. Everything that
+    // belongs to the DEAD session — identity, keys, ratchet chains,
+    // plaintext threads, presence — is dropped.
+    set((s) => ({
+      phase: 'auth',
+      sessionNotice: 'SESSION EXPIRED — SIGN IN AGAIN TO CONTINUE',
+      me: null,
+      vault: null,
+      sessionToken: null,
+      pendingUnlock: null,
+      bootError: null,
+      conversations: [],
+      activeId: null,
+      threads: {},
+      presence: {},
+      typing: {},
+      peerRead: {},
+      roomKeys: {},
+      keyCache: {},
+      ratchetOut: {},
+      ratchetIn: {},
+      cipherLog: [],
+      realtimeOk: false,
+      scheduled: [],
+      contacts: [],
+      statuses: [],
+      statusThreads: {},
+      statusAudience: [],
+      notifications: [],
+      privacyServer: null,
+      blockedIds: [],
+      convPrefs: EMPTY_PREFS,
+      convPrefsLoaded: false,
+      users: {},
+      toasts: s.toasts,
+    }))
+    get().pushToast('error', 'SESSION EXPIRED — SIGN IN AGAIN')
+  },
+
   async logout() {
     void removePushSubscription(get().sessionToken)
     try {
@@ -1279,6 +1398,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       bannedReason: null,
       glyph: null,
       bootError: null,
+      sessionNotice: null,
       toasts: s.toasts,
     }))
   },
@@ -1721,6 +1841,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
         get().pushToast('error', 'MESSAGE NOT SENT — NO CONNECTION, TRY AGAIN WHEN ONLINE')
       } else if (err instanceof ApiError && err.status === 429) {
         get().pushToast('error', 'MESSAGE NOT SENT — RATE LIMIT, WAIT A MOMENT')
+      } else if (err instanceof ApiError && err.status === 0) {
+        get().pushToast('error', 'MESSAGE NOT SENT — REQUEST TIMED OUT, TRY AGAIN')
       } else if (err instanceof ApiError && err.status === 403) {
         get().pushToast('error', 'MESSAGE NOT SENT — YOU ARE NOT A MEMBER OF THIS CHAT')
       } else if (err instanceof ApiError) {
@@ -2981,6 +3103,10 @@ function adoptSessionToken(token: string | null | undefined): void {
   setAuthToken(token)
   saveSessionToken(token)
 }
+
+// A 401 on a token we were actively using means the session is gone, not that
+// the call was wrong. Wire the API client's detector to the teardown once.
+setUnauthorizedHandler(() => useErkama.getState().handleSessionExpired())
 
 let visibilityResyncBound = false
 

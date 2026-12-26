@@ -39,6 +39,9 @@ import type {
   EditMessageBody,
   EditMessageResponse,
   SessionDTO,
+  ChangePasswordBody,
+  ChangePasswordResponse,
+  PasswordCapabilityResponse,
   UploadFinalizeBody,
   UploadFinalizeResponse,
   UploadInitBody,
@@ -63,10 +66,34 @@ export class ApiError extends Error {
 // The client now carries the session token from storage as a Bearer header;
 // the server prefers the Authorization header over the cookie (readToken).
 let authToken: string | null = null
+/** Set once by the store. Invoked when the server rejects a token we believed
+ *  was good, so the app can leave a dead session instead of toasting 401s. */
+let unauthorizedHandler: (() => void) | null = null
+/** One notice per token: five parallel 401s must not five times sign the user out. */
+let unauthorizedNotified = false
 
 export function setAuthToken(token: string | null): void {
   authToken = token
+  unauthorizedNotified = false
 }
+
+export function setUnauthorizedHandler(fn: (() => void) | null): void {
+  unauthorizedHandler = fn
+}
+
+/** Endpoints that answer 401 as a normal outcome (wrong password, logged-out
+ *  boot probe). They must never trigger the session-expired path. */
+const AUTH_ENTRY_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/me',
+  '/api/auth/pair/request',
+  '/api/auth/pair/poll',
+])
+
+/** Long enough for a slow 3G round trip, short enough that a dead gateway
+ *  surfaces an error instead of an eternal spinner. */
+const REQUEST_TIMEOUT_MS = 25_000
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
@@ -74,12 +101,35 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (init?.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json'
   if (authToken && !headers['Authorization']) headers['Authorization'] = `Bearer ${authToken}`
-  const res = await fetch(path, {
-    credentials: 'same-origin',
-    headers,
-    ...init,
-  })
+  const timeout =
+    init?.signal || typeof AbortSignal === 'undefined' || !('timeout' in AbortSignal)
+      ? undefined
+      : AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  let res: Response
+  try {
+    res = await fetch(path, {
+      credentials: 'same-origin',
+      headers,
+      ...init,
+      ...(timeout ? { signal: timeout } : {}),
+    })
+  } catch (err) {
+    // An aborted request is a timeout, not "the server said no" — label it so
+    // callers can say "no connection" instead of "server error".
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError(0, 'REQUEST TIMED OUT')
+    }
+    throw err
+  }
   const data = (await res.json().catch(() => ({}))) as T & { error?: string }
+  if (res.status === 401 && authToken && !AUTH_ENTRY_PATHS.has(path) && !unauthorizedNotified) {
+    unauthorizedNotified = true
+    try {
+      unauthorizedHandler?.()
+    } catch {
+      /* the session teardown must never mask the API error itself */
+    }
+  }
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `HTTP ${res.status}`)
   return data
 }
@@ -94,6 +144,15 @@ export const api = {
   me: () => request<AuthPayload>('/api/auth/me'),
   /** PUBLIC live user counter — { registered, online }, no identities. */
   stats: () => request<{ registered: number; online: number }>('/api/stats'),
+  /** Rotate the account password (vault re-sealed client-side first). */
+  changePassword: (body: ChangePasswordBody) =>
+    request<ChangePasswordResponse>('/api/account/password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  /** Does rotation need a 2FA code right now? */
+  passwordCapability: () =>
+    request<PasswordCapabilityResponse>('/api/account/password'),
   /** Fresh E2EE identity + vault after a login without a server vault. */
   reprovision: (body: ReprovisionBody) =>
     request<{ user: AuthPayload['user'] }>('/api/account/reprovision', {
