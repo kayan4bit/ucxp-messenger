@@ -132,6 +132,29 @@ export interface AuthPayload {
   sessionToken?: string
 }
 
+/**
+ * Password rotation. The vault blob/salt are RE-SEALED CLIENT-SIDE with the new
+ * password — the server never sees the password-derived key, only the new
+ * ciphertext (see /api/account/password).
+ */
+export interface ChangePasswordBody {
+  currentPassword: string
+  newPassword: string
+  vaultBlob: string
+  vaultSalt: string
+  totp?: string
+}
+
+export interface ChangePasswordResponse {
+  ok: boolean
+  revokedSessions: number
+}
+
+export interface PasswordCapabilityResponse {
+  available: boolean
+  totpRequired: boolean
+}
+
 export interface SessionDTO {
   id: string
   userAgent: string | null

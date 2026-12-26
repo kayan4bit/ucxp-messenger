@@ -579,6 +579,16 @@ function SettingsBody({
   const [myData, setMyData] = React.useState<MyDataDTO | null>(null)
   const [myDataLoading, setMyDataLoading] = React.useState(false)
 
+  // ── password rotation ──
+  const [pwCurrent, setPwCurrent] = React.useState('')
+  const [pwNew, setPwNew] = React.useState('')
+  const [pwConfirm, setPwConfirm] = React.useState('')
+  const [pwTotp, setPwTotp] = React.useState('')
+  const [pwBusy, setPwBusy] = React.useState(false)
+  const [pwError, setPwError] = React.useState<string | null>(null)
+  const [pwDone, setPwDone] = React.useState(false)
+  const [pwTotpRequired, setPwTotpRequired] = React.useState(false)
+
   // ── danger ──
   const [wipeArmed, setWipeArmed] = React.useState(false)
   const wipeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -653,6 +663,54 @@ function SettingsBody({
   React.useEffect(() => {
     void loadSessions()
   }, [loadSessions])
+
+  // 2FA accounts need a code to rotate the password; ask, don't guess.
+  React.useEffect(() => {
+    let cancelled = false
+    api
+      .passwordCapability()
+      .then((cap) => {
+        if (!cancelled) setPwTotpRequired(cap.totpRequired)
+      })
+      .catch(() => {
+        /* older server: password rotation simply needs no code */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const submitPassword = async (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (pwBusy) return
+    setPwDone(false)
+    setPwError(null)
+    if (pwNew.length < 8) {
+      setPwError(t('pw.short'))
+      return
+    }
+    if (pwNew !== pwConfirm) {
+      setPwError(t('pw.mismatch'))
+      return
+    }
+    setPwBusy(true)
+    try {
+      const done = await useErkama.getState().changePassword({
+        currentPassword: pwCurrent,
+        newPassword: pwNew,
+        totp: pwTotp.trim() || undefined,
+      })
+      if (done) {
+        setPwDone(true)
+        setPwCurrent('')
+        setPwNew('')
+        setPwConfirm('')
+        setPwTotp('')
+      }
+    } finally {
+      setPwBusy(false)
+    }
+  }
 
   // Identity thumbprint: SHA-256 hex over the canonical public identity JWK.
   React.useEffect(() => {
@@ -1438,6 +1496,70 @@ function SettingsBody({
             ))}
           </div>
         )}
+      </section>
+
+      {/* ═══════════ PASSWORD ═══════════ */}
+      <section>
+        <div className="ucxp-eyebrow is-muted">{t('pw.title')}</div>
+        <p style={{ fontSize: 13, color: 'var(--muted)', margin: '6px 0 10px' }}>{t('pw.sub')}</p>
+        <form onSubmit={submitPassword} style={{ display: 'grid', gap: 10 }}>
+          <label className="ucxp-field">
+            <span className="ucxp-field-label">{t('pw.current')}</span>
+            <input
+              className="ucxp-input"
+              type="password"
+              autoComplete="current-password"
+              value={pwCurrent}
+              onChange={(e) => setPwCurrent(e.target.value)}
+            />
+          </label>
+          <label className="ucxp-field">
+            <span className="ucxp-field-label">{t('pw.new')}</span>
+            <input
+              className="ucxp-input"
+              type="password"
+              autoComplete="new-password"
+              value={pwNew}
+              onChange={(e) => setPwNew(e.target.value)}
+            />
+          </label>
+          <label className="ucxp-field">
+            <span className="ucxp-field-label">{t('pw.confirm')}</span>
+            <input
+              className="ucxp-input"
+              type="password"
+              autoComplete="new-password"
+              value={pwConfirm}
+              onChange={(e) => setPwConfirm(e.target.value)}
+            />
+          </label>
+          {pwTotpRequired ? (
+            <label className="ucxp-field">
+              <span className="ucxp-field-label">{t('pw.totp')}</span>
+              <input
+                className="ucxp-input"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={pwTotp}
+                onChange={(e) => setPwTotp(e.target.value)}
+              />
+            </label>
+          ) : null}
+          {pwError ? (
+            <p style={{ fontSize: 13, color: 'var(--red)', margin: 0 }}>{pwError}</p>
+          ) : null}
+          {pwDone ? (
+            <p style={{ fontSize: 13, color: 'var(--green)', margin: 0 }}>{t('pw.done')}</p>
+          ) : null}
+          <button
+            type="submit"
+            className="ucxp-cta"
+            disabled={pwBusy || !pwCurrent || !pwNew}
+            style={{ justifySelf: 'start' }}
+          >
+            {pwBusy ? t('pw.busy') : t('pw.cta')}
+          </button>
+        </form>
       </section>
 
       {/* ═══════════ SESSIONS ═══════════ */}
