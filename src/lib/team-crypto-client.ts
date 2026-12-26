@@ -134,7 +134,6 @@ async function managerMaintain(first: TeamKeysPayload, _password: string): Promi
 
   const needBootstrap = keys.currentEpoch === 0
   const needRotation = keys.rotationNeeded
-  const lateJoiners = keys.currentEpoch > 0 ? keys.unwrappedMembers.filter((m) => m.hasPublicKey) : []
 
   if (needBootstrap || needRotation) {
     // New epoch: fresh random key, sealed to every active keyed member.
@@ -170,7 +169,6 @@ async function managerMaintain(first: TeamKeysPayload, _password: string): Promi
       if (keys.unwrappedMembers.some((m) => m.hasPublicKey)) keys = await teamApi.keys()
     }
   }
-  void lateJoiners
   return keys
 }
 

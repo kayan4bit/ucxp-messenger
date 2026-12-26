@@ -58,7 +58,14 @@ export const teamApi = {
 
   signout: () => request<{ ok: boolean }>('/api/team/auth/signout', { method: 'POST' }),
 
-  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+  changePassword: (body: {
+    currentPassword: string
+    newPassword: string
+    /** E2EE: the member's private key re-sealed under the NEW password — the
+     *  server refuses the change without it once the workspace is encrypted. */
+    e2eePrivWrapped?: string
+    e2eePrivSalt?: string
+  }) =>
     request<{ ok: boolean }>('/api/team/auth/password', { method: 'POST', body: JSON.stringify(body) }),
 
   members: () => request<{ members: TeamMemberDTO[]; maxMembers: number }>('/api/team/members'),
