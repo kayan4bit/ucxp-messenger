@@ -1058,3 +1058,48 @@ self) → now shows "THAT IS YOUR OWN QR".
   sheet, LIGHT (PAPER) + DARK (UCXP BLACK) themes, mobile 390px single-pane.
 - Lint: 0 errors (1 pre-existing font warning).
 - Deploy re-trigger: THIS COMMIT. Probe live after platform packages.
+
+## 2026-12-27 (session) — PRODUCTION HARDENING WAVE (owner request: "better encryption, check for leaks, fix bugs, update the site")
+
+### Bugs found and fixed (all browser/test-verified)
+- **"Failed to pull your data" (owner report)** — /api/account/data was rate-limited
+  5/min while the settings sheet re-pulls on every open; normal navigation blew the
+  ceiling. Fixed: 30/min + settings.tsx distinguishes 401/429/network with one silent
+  429 retry. Also switched the byte stats to SQL SUM(LENGTH()) — the old path shipped
+  every inline ciphertext blob to the app layer just to measure it. Verified: 7 rapid
+  settings opens → all 200, no toast, 20-48ms responses.
+- **Realtime revocation control plane was DISABLED** — no UCXP_SYNC_TOKEN anywhere,
+  so a removed member's socket KEPT the room (receive AND inject). Fixed: durable
+  db/sync/sync-token (600, gitignored) + relay restart; app warns once when disabled.
+  relay-revoke suite: 11/13 → **13/13**. (The production-URL run also crossed two
+  stacks — sockets land on the sandbox relay via shared XTransformPort routing —
+  the 13/13 local-gateway run is the authoritative result.)
+- **cleanup-test-accounts.ts never deleted the User row** — AUD-009 refactor dropped
+  db.user.delete; every --execute run left all rows and exited 1. Verified fix:
+  FINAL users empty, exit 0. Also added the missing data/groups orphan sweep
+  (group ghosts resurrect via create-only hydration) and second-pass KT sweep.
+- **ucxpproject added to OWNER_USERNAMES** (official owner account; unbannable,
+  owner console) + self-heal H6 roster parity.
+
+### Production polish
+- Interactive demo REMOVED: in-app "Interactive demo" pill (chrome.tsx + CSS + i18n
+  keys across dicts) and the 3.7 MB landing video section + public/demo assets.
+- Landing brought up to date: post-quantum badge, PQXDH feature card + FAQ, recovery
+  phrase FAQ corrected (Settings-created kit, not signup), faster critical path.
+- ToS + Privacy rewritten to match the shipped crypto: PQ public key + recovery
+  verifier disclosure, Postgres mirror, 24-word phrase mechanics, audit wording.
+
+### Verification battery (this session)
+PQXDH 6/6 · messaging 17/17 · api-security 27/27(+4 skip) · team-e2e 75/75 ·
+realtime 2/2 (through gateway) · call-ring 6/6 · relay-revoke 13/13 ·
+tsc clean · eslint 0 errors · browser E2E: register→PQXDH direct chat→message
+decrypt on both sides, settings data pull, mobile 390px, sticky footer, zero console
+errors. Dev DB purged to whitelisted-only (0 local users; production DB untouched).
+
+### Deploy status
+Both commits pushed (4fed4e47, ddcc5186). NOT redeployed to the live site: the
+workspace copy of .persistence.conf (Prisma Postgres URL) is gone — the secret
+exists only inside the deployed remote stage, and redeploying without it would wipe
+every live account (the one outcome scripts/deploy/finish-deploy.sh exists to
+prevent). Next deploy: operator re-supplies the URL once from the Prisma Postgres
+console, then finish-deploy.sh ships this whole wave.
