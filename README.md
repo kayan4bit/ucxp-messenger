@@ -323,6 +323,43 @@ revokes the schema default privileges so a new table starts closed. `tests/rls-p
 a refusal or zero rows for the `authenticated` role on those tables, because refusal is what happens
 now.
 
+## Session and password lifecycle
+
+A session is a Prisma `Session` row plus a bearer/cookie token. Three things can
+retire it: its TTL, `POST /api/sessions/:id/revoke` from another device, or a
+password rotation. Whatever the cause, the client no longer sits on a dead
+token:
+
+* the API client tags every authenticated 401 it gets on a token it was
+  actively sending, ignores the auth-entry endpoints (`/api/auth/login`,
+  `/api/auth/me`), and fires a single notice per token;
+* the store handles that notice by closing realtime and any in-flight call,
+  dropping the token and in-memory keys, and returning to the auth phase with an
+  explicit explanation — unsent drafts and scheduled sends stay on the device;
+* every request has a 25 s deadline, so a stalled gateway surfaces as
+  `REQUEST TIMED OUT` instead of spinning forever.
+
+`POST /api/account/password` rotates the login password without deleting the
+account. It is the only rotation path, so it re-authenticates:
+
+```
+POST /api/account/password
+{ currentPassword, newPassword, vaultBlob, vaultSalt, totp? }
+-> { ok: true, revokedSessions: 3 }
+```
+
+* current password verified with the stored scrypt hash (rate limited);
+* `totp` required when 2FA is on, replay-guarded (RFC 6238 §5.2);
+* 8–128 characters, must differ from the current one;
+* the client re-seals the E2EE vault under the new password **first** and sends
+  the new blob/salt with the request, so the login hash and the sealed vault can
+  never disagree — the server never sees the vault password or its derived key;
+* every *other* session is revoked, the rotating device stays signed in, and a
+  `SecurityEvent` is written.
+
+`GET /api/account/password` answers `{ available, totpRequired }` so the settings
+sheet knows whether to ask for a code.
+
 ## Tests
 
 ```bash
@@ -333,7 +370,33 @@ node tests/api-security-e2e.mjs   # 31 isolation / deletion / team / RLS checks
 node tests/debug-40.mjs           # 41 checks: routes, JSON contracts, assets, schema, RLS
 node tests/debug-80.mjs           # 97 checks: pages, auth lifecycle, isolation, teams, schema
 node tests/relay-auth-timeout.mjs # relay survives a hung auth endpoint
+node tests/password-rotation.mjs  # 19 checks: re-auth, TOTP, other-device revocation
+node tests/api-client-401.mjs     # 8 checks: 401 teardown fires once, login 401 does not
+node tests/regression-behaviour.mjs # 24 checks: sessions, revocation, expiry
+node tests/privacy-behaviour.mjs  # 16 checks: disappearing messages, export, receipts
 ```
+
+Latest local run of the session/privacy set (standalone build, SQLite file
+store, nothing pointed at production):
+
+| suite | result |
+| --- | --- |
+| `password-rotation` | 19 passed, 0 failed |
+| `api-client-401` | 8 passed, 0 failed |
+| `api-security-e2e` | 27 passed, 0 failed, 4 skipped (need a Supabase URL/key) |
+| `messaging-behaviour` | 17 passed, 0 failed |
+| `team-e2e` | 75 passed, 0 failed |
+| `privacy-behaviour` | 16 passed, 0 failed |
+| `regression-behaviour` | 24 passed, 0 failed |
+| `ip-shield` | 17 passed, 0 failed |
+| `totp-replay` | 7 passed, 0 failed |
+| `rls-policies` | skipped on this tree (`prisma provider is sqlite`) — see below |
+
+`rls-policies` only runs on the PostgreSQL line. On
+`feature/supabase-teams-single-manager` the same suite was executed against a
+disposable `postgres:16` container after `scripts/supabase-shim.sql` +
+`prisma migrate deploy`: **39 passed, 0 failed**, including
+`no public table has RLS disabled`.
 
 `tests/debug-80.mjs` is the wide sweep: fourteen public pages, both gated surfaces, robots/sitemap/
 manifest/404, health and JSON-404 contracts, brand assets, security headers, the personal auth
@@ -352,7 +415,7 @@ Bolt.new project (useful when the single-port Space is unavailable) lives in
 [docs/BOLT-NEW-BUILD-PROMPT.md](docs/BOLT-NEW-BUILD-PROMPT.md).
 
 `test:rls` needs `DATABASE_URL` pointing at a migrated database; on plain
-PostgreSQL apply `scripts/local-supabase-shim.sql` first (it creates the `anon` /
+PostgreSQL apply `scripts/supabase-shim.sql` first (it creates the `anon` /
 `authenticated` roles, `auth.uid()`, and the Supabase-style table grants so RLS —
 not a missing GRANT — decides every row). `test:e2e` needs `BASE_URL`.
 
