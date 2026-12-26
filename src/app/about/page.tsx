@@ -73,9 +73,10 @@ export default function AboutPage() {
           against that record.
         </p>
         <p>
-          Team messages are encrypted in transit and sealed at rest with the deployment key, but they
-          are <strong>not end-to-end encrypted</strong>. That is deliberate: a manager-controlled
-          workspace needs retention, audit and removal to be enforceable.
+          Team messages are <strong>end-to-end encrypted</strong>: every channel is sealed under a
+          workspace channel key that exists only on member devices, and removing or suspending a member
+          rotates to a new key epoch they never receive. The manager controls membership, retention and
+          key epochs — and can never read message content.
         </p>
       </LegalSection>
 

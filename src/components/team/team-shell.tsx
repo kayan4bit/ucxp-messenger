@@ -17,6 +17,7 @@ import { useState } from 'react'
 import { LogOut } from 'lucide-react'
 import type { TeamDTO, TeamMemberDTO } from '@/lib/team-contracts'
 import { teamApi } from '@/lib/team-api'
+import { useI18n } from '@/lib/i18n'
 
 const ACCENT = '#8f74ff'
 
@@ -32,6 +33,7 @@ export function TeamShell({
   children: React.ReactNode
 }) {
   const router = useRouter()
+  const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const isManager = member.role === 'MANAGER'
 
@@ -39,11 +41,15 @@ export function TeamShell({
     setBusy(true)
     try {
       await teamApi.signout()
-      // E2EE: drop every key from memory and the handed-over password.
-      clearTeamCrypto()
-      forgetTeamPassword()
     } catch {
       /* the cookie is cleared server-side; ignore network errors */
+    } finally {
+      // E2EE: ALWAYS drop every key from memory and the handed-over
+      // password — even when the signout request itself failed. Leaving
+      // plaintext key material behind on a dead session is the one
+      // unforgivable state here, so this runs no matter what.
+      clearTeamCrypto()
+      forgetTeamPassword()
     }
     router.replace('/team/signin')
   }
@@ -73,7 +79,7 @@ export function TeamShell({
     >
       <header className="sticky top-0 z-20 border-b border-white/[0.06] bg-[#060609]/70 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-6 py-3.5">
-          <Link href="/" className="group flex items-center gap-2.5" aria-label="UCXP home">
+          <Link href="/" className="group flex items-center gap-2.5" aria-label={t('team.ucxpHome')}>
             <span
               className="grid h-8 w-8 place-items-center rounded-[10px] text-[13px] font-black text-white"
               style={{
@@ -86,7 +92,7 @@ export function TeamShell({
             </span>
             <span className="text-[15px] font-bold tracking-tight text-white/95">ucxp</span>
             <span className="hidden text-[11px] font-semibold uppercase tracking-[0.18em] text-white/30 sm:block">
-              teams
+              {t('team.teams')}
             </span>
           </Link>
 
@@ -98,9 +104,9 @@ export function TeamShell({
             </span>
           </div>
 
-          <nav className="ml-auto flex items-center gap-0.5" aria-label="Team">
-            {navItem('/team/chat', 'chat', 'Chat')}
-            {isManager && navItem('/team/console', 'console', 'Console')}
+          <nav className="ml-auto flex items-center gap-0.5" aria-label={t('team.navAria')}>
+            {navItem('/team/chat', 'chat', t('team.navChat'))}
+            {isManager && navItem('/team/console', 'console', t('team.navConsole'))}
             <span className="mx-1 hidden h-4 w-px bg-white/[0.08] sm:block" />
             <span className="hidden items-center gap-1.5 pr-1 text-[12px] font-medium text-white/35 sm:flex">
               <span
@@ -108,17 +114,17 @@ export function TeamShell({
                 style={{ background: isManager ? ACCENT : 'rgba(255,255,255,0.25)' }}
               />
               {member.handle}
-              {isManager && <span className="ml-0.5 text-white/25">· manager</span>}
+              {isManager && <span className="ml-0.5 text-white/25">· {t('team.managerTag')}</span>}
             </span>
             <button
               type="button"
               onClick={signOut}
               disabled={busy}
-              title={busy ? 'Signing out…' : 'Sign out'}
+              title={busy ? t('team.signingOut') : t('team.signOut')}
               className="grid h-8 w-8 place-items-center rounded-full text-white/45 ring-1 ring-white/[0.08] transition-all duration-200 hover:bg-white/[0.06] hover:text-white/85 disabled:opacity-40"
             >
               <LogOut className="h-[15px] w-[15px]" strokeWidth={2.2} />
-              <span className="sr-only">{busy ? 'Signing out…' : 'Sign out'}</span>
+              <span className="sr-only">{busy ? t('team.signingOut') : t('team.signOut')}</span>
             </button>
           </nav>
         </div>

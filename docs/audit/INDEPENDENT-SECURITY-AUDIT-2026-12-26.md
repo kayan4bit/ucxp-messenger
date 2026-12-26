@@ -684,7 +684,7 @@ date above; nothing is marked fixed without a code change in the same commit.
 | ISA-006 | **Open — accepted design trade-off** | The recovery row, static media keys and seed fallback exist so a new device can read history after password recovery; removing them removes multi-device history. Documented in `docs/MULTI-DEVICE-KEYS.md`. |
 | ISA-007 | **Open — planned** | Pairing-request rate limiting per IP + queue cap is queued for the next release. |
 | ISA-008 | **Open — planned** | Restrict group key-version publication to the conversation creator/managers and cap one-time-prekey drains per caller. |
-| ISA-009 | **Accepted by design** | The release download is owner-only, rate-limited, audited and `no-store`; the owner is the operator of the deployment. Documented in `scripts/deploy/README.md`. |
+| ISA-009 | **Fixed (2026-12-26, later than this audit)** | The in-app release download route `GET /api/download/release` was removed entirely, along with its UI entry points; release bundles are produced offline via `scripts/make-complete-release.mjs` only. Rationale: an app route that streams the live database + sealed vaults (even owner-gated) is unnecessary risk. |
 | ISA-010 | **Open — planned** | Require the account password for the durability export. |
 | ISA-011 | **Open — planned** | Make the relay `DELETED` tombstone remove the vault files too so boot reconcile cannot resurrect the account. |
 | ISA-012 | **Partially fixed** | `/backups/` is now gitignored; `download/` and `.vault-at-rest.key` already were. Backups still contain the at-rest key next to the database — documented as a risk in `docs/OPERATIONS.md`. |

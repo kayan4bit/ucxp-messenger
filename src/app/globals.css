@@ -1395,6 +1395,8 @@ html.light .ucxp-panel {
   border: 1px solid var(--edge);
   box-shadow: 0 10px 30px rgba(24, 46, 82, 0.1);
   transition: border-color 0.16s ease;
+  /* anchor for the @mention autocomplete popover */
+  position: relative;
 }
 .ucxp-composer:focus-within {
   border-color: color-mix(in srgb, var(--blue) 35%, transparent);

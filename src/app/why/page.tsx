@@ -65,7 +65,7 @@ const serverSees: Array<[string, string]> = [
   ['Your private keys', 'Never — the vault is sealed client-side with a key derived from your password'],
   ['Message and call content', 'Never — the server relays opaque ciphertext'],
   ['Who talks to whom, and when', 'Can — message metadata (sender, timestamps, size) is visible to the server'],
-  ['Team member activity in channels', 'Can — team channels are manager-governed and sealed at rest, but not end-to-end encrypted'],
+  ['Team member activity in channels', 'Can — team metadata (membership, timestamps) is visible; message content is E2EE ciphertext'],
 ]
 
 function Cell({ value, tone }: { value: string; tone?: 'good' | 'warn' }) {

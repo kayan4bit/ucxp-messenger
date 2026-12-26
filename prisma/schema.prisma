@@ -325,6 +325,11 @@ model Message {
   ttlSeconds     Int? // self-destruct TTL
   expiresAt      DateTime?
   createdAt      DateTime     @default(now())
+  /**
+   * Set when the sender EDITED the message (re-sealed ciphertext): shown as
+   * an "edited" marker in bubbles. Editable only by the sender within 15 min.
+   */
+  editedAt       DateTime?
 
   @@index([conversationId, createdAt])
   @@index([expiresAt])
@@ -697,6 +702,14 @@ model Team {
    * <= this value; plaintext sends are rejected from then on.
    */
   currentKeyEpoch           Int     @default(0)
+  /**
+   * Set when a member who holds the CURRENT epoch was REMOVED — their wrap
+   * rows cascade away with the member row, so the normal "non-ACTIVE member
+   * still holds the epoch" check can never fire for removals. The manager's
+   * next unlock bootstraps a fresh epoch (wraps for actives only) and this
+   * flag is cleared in the same transaction.
+   */
+  rotationRequired          Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

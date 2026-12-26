@@ -604,7 +604,7 @@ export default function Landing() {
               ],
               [
                 'Is a team workspace end-to-end encrypted?',
-                'No — deliberately. Team channels are governed by a single manager who can enforce retention and remove members, which is only enforceable if the server can seal (and unseal) team message bodies at rest. Personal DMs keep full end-to-end encryption.',
+                'Yes — every team channel is sealed with a workspace channel key that only member devices hold. The server stores ciphertext only; removing or suspending a member rotates to a new key they never receive; the manager manages membership and key epochs but can never read message content. The full design (per-member key pairs sealed under passwords, ECIES key wraps, epoch rotation) is documented in docs/TEAMS-E2EE.md in the repository.',
               ],
               [
                 'How do team and personal accounts stay separate?',
@@ -616,7 +616,7 @@ export default function Landing() {
               ],
               [
                 'Has the code been independently audited?',
-                'No independent audit yet, and we do not claim Signal-equivalent guarantees. The security model, the test suites that enforce it (RLS, HTTP, isolation, relay, ratchet) and the known limitations are documented in the repository for anyone to verify.',
+                'Yes — twice, by zero-context independent auditors (2026-12-26): round 1 surfaced 21 findings, round 2 (after the Teams-E2EE and edit/password features) surfaced 9 more. Every high/medium finding was fixed the same day and triaged publicly in the repository (docs/audit/). We still do not claim Signal-equivalent guarantees — read the reports yourself, they are in the repo.',
               ],
             ].map(([q, a]) => (
               <details key={q} className="group rounded-2xl border border-black/5 bg-white px-5 py-4 shadow-sm [&_summary::-webkit-details-marker]:hidden">

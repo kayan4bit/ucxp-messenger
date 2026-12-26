@@ -82,6 +82,7 @@ function toMessageDTO(m: MessageWithRels): MessageDTO {
     ttlSeconds: m.ttlSeconds,
     expiresAt: m.expiresAt ? m.expiresAt.toISOString() : null,
     createdAt: m.createdAt.toISOString(),
+    editedAt: m.editedAt ? m.editedAt.toISOString() : null,
     sender: {
       id: m.sender.id,
       displayName: m.sender.displayName,
@@ -102,6 +103,9 @@ async function assertMember(conversationId: string, userId: string): Promise<voi
 }
 
 // ── GET: message history (oldest → newest, last `limit`) ────
+// Supports a `before` ISO-date cursor for back-pagination: returns the
+// `limit` messages strictly older than that instant (still newest-first
+// query, reversed to ASC for the client). Absent → newest page as before.
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -128,12 +132,42 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       limit = Math.min(n, 500)
     }
 
+    // Back-pagination cursor: (createdAt, id) COMPOUND (audit ISA2-004).
+    // `createdAt` alone permanently skipped same-instant messages at the
+    // page boundary (bulk sends / restored imports) — they were excluded
+    // from the current page AND every later `before` page. The tie-break
+    // mirrors the orderBy exactly: (t' < t) OR (t' = t AND id' < id).
+    const rawBefore = url.searchParams.get('before')
+    const rawBeforeId = url.searchParams.get('beforeId')
+    let before: Date | null = null
+    let beforeId: string | null = null
+    if (rawBefore !== null) {
+      const t = new Date(rawBefore).getTime()
+      if (!Number.isFinite(t)) throw new HttpError(400, 'INVALID BEFORE CURSOR')
+      before = new Date(t)
+      if (rawBeforeId !== null) {
+        if (typeof rawBeforeId !== 'string' || rawBeforeId.length === 0 || rawBeforeId.length > 64) {
+          throw new HttpError(400, 'INVALID BEFORE CURSOR ID')
+        }
+        beforeId = rawBeforeId
+      }
+    }
+
+    // NOTE: Prisma object literals cannot carry two `OR` keys — the cursor
+    // filter and the expiry filter are combined through `AND` instead.
     const rows = await db.message.findMany({
       // The purge above is throttled, so a TTL can expire between sweeps.
       // Filtering here is what actually makes a message disappear on time.
       where: {
         conversationId: id,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        AND: [
+          before
+            ? beforeId
+              ? { OR: [{ createdAt: { lt: before } }, { AND: [{ createdAt: before }, { id: { lt: beforeId } }] }] }
+              : { createdAt: { lt: before } }
+            : {},
+          { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+        ],
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
@@ -141,7 +175,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     })
     rows.reverse() // createdAt ASC for the client
 
-    return NextResponse.json({ messages: rows.map(toMessageDTO) })
+    const res = NextResponse.json({ messages: rows.map(toMessageDTO) })
+    // Message payloads are private, authenticated data (audit ISA2-005).
+    res.headers.set('Cache-Control', 'no-store')
+    return res
   } catch (err) {
     return errorResponse(err)
   }

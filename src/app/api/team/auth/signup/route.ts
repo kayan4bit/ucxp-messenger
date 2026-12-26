@@ -127,10 +127,10 @@ export async function POST(req: NextRequest) {
       coarseDeviceClass(req.headers.get('user-agent')),
     )
 
+    // Token lives only in the httpOnly cookie — never in the JSON body.
     const res = NextResponse.json({
       team: toTeamDTO(created.team),
       member: toTeamMemberDTO(created.member, created.team.slug),
-      sessionToken: token,
     })
     res.headers.set('Cache-Control', 'no-store')
     return attachTeamCookie(res, token, rememberMe, req)

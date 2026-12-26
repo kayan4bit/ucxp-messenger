@@ -117,10 +117,11 @@ export async function POST(req: NextRequest) {
       coarseDeviceClass(req.headers.get('user-agent')),
     )
 
+    // The session token travels ONLY in the httpOnly cookie — never in the
+    // JSON body (audit L2: no raw token in JS-reachable response payloads).
     const res = NextResponse.json({
       team: toTeamDTO(team),
       member: toTeamMemberDTO(member, team.slug),
-      sessionToken: token,
       mustChangePassword: member.mustChangePassword,
     })
     res.headers.set('Cache-Control', 'no-store')

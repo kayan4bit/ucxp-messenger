@@ -219,6 +219,18 @@ export default function ConversationList({
                   : false
               }
               isTyping={Object.keys(typing[c.id] ?? {}).length > 0}
+              hasDraft={(() => {
+                // DRAFT chip — the row reveals unsaved work instead of letting
+                // a half-written message surprise the user on return.
+                try {
+                  const uid = me?.id
+                  if (!uid) return false
+                  const map = JSON.parse(window.localStorage.getItem(`ucxp.drafts.${uid}`) ?? '{}') as Record<string, string>
+                  return !!(map[c.id] && map[c.id].length > 0)
+                } catch {
+                  return false
+                }
+              })()}
               onOpen={() => void openConversation(c.id)}
               t={t}
             />
@@ -239,6 +251,7 @@ function ConversationRow({
   pinned,
   muted,
   archived,
+  hasDraft,
   onTogglePin,
   onToggleMute,
   onToggleArchive,
@@ -254,6 +267,7 @@ function ConversationRow({
   pinned: boolean
   muted: boolean
   archived: boolean
+  hasDraft: boolean
   onTogglePin: () => void
   onToggleMute: () => void
   onToggleArchive: () => void
@@ -316,6 +330,24 @@ function ConversationRow({
           <span className={`ucxp-row-preview${isTyping ? ' is-typing' : ''}`}>
             {isTyping ? t('common.typing') : (
               <>
+                {hasDraft ? (
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      fontSize: 9,
+                      fontWeight: 800,
+                      letterSpacing: '0.08em',
+                      color: 'var(--blue)',
+                      border: '1px solid color-mix(in srgb, var(--blue) 45%, transparent)',
+                      borderRadius: 5,
+                      padding: '0 4px',
+                      marginRight: 5,
+                      verticalAlign: 'baseline',
+                    }}
+                  >
+                    DRAFT
+                  </span>
+                ) : null}
                 {prefix}
                 {preview}
               </>

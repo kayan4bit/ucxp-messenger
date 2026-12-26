@@ -421,7 +421,9 @@ Every file is sha256-verified after restore. PWA icons can also be regenerated f
 | [docs/FREE-HOSTING.md](docs/FREE-HOSTING.md) | ten GitHub-deploy hosts, what each one costs you in constraints |
 | [docs/VAULT-CONNECTOR.md](docs/VAULT-CONNECTOR.md) | vault ↔ GitHub connector: 12 s cadence, bidirectional pull, sealed snapshot |
 | [docs/AUDIT-2026-12-22.md](docs/AUDIT-2026-12-22.md) | persistence/auth audit: boot reconcile, bootstrap DDL drift, seal key, session TTL |
-| [docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md](docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md) | independent read-only security audit (21 findings) and the maintainer response |
+| [docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md](docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md) | independent read-only security audit, round 1 (21 findings) and the maintainer response |
+| [docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26-ROUND2.md](docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26-ROUND2.md) | independent audit round 2 (9 findings — 7 fixed same day, 2 documented tradeoffs) + triage |
+| [docs/CHANGELOG-FEATURE-PACK-100.md](docs/CHANGELOG-FEATURE-PACK-100.md) | the counted 100-item feature/fix pack (messaging, teams, settings, hardening) |
 | [docs/ZAI-DEPLOY-DIAGNOSIS.md](docs/ZAI-DEPLOY-DIAGNOSIS.md) | what the z.ai "problem deploying the code" page means and what to check |
 | [docs/ZAI-REBUILD-PROMPT.md](docs/ZAI-REBUILD-PROMPT.md) | copy-paste rebuild prompt, the five variables, and why the password stays out of the repo |
 | [public/demo/ucxp-demo.mp4](public/demo/ucxp-demo.mp4) | 3:23 narrated walkthrough, re-recorded 2026-12-22 (55 s cut kept at `docs/media/ucxp-demo.mp4`) |

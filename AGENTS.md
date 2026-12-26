@@ -134,17 +134,21 @@ delivers them the moment the recipient's next socket authenticates; logout /
 ban / revoke-all now evicts sockets within ~22s via the membership sweep
 (`refreshMembership` + `startSweep` in `mini-services/erkama-realtime/index.ts`).
 
-## Downloadable release (owner-only)
+## Release packaging (offline scripts only)
 
-`GET /api/download/release` — assembles a live ZIP on request:
-`ucxp-messenger-source.zip` (the git tree, packaged into the stage at deploy
-time as `ucxp-source.zip`), `database/custom.db` (+wal/shm), `vault/**`
-(the sealed data/ vault), `AGENTS.md`, `README-RELEASE.md`, `.env.example`.
-Built with the in-repo zero-dep ZIP writer (`src/lib/zip-builder.ts`,
-STORE method). Owner-gated + rate-limited + audit-logged: the zip contains
-credential material (scrypt2 password hashes, sealed vault blobs) BY DESIGN,
-so it must never be a public URL. Stage build adds:
-`git archive --format=zip -o .zcode-site/stage/ucxp-source.zip HEAD`.
+`GET /api/download/release` was **removed** (2026-12-26, audit finding ISA-009:
+an in-app route that streamed the live database + sealed vaults was too powerful
+to keep, owner-gated or not). Release bundles are now produced **offline on the
+server** with the in-repo zero-dep writers:
+
+- `node scripts/make-release-zip.mjs` → `ucxp-source.zip` (git HEAD tree,
+  STORE-compressed). Stage build adds:
+  `git archive --format=zip -o .zcode-site/stage/ucxp-source.zip HEAD`.
+- `node scripts/make-complete-release.mjs` →
+  `download/ucxp-messenger-complete-YYYYMMDD.zip` (source + SQLite db + wal/shm
+  + vault + docs). It contains credential material (scrypt2 password hashes,
+  sealed vault blobs) BY DESIGN — never publish it, never serve it from the
+  app. `/download/` is gitignored.
 
 ## AI agent integration (this deployment)
 
@@ -180,4 +184,4 @@ so it must never be a public URL. Stage build adds:
   Never re-track them; the vault is restored from Postgres at deploy time.
 - **Security process** — `SECURITY.md` (disclosure), `docs/REPRODUCIBLE-BUILDS.md`,
   `docs/METADATA-PROTECTION.md`, `docs/MULTI-DEVICE-KEYS.md`, `docs/GITHUB-VAULT-EXPOSURE.md`,
-  `docs/MOBILE-RELEASE.md`, and the independent audit + maintainer triage under `docs/audit/`.
+  `docs/MOBILE-RELEASE.md`, and the independent audits (round 1: 21 findings; round 2: 9 findings, 7 fixed same day) + maintainer triage under `docs/audit/`, plus the counted `docs/CHANGELOG-FEATURE-PACK-100.md`.

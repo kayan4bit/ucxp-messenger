@@ -3,11 +3,14 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Download, Search } from 'lucide-react'
 import { Alert, Card, TeamShell, buttonGhost, buttonPrimary, inputClass } from '@/components/team/team-shell'
 import { teamApi, TeamApiError } from '@/lib/team-api'
+import { useI18n } from '@/lib/i18n'
 import {
   clearTeamCrypto,
   currentChannelKey,
+  forgetTeamPassword,
   openFromChannel,
   recalledTeamPassword,
   rememberTeamPassword,
@@ -20,21 +23,27 @@ import type {
   TeamDTO,
   TeamMemberDTO,
   TeamMessageDTO,
+  TeamTypingDTO,
 } from '@/lib/team-contracts'
 
 const TTL_OPTIONS: Array<{ label: string; value: string }> = [
-  { label: 'No self-destruct', value: 'off' },
-  { label: '30 seconds', value: '30' },
-  { label: '5 minutes', value: '300' },
-  { label: '1 hour', value: '3600' },
-  { label: '24 hours', value: '86400' },
+  // labels are i18n keys (team.ttl*) — the select renders t(label).
+  { label: 'team.ttlOff', value: 'off' },
+  { label: 'team.ttl30s', value: '30' },
+  { label: 'team.ttl5m', value: '300' },
+  { label: 'team.ttl1h', value: '3600' },
+  { label: 'team.ttl24h', value: '86400' },
 ]
 
 const POLL_MS = 5000
+// The module has no websocket: composing fires a tiny HTTP beacon at most
+// once per 2.5s, and the poll publishes beacons younger than 5s.
+const TYPING_BEACON_MS = 2500
 const NO_MESSAGES: TeamMessageDTO[] = []
 
 export default function TeamChatPage() {
   const router = useRouter()
+  const { t } = useI18n()
   const [team, setTeam] = useState<TeamDTO | null>(null)
   const [me, setMe] = useState<TeamMemberDTO | null>(null)
   const [conversations, setConversations] = useState<TeamConversationSummaryDTO[]>([])
@@ -55,6 +64,10 @@ export default function TeamChatPage() {
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [newChannel, setNewChannel] = useState('')
+  // ── presence + in-channel search ──
+  const [typing, setTyping] = useState<TeamTypingDTO[]>([])
+  const [search, setSearch] = useState('')
+  const lastTypingBeaconRef = useRef(0)
   // ── change password (with E2EE key re-seal) ──
   const [curPw, setCurPw] = useState('')
   const [newPw, setNewPw] = useState('')
@@ -71,6 +84,7 @@ export default function TeamChatPage() {
   const [unlockPassword, setUnlockPassword] = useState('')
   const [unlockError, setUnlockError] = useState<string | null>(null)
   const [decrypted, setDecrypted] = useState<Record<string, string>>({})
+  const epochRef = useRef(0)
 
   const doUnlock = useCallback(async (password: string) => {
     setUnlocking(true)
@@ -78,12 +92,11 @@ export default function TeamChatPage() {
     try {
       const state = await unlockTeamWorkspace(password)
       rememberTeamPassword(password)
+      epochRef.current = state.currentEpoch
       setEpoch(state.currentEpoch)
       setUnlocked(state.ready)
       if (!state.ready && state.currentEpoch > 0) {
-        setUnlockError(
-          'You do not hold the channel key for this workspace yet — your manager grants it from the console.',
-        )
+        setUnlockError(t('team.noChannelKeyYet'))
       } else {
         setDecrypted({}) // re-decrypt the thread with the fresh key
       }
@@ -93,7 +106,7 @@ export default function TeamChatPage() {
       setUnlockError(
         err instanceof Error && /KEY/.test(err.message)
           ? err.message
-          : 'Could not unlock the encrypted workspace — check your password.',
+          : t('team.unlockFailed'),
       )
     } finally {
       setUnlocking(false)
@@ -140,7 +153,7 @@ export default function TeamChatPage() {
           router.replace('/team/signin')
           return
         }
-        if (alive) setError(err instanceof TeamApiError ? err.message : 'COULD NOT LOAD TEAM CHAT')
+        if (alive) setError(err instanceof TeamApiError ? err.message : t('team.loadChatFailed'))
       } finally {
         if (alive) setLoading(false)
       }
@@ -150,11 +163,13 @@ export default function TeamChatPage() {
     }
   }, [router])
 
-  const loadMessages = useCallback(async (conversationId: string, quiet = false) => {
+  const loadMessages = useCallback(
+    async (conversationId: string, quiet = false) => {
     try {
       const result = await teamApi.messages(conversationId)
       // A response for a channel the user already left must never land.
       if (activeIdRef.current !== conversationId) return
+      setTyping(result.typing ?? [])
       setThread((prev) => {
         const confirmed = new Set(result.messages.map((m) => m.id))
         const pending = (prev.id === conversationId ? prev.items : []).filter(
@@ -162,25 +177,61 @@ export default function TeamChatPage() {
         )
         return { id: conversationId, items: [...result.messages, ...pending] }
       })
+      // Rotation notice: if the manager rotated the key while this tab was
+      // open, our epoch is stale — messages we send from here would be
+      // unreadable to everyone who joined after the rotation. Re-unlock
+      // (re-opens the new wrap) and wipe the decrypt cache so the thread
+      // re-renders under the new epoch.
+      if (typeof result.currentEpoch === 'number' && result.currentEpoch !== epochRef.current) {
+        epochRef.current = result.currentEpoch
+        setEpoch(result.currentEpoch)
+        setUnlocked(false)
+        setDecrypted({})
+        const pw = recalledTeamPassword()
+        if (pw) void doUnlock(pw)
+      }
       if (!quiet) setError(null)
     } catch (err) {
+      // A dead session is terminal: bouncing to sign-in beats silently
+      // polling forever with the raw 401 only appearing on the next Send.
+      if (err instanceof TeamApiError && err.status === 401) {
+        forgetTeamPassword()
+        clearTeamCrypto()
+        router.replace('/team/signin')
+        return
+      }
       if (quiet) return
-      setError(err instanceof TeamApiError ? err.message : 'COULD NOT LOAD MESSAGES')
+      setError(err instanceof TeamApiError ? err.message : t('team.loadMessagesFailed'))
     }
-  }, [])
+  },
+  [router, doUnlock],
+  )
 
   useEffect(() => {
     if (!activeId) return
     void (async () => {
       await Promise.resolve()
       setReplyTo(null)
+      setNotice(null) // a stale "channel created" pill must not follow the user
+      setTyping([]) // … and neither may the previous channel's typers
+      setSearch('') // the search is scoped to one channel
+      lastTypingBeaconRef.current = 0
       await loadMessages(activeId)
     })()
     void teamApi.markRead(activeId).catch(() => undefined)
     // One interval per channel; disposed on switch and on unmount, so
-    // listeners can never stack up or duplicate deliveries.
+    // listeners can never stack up or duplicate deliveries. Every 4th tick
+    // the conversation list also refreshes — otherwise unread badges and
+    // channel order go stale until a full reload.
+    let tick = 0
     const timer = window.setInterval(() => {
       void loadMessages(activeId, true)
+      if (++tick % 4 === 0) {
+        void teamApi
+          .conversations()
+          .then((list) => setConversations(list.conversations))
+          .catch(() => undefined)
+      }
     }, POLL_MS)
     return () => window.clearInterval(timer)
   }, [activeId, loadMessages])
@@ -200,7 +251,7 @@ export default function TeamChatPage() {
         } catch {
           if (alive) {
             setDecrypted((prev) =>
-              prev[m.id] === undefined ? { ...prev, [m.id]: '[encrypted — key for this epoch not held]' } : prev,
+              prev[m.id] === undefined ? { ...prev, [m.id]: t('team.encryptedNoKey') } : prev,
             )
           }
         }
@@ -213,7 +264,7 @@ export default function TeamChatPage() {
   }, [messages, team, activeId, epoch, unlocked])
 
   const bodyOf = (m: TeamMessageDTO): string =>
-    m.bodyFormat === 'e2ee-v1' ? (decrypted[m.id] ?? 'Decrypting…') : m.body
+    m.bodyFormat === 'e2ee-v1' ? (decrypted[m.id] ?? t('team.decrypting')) : m.body
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
@@ -223,6 +274,32 @@ export default function TeamChatPage() {
     () => conversations.find((conversation) => conversation.id === activeId) ?? null,
     [conversations, activeId],
   )
+
+  // Typing beacon — leading-edge throttle: the first keystroke fires at
+  // once, anything within the next 2.5s is swallowed, fire-and-forget so a
+  // dead network never blocks the composer.
+  const signalTyping = useCallback(() => {
+    if (!activeId) return
+    const now = Date.now()
+    if (now - lastTypingBeaconRef.current < TYPING_BEACON_MS) return
+    lastTypingBeaconRef.current = now
+    void teamApi.typing(activeId).catch(() => undefined)
+  }, [activeId])
+
+  // In-channel search — DERIVED over `messages` (never a copied list), so
+  // the 5s poll simply re-derives it and the two can never fight: the filter
+  // is a pure function of the live thread and the decrypted bodies.
+  const searchQuery = search.trim().toLowerCase()
+  const visibleMessages = useMemo(() => {
+    if (!searchQuery) return messages
+    return messages.filter(
+      (m) =>
+        m.senderName.toLowerCase().includes(searchQuery) ||
+        bodyOf(m).toLowerCase().includes(searchQuery),
+    )
+    // bodyOf reads the decrypt cache; re-derive when it changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, searchQuery, decrypted])
 
   const send = async () => {
     const text = draft.trim()
@@ -277,9 +354,15 @@ export default function TeamChatPage() {
         ),
       )
     } catch (err) {
+      if (err instanceof TeamApiError && err.status === 401) {
+        forgetTeamPassword()
+        clearTeamCrypto()
+        router.replace('/team/signin')
+        return
+      }
       setDraft(text)
       setThread((prev) => ({ id: prev.id, items: prev.items.filter((m) => m.id !== optimistic.id) }))
-      setError(err instanceof TeamApiError ? err.message : err instanceof Error ? err.message : 'MESSAGE FAILED TO SEND')
+      setError(err instanceof TeamApiError ? err.message : err instanceof Error ? err.message : t('team.sendFailed'))
     } finally {
       setSending(false)
     }
@@ -291,7 +374,7 @@ export default function TeamChatPage() {
       await teamApi.deleteMessage(activeId, message.id)
       setThread((prev) => ({ id: prev.id, items: prev.items.filter((m) => m.id !== message.id) }))
     } catch (err) {
-      setError(err instanceof TeamApiError ? err.message : 'COULD NOT DELETE THE MESSAGE')
+      setError(err instanceof TeamApiError ? err.message : t('team.deleteMessageFailed'))
     }
   }
 
@@ -316,9 +399,9 @@ export default function TeamChatPage() {
       rememberTeamPassword(next)
       setCurPw('')
       setNewPw('')
-      setPwDone('Password changed. Your encryption key is now sealed under the new one.')
+      setPwDone(t('team.passwordChangedKeyResealed'))
     } catch (err) {
-      setError(err instanceof TeamApiError ? err.message : err instanceof Error ? err.message : 'COULD NOT CHANGE THE PASSWORD')
+      setError(err instanceof TeamApiError ? err.message : err instanceof Error ? err.message : t('team.changePasswordFailed'))
     } finally {
       setPwBusy(false)
     }
@@ -334,9 +417,9 @@ export default function TeamChatPage() {
       const list = await teamApi.conversations()
       setConversations(list.conversations)
       setActiveId(result.conversation.id)
-      setNotice(`Channel #${name} created.`)
+      setNotice(t('team.channelCreated', { name }))
     } catch (err) {
-      setError(err instanceof TeamApiError ? err.message : 'COULD NOT CREATE THE CHANNEL')
+      setError(err instanceof TeamApiError ? err.message : t('team.createChannelFailed'))
     }
   }
 
@@ -344,10 +427,41 @@ export default function TeamChatPage() {
     if (!activeId) return
     try {
       await teamApi.addToChannel(activeId, memberId)
-      setNotice('Member added to this channel.')
+      setNotice(t('team.memberAdded'))
     } catch (err) {
-      setError(err instanceof TeamApiError ? err.message : 'COULD NOT ADD THE MEMBER')
+      setError(err instanceof TeamApiError ? err.message : t('team.addMemberFailed'))
     }
+  }
+
+  // Export — a .txt of the DECRYPTED thread built on this device only:
+  // header block (team, channel, exported date, count), then one
+  // `[time] sender: body` line per message. Bodies never opened here stay
+  // '[encrypted]'; nothing is uploaded, and the blob URL dies after 30s.
+  const exportTranscript = () => {
+    if (!team || !me || !activeConversation) return
+    const lines: string[] = [
+      t('team.exportHeader'),
+      t('team.exportTeam', { name: team.name, slug: team.slug }),
+      t('team.exportChannel', { name: activeConversation.name }),
+      t('team.exportedAt', { time: new Date().toLocaleString() }),
+      t('team.exportMessages', { n: messages.length }),
+      '',
+      '──────────────────────────────────────────────────────',
+    ]
+    for (const m of messages) {
+      const text = m.bodyFormat === 'e2ee-v1' ? (decrypted[m.id] ?? t('team.exportEncrypted')) : m.body
+      lines.push(`[${new Date(m.createdAt).toLocaleString()}] ${m.senderName}: ${text}`)
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `ucxp-team-${team.slug}-${activeConversation.name
+      .replace(/[^a-z0-9]+/gi, '-')
+      .toLowerCase()}-${Date.now()}.txt`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
   }
 
   if (loading) {
@@ -361,7 +475,7 @@ export default function TeamChatPage() {
             className="h-4 w-4 animate-spin rounded-full"
             style={{ border: '2px solid rgba(255,255,255,0.12)', borderTopColor: '#8f74ff' }}
           />
-          <p className="text-[13px] font-semibold text-white/40">Loading team workspace…</p>
+          <p className="text-[13px] font-semibold text-white/40">{t('team.loadingChat')}</p>
         </div>
       </div>
     )
@@ -376,7 +490,7 @@ export default function TeamChatPage() {
         <div className="w-full max-w-sm space-y-3">
           {error && <Alert tone="error">{error}</Alert>}
           <Link href="/team/signin" className={buttonPrimary}>
-            Go to team sign-in
+            {t('team.goToSignin')}
           </Link>
         </div>
       </div>
@@ -387,9 +501,9 @@ export default function TeamChatPage() {
     <TeamShell team={team} member={me} active="chat">
       <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
         <div className="space-y-3">
-          <Card title="Channels" subtitle={`${team.name} · ${team.slug}`}>
+          <Card title={t('team.channels')} subtitle={`${team.name} · ${team.slug}`}>
             {conversations.length === 0 ? (
-              <p className="text-[12.5px] text-white/35">No channels yet.</p>
+              <p className="text-[12.5px] text-white/35">{t('team.noChannels')}</p>
             ) : (
               <ul className="space-y-1">
                 {conversations.map((conversation) => (
@@ -425,21 +539,21 @@ export default function TeamChatPage() {
                   onChange={(event) => setNewChannel(event.target.value)}
                   placeholder="new-channel"
                   maxLength={48}
-                  aria-label="New channel name"
+                  aria-label={t('team.newChannelName')}
                 />
                 <button type="submit" className={buttonGhost}>
-                  Add
+                  {t('team.add')}
                 </button>
               </form>
             )}
           </Card>
 
           <Card
-            title="Your account"
+            title={t('team.yourAccount')}
             subtitle={
               me.mustChangePassword
-                ? 'You are signing in with a manager-issued temporary password — change it now.'
-                : 'Change your sign-in password. Your encryption key is re-sealed under the new one.'
+                ? t('team.tempPasswordNotice')
+                : t('team.changePasswordHint')
             }
           >
             <form className="space-y-3" onSubmit={changePassword}>
@@ -448,37 +562,37 @@ export default function TeamChatPage() {
                 type="password"
                 value={curPw}
                 onChange={(e) => setCurPw(e.target.value)}
-                placeholder="Current password"
+                placeholder={t('team.currentPassword')}
                 autoComplete="current-password"
                 required
-                aria-label="Current password"
+                aria-label={t('team.currentPassword')}
               />
               <input
                 className={inputClass}
                 type="password"
                 value={newPw}
                 onChange={(e) => setNewPw(e.target.value)}
-                placeholder="New password (min 10 chars)"
+                placeholder={t('team.newPasswordPlaceholder')}
                 minLength={10}
                 maxLength={128}
                 autoComplete="new-password"
                 required
-                aria-label="New password"
+                aria-label={t('team.newPassword')}
               />
               <button type="submit" className={buttonGhost} disabled={pwBusy || !curPw || newPw.trim().length < 10}>
-                {pwBusy ? 'Changing…' : 'Change password'}
+                {pwBusy ? t('team.changing') : t('team.changePasswordAction')}
               </button>
               {pwDone && <p className="text-[12px] font-semibold text-[#2fc98d]">{pwDone}</p>}
               {me.mustChangePassword && (
                 <p className="text-[11.5px] text-[#ffcf5c]">
-                  Until you change it, the temporary password also opens your encryption key.
+                  {t('team.tempPasswordAlsoUnlocksKey')}
                 </p>
               )}
             </form>
           </Card>
 
           {me.role === 'MANAGER' && activeConversation && roster.length > 0 && (
-            <Card title="Channel access" subtitle="Only you can change who is in a channel.">
+            <Card title={t('team.channelAccess')} subtitle={t('team.channelAccessHint')}>
               <ul className="max-h-56 space-y-1 overflow-y-auto">
                 {roster
                   .filter((member) => member.status === 'ACTIVE' && member.id !== me.id)
@@ -490,7 +604,7 @@ export default function TeamChatPage() {
                         className={buttonGhost}
                         onClick={() => void addMemberToChannel(member.id)}
                       >
-                        Add
+                        {t('team.add')}
                       </button>
                     </li>
                   ))}
@@ -500,19 +614,59 @@ export default function TeamChatPage() {
         </div>
 
         <Card
-          title={activeConversation ? `#${activeConversation.name}` : 'Team chat'}
+          title={activeConversation ? `#${activeConversation.name}` : t('team.teamChat')}
           subtitle={
             activeConversation?.topic ??
             (epoch > 0
-              ? `End-to-end encrypted · channel key epoch ${epoch} · the server stores ciphertext only.`
-              : 'Not yet end-to-end encrypted — the manager turns it on from the console (one click).')
+              ? t('team.e2eeActive', { epoch })
+              : t('team.e2eeInactive'))
+          }
+          actions={
+            activeConversation && (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2">
+                  <Search className="h-4 w-4 shrink-0 text-white/30" strokeWidth={2.2} aria-hidden="true" />
+                  <div className="w-[200px] max-w-full">
+                    <input
+                      className={inputClass}
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder={t('team.searchInChannel')}
+                      maxLength={120}
+                      aria-label={t('team.searchInChannel')}
+                    />
+                  </div>
+                  {searchQuery && (
+                    <>
+                      <span className="whitespace-nowrap rounded-full bg-[#8f74ff]/10 px-2.5 py-1 text-[10.5px] font-bold text-[#c9bcff] ring-1 ring-[#8f74ff]/25">
+                        {visibleMessages.length === 1
+                          ? t('team.searchMatch', { n: visibleMessages.length })
+                          : t('team.searchMatches', { n: visibleMessages.length })}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={t('team.clearSearch')}
+                        className="grid h-7 w-7 place-items-center rounded-full text-[12px] text-white/45 ring-1 ring-white/[0.08] transition-all duration-200 hover:bg-white/[0.06] hover:text-white/85"
+                        onClick={() => setSearch('')}
+                      >
+                        ✕
+                      </button>
+                    </>
+                  )}
+                </div>
+                <button type="button" className={buttonGhost} onClick={exportTranscript}>
+                  <Download className="h-[14px] w-[14px]" strokeWidth={2.2} aria-hidden="true" />
+                  {t('team.exportTranscript')}
+                </button>
+              </div>
+            )
           }
         >
           {error && <Alert tone="error">{error}</Alert>}
           {notice && <Alert tone="ok">{notice}</Alert>}
 
           {epoch > 0 && !unlocked && (
-            <Card title="Unlock the encrypted workspace" subtitle="Your password opens your private key, which opens the channel key. Nothing is sent except a password check.">
+            <Card title={t('team.unlockWorkspaceKey')} subtitle={t('team.unlockSubtitle')}>
               <form
                 className="flex flex-wrap items-center gap-2"
                 onSubmit={(event) => {
@@ -525,13 +679,13 @@ export default function TeamChatPage() {
                   type="password"
                   value={unlockPassword}
                   onChange={(event) => setUnlockPassword(event.target.value)}
-                  placeholder="Your team password"
+                  placeholder={t('team.teamPasswordPlaceholder')}
                   autoComplete="current-password"
                   required
-                  aria-label="Team password"
+                  aria-label={t('team.teamPassword')}
                 />
                 <button type="submit" className={buttonPrimary} disabled={unlocking || unlockPassword.length === 0}>
-                  {unlocking ? 'Unlocking…' : 'Unlock'}
+                  {unlocking ? t('team.unlocking') : t('team.unlockAction')}
                 </button>
               </form>
               {unlockError && <Alert tone="error">{unlockError}</Alert>}
@@ -540,18 +694,25 @@ export default function TeamChatPage() {
 
           {!activeId ? (
             <p className="mt-3 text-[13px] text-white/40">
-              No channel selected.{' '}
-              {me.role === 'MANAGER'
-                ? 'Create one on the left.'
-                : 'Ask your manager to add you to a channel.'}
+              {t('team.noChannelSelected')}{' '}
+              {me.role === 'MANAGER' ? t('team.noChannelManager') : t('team.noChannelMember')}
             </p>
           ) : (
             <>
+              {typing.length > 0 && (
+                <p className="mt-3 text-[11.5px] italic text-[#c9bcff]">
+                  {typing.length === 1
+                    ? t('team.isTyping', { name: typing[0].displayName })
+                    : t('team.andMoreTyping', { name: typing[0].displayName, n: typing.length - 1 })}
+                </p>
+              )}
               <div className="mt-3 h-[42vh] space-y-2.5 overflow-y-auto rounded-2xl bg-white/[0.02] p-3 ring-1 ring-white/[0.05]">
                 {messages.length === 0 ? (
-                  <p className="text-[12.5px] text-white/30">No messages yet — say hello.</p>
+                  <p className="text-[12.5px] text-white/30">{t('team.noMessages')}</p>
+                ) : visibleMessages.length === 0 ? (
+                  <p className="text-[12.5px] text-white/30">{t('team.noSearchMatches')}</p>
                 ) : (
-                  messages.map((message) => {
+                  visibleMessages.map((message) => {
                     const mine = message.senderId === me.id
                     const pending = message.id.startsWith('pending:')
                     const replyTarget = message.replyToId
@@ -587,14 +748,14 @@ export default function TeamChatPage() {
                             }`}
                           >
                             <span>{new Date(message.createdAt).toLocaleTimeString()}</span>
-                            {message.bodyFormat === 'e2ee-v1' && <span title="End-to-end encrypted">🔒 E2EE</span>}
-                            {message.ttlSeconds ? <span>· burns in {message.ttlSeconds}s</span> : null}
+                            {message.bodyFormat === 'e2ee-v1' && <span title={t('team.e2eeTooltip')}>🔒 E2EE</span>}
+                            {message.ttlSeconds ? <span>· {t('team.burnsIn', { n: message.ttlSeconds })}</span> : null}
                             <button
                               type="button"
                               className="font-bold underline"
                               onClick={() => setReplyTo(message)}
                             >
-                              reply
+                              {t('team.reply')}
                             </button>
                             {(mine || me.role === 'MANAGER') && !pending && (
                               <button
@@ -602,7 +763,7 @@ export default function TeamChatPage() {
                                 className="font-bold underline"
                                 onClick={() => void removeMessage(message)}
                               >
-                                delete
+                                {t('team.delete')}
                               </button>
                             )}
                           </div>
@@ -618,10 +779,10 @@ export default function TeamChatPage() {
                 {replyTo && (
                   <div className="flex items-center justify-between gap-2 rounded-xl bg-[#8f74ff]/10 px-3 py-1.5 text-[11.5px] font-medium text-[#c9bcff] ring-1 ring-[#8f74ff]/20">
                     <span className="truncate">
-                      Replying to {replyTo.senderName}: {bodyOf(replyTo)}
+                      {t('team.replyingTo', { name: replyTo.senderName })} {bodyOf(replyTo)}
                     </span>
                     <button type="button" className="font-semibold underline" onClick={() => setReplyTo(null)}>
-                      cancel
+                      {t('team.cancel')}
                     </button>
                   </div>
                 )}
@@ -630,27 +791,30 @@ export default function TeamChatPage() {
                     className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-[12px] font-medium text-white/70 outline-none transition focus:border-[#8f74ff]/60"
                     value={ttl}
                     onChange={(event) => setTtl(event.target.value)}
-                    aria-label="Self-destruct timer"
+                    aria-label={t('team.selfDestructTimer')}
                   >
                     {TTL_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
-                        {option.label}
+                        {t(option.label)}
                       </option>
                     ))}
                   </select>
                   <input
                     className={`${inputClass} flex-1`}
                     value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
+                    onChange={(event) => {
+                      setDraft(event.target.value)
+                      signalTyping()
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' && !event.shiftKey) {
                         event.preventDefault()
                         void send()
                       }
                     }}
-                    placeholder={`Message #${activeConversation?.name ?? ''}`}
+                    placeholder={t('team.messageChannel', { name: activeConversation?.name ?? '' })}
                     maxLength={8000}
-                    aria-label="Message"
+                    aria-label={t('team.messageLabel')}
                   />
                   <button
                     type="button"
@@ -658,7 +822,7 @@ export default function TeamChatPage() {
                     disabled={sending || draft.trim().length === 0 || (epoch > 0 && !unlocked)}
                     onClick={() => void send()}
                   >
-                    {sending ? 'Sending…' : 'Send'}
+                    {sending ? t('team.sending') : t('team.send')}
                   </button>
                 </div>
               </div>

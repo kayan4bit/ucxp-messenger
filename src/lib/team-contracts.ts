@@ -65,6 +65,14 @@ export interface TeamMessageDTO {
   createdAt: string
 }
 
+/** GET /api/team/conversations/[id]/messages — members whose typing beacon
+ *  is younger than 5s (the caller excluded). Presence is a poll-published
+ *  timestamp, not a connection: the team module has no websocket. */
+export interface TeamTypingDTO {
+  memberId: string
+  displayName: string
+}
+
 interface TeamRow {
   id: string
   slug: string

@@ -271,6 +271,13 @@ export async function PATCH(req: NextRequest) {
           typeof s.reducedMotion === 'boolean' ? s.reducedMotion : (base.reducedMotion ?? false),
         compactChats:
           typeof s.compactChats === 'boolean' ? s.compactChats : (base.compactChats ?? false),
+        markdown: typeof s.markdown === 'boolean' ? s.markdown : (base.markdown ?? true),
+        fontScale:
+          s.fontScale === 's' || s.fontScale === 'm' || s.fontScale === 'l' || s.fontScale === 'xl'
+            ? s.fontScale
+            : (base.fontScale ?? 'm'),
+        clock24: typeof s.clock24 === 'boolean' ? s.clock24 : (base.clock24 ?? false),
+        spellcheck: typeof s.spellcheck === 'boolean' ? s.spellcheck : (base.spellcheck ?? true),
       }
       if (
         JSON.stringify(merged) === JSON.stringify(base) ||

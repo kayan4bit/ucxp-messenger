@@ -10,11 +10,13 @@ import {
   AuthSubmit,
   authInput,
 } from '@/components/marketing/auth-shell'
+import { useI18n } from '@/lib/i18n'
 import { teamApi, TeamApiError } from '@/lib/team-api'
 import { rememberTeamPassword } from '@/lib/team-crypto-client'
 
 export default function TeamSignUpPage() {
   const router = useRouter()
+  const { t } = useI18n()
   const [teamName, setTeamName] = useState('')
   const [slug, setSlug] = useState('')
   const [username, setUsername] = useState('')
@@ -28,7 +30,7 @@ export default function TeamSignUpPage() {
     event.preventDefault()
     setError(null)
     if (password !== confirm) {
-      setError('PASSWORDS DO NOT MATCH')
+      setError(t('team.passwordsDontMatch'))
       return
     }
     setBusy(true)
@@ -43,7 +45,7 @@ export default function TeamSignUpPage() {
       rememberTeamPassword(password)
       router.replace('/team/console')
     } catch (err) {
-      setError(err instanceof TeamApiError ? err.message : 'COULD NOT CREATE THE WORKSPACE')
+      setError(err instanceof TeamApiError ? err.message : t('team.createWorkspaceFailed'))
     } finally {
       setBusy(false)
     }
@@ -52,18 +54,18 @@ export default function TeamSignUpPage() {
   return (
     <AuthShell
       kind="team"
-      title="Create a team workspace"
-      subtitle="You become the workspace's single manager: you provision every member, approve access, reset credentials and set retention. Team accounts are completely separate from personal UCXP accounts."
+      title={t('team.signupTitle')}
+      subtitle={t('team.signupSubtitle')}
       footer={
         <>
-          <Link href="/team/signin">Already have a team handle? Sign in</Link>
-          <Link href="/chat">Personal sign in</Link>
+          <Link href="/team/signin">{t('team.footerHaveHandle')}</Link>
+          <Link href="/chat">{t('team.footerPersonalSignin')}</Link>
         </>
       }
     >
       <form onSubmit={submit} className="mt-5 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <AuthField label="Workspace name" hint="Shown in the team header">
+          <AuthField label={t('team.workspaceName')} hint={t('team.workspaceNameHint')}>
             <input
               className={authInput}
               value={teamName}
@@ -73,7 +75,7 @@ export default function TeamSignUpPage() {
               required
             />
           </AuthField>
-          <AuthField label="Team domain" hint="Members sign in as username@domain">
+          <AuthField label={t('team.domainLabel')} hint={t('team.domainHint')}>
             <input
               className={authInput}
               value={slug}
@@ -86,7 +88,7 @@ export default function TeamSignUpPage() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <AuthField label="Manager username" hint="Lowercase letters, digits, underscore">
+          <AuthField label={t('team.managerUsername')} hint={t('team.managerUsernameHint')}>
             <input
               className={authInput}
               value={username}
@@ -96,7 +98,7 @@ export default function TeamSignUpPage() {
               required
             />
           </AuthField>
-          <AuthField label="Display name">
+          <AuthField label={t('team.displayName')}>
             <input
               className={authInput}
               value={displayName}
@@ -108,7 +110,7 @@ export default function TeamSignUpPage() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <AuthField label="Password" hint="At least 10 characters">
+          <AuthField label={t('team.passwordLabel')} hint={t('team.passwordMinHint')}>
             <input
               className={authInput}
               type="password"
@@ -119,7 +121,7 @@ export default function TeamSignUpPage() {
               required
             />
           </AuthField>
-          <AuthField label="Confirm password">
+          <AuthField label={t('team.confirmPassword')}>
             <input
               className={authInput}
               type="password"
@@ -134,13 +136,13 @@ export default function TeamSignUpPage() {
 
         {slug && username && (
           <p className="rounded-xl bg-[#0078fc]/8 px-3.5 py-2.5 text-[12.5px] font-bold text-[#0060c8] ring-1 ring-[#0078fc]/20">
-            Your team login will be {username}@{slug}
+            {t('team.yourLoginWillBe', { handle: `${username}@${slug}` })}
           </p>
         )}
         {error && <AuthAlert>{error}</AuthAlert>}
 
         <AuthSubmit kind="team" busy={busy}>
-          {busy ? 'Creating workspace…' : 'Create workspace'}
+          {busy ? t('team.creatingWorkspace') : t('team.createWorkspaceAction')}
         </AuthSubmit>
       </form>
     </AuthShell>

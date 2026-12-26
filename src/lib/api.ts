@@ -252,12 +252,43 @@ export const api = {
       method: 'DELETE',
       body: JSON.stringify({}),
     }),
-  messages: (id: string, limit = 200) =>
-    request<{ messages: MessageDTO[] }>(`/api/conversations/${id}/messages?limit=${limit}`),
+  messages: (id: string, limit = 200, before?: string, beforeId?: string) =>
+    request<{ messages: MessageDTO[] }>(
+      `/api/conversations/${id}/messages?limit=${limit}${
+        before ? `&before=${encodeURIComponent(before)}${beforeId ? `&beforeId=${encodeURIComponent(beforeId)}` : ''}` : ''
+      }`,
+    ),
   sendMessage: (id: string, body: SendMessageBody) =>
     request<{ message: MessageDTO }>(`/api/conversations/${id}/messages`, {
       method: 'POST',
       body: JSON.stringify(body),
+    }),
+  /** EDIT a message (sender only, 15-minute window) — re-sealed E2EE
+   * ciphertext replaces the row; `editedAt` marks it in every client. */
+  editMessage: (conversationId: string, messageId: string, body: SendMessageBody) =>
+    request<{ ok: boolean; editedAt: string }>(
+      `/api/conversations/${conversationId}/messages/${messageId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      },
+    ),
+  /** Change the personal account password (keeps the current session,
+   * revokes every other session). The vault blob/salt are the re-sealed
+   * E2EE vault packed under the NEW password (ISA2-001: without them the
+   * next fresh sign-in could never unlock the old-password-sealed vault). */
+  changeAccountPassword: (
+    currentPassword: string,
+    newPassword: string,
+    vault?: { blob: string; salt: string },
+  ) =>
+    request<{ ok: boolean }>('/api/account/password', {
+      method: 'POST',
+      body: JSON.stringify({
+        currentPassword,
+        newPassword,
+        ...(vault ? { vaultBlob: vault.blob, vaultSalt: vault.salt } : {}),
+      }),
     }),
   /** Retract a message EVERYWHERE (sender only) — hard-deletes the row. */
   deleteMessageEverywhere: (conversationId: string, messageId: string) =>

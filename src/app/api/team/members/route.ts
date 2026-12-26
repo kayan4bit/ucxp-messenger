@@ -128,6 +128,13 @@ export async function POST(req: NextRequest) {
     const cw = body.channelWrap
     const wrapFields = cw ? { eph: jwk(cw.ephPub), iv: b64(cw.iv), ct: b64(cw.ct) } : null
     const wrapReady = !!(wrapFields?.eph && wrapFields.iv && wrapFields.ct)
+    // ROTATION PENDING (audit ISA2-003): while rotation is required the
+    // current epoch is compromised (a removed member still holds it) —
+    // refuse BEFORE creating the member so nothing half-provisions. The
+    // manager bootstraps the next epoch, then provisions with the fresh key.
+    if (wrapReady && team.currentKeyEpoch > 0 && team.rotationRequired) {
+      throw new HttpError(409, 'ROTATION PENDING — BOOTSTRAP THE NEW EPOCH BEFORE ISSUING KEYS')
+    }
 
     const created = await db.teamMember.create({
       data: {

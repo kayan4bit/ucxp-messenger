@@ -36,8 +36,9 @@ export default function TermsPage() {
           <li>Ownership can be transferred to another active member; you remain responsible for actions taken before the transfer.</li>
         </ul>
         <p>
-          Team message content is not end-to-end encrypted and may be readable by the operator, as
-          described in the <Link className="text-[#0078fc] underline" href="/privacy">Privacy Policy</Link>.
+          Team message content is end-to-end encrypted (the operator stores ciphertext only); message
+          lifetime is governed by the manager&apos;s retention setting, as described in the{' '}
+          <Link className="text-[#0078fc] underline" href="/privacy">Privacy Policy</Link>.
         </p>
       </LegalSection>
 

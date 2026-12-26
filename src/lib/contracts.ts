@@ -82,6 +82,15 @@ export interface UserSettings {
   reducedMotion?: boolean
   /** COMPACT CHATS — tighter message rows and list spacing for power users. */
   compactChats?: boolean
+  /** MARKDOWN-LITE — render **bold** / *italic* / ~~/code/```/links in
+   *  bubbles. Escape-free React-node renderer (never injects HTML). */
+  markdown?: boolean
+  /** CHAT FONT SCALE — accessibility bubble text size. */
+  fontScale?: 's' | 'm' | 'l' | 'xl'
+  /** 24-HOUR CLOCK in message timestamps. */
+  clock24?: boolean
+  /** COMPOSER SPELLCHECK textarea attribute (default on). */
+  spellcheck?: boolean
 }
 
 export function parseSettings(raw: string | null | undefined): UserSettings {
@@ -182,6 +191,9 @@ export interface MessageDTO {
   ttlSeconds: number | null
   expiresAt: string | null
   createdAt: string
+  /** Set when the sender re-sealed (edited) this message — "edited" marker.
+   *  Optional so older cached clients keep parsing; null = never edited. */
+  editedAt?: string | null
   sender: Pick<PublicUser, 'id' | 'displayName' | 'accent' | 'avatar' | 'publicIdentityKey' | 'signingPublicKey'>
 }
 
@@ -559,6 +571,9 @@ export interface CipherEnvelope {
   bytes: number
   algorithm: string
   createdAt: number
+  /** Set when the sender re-sealed (edited) this message — drives the
+   *  "edited" marker; absent/null = never edited. */
+  editedAt?: string | null
 }
 
 // ── Community directory (public GROUP conversations) ────────

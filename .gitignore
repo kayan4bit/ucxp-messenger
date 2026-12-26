@@ -104,6 +104,9 @@ backups/
 # Independent audit ISA-001 (docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md).
 data/users/
 data/teams/*/members.jsonc
+# Audit ISA2-006: the handle→id registry lists real usernames — regenerated
+# from the Postgres mirror at deploy; data-minimization keeps it out of git.
+data/index.jsonc
 data/**/*.tmp
 data/**/*.tmp.*
 

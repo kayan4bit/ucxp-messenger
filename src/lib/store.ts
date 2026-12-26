@@ -11,6 +11,7 @@
 import { create } from 'zustand'
 import * as e2ee from '@/lib/e2ee/core'
 import { loadLastConversation, saveLastConversation } from '@/lib/last-conversation'
+import { broadcastTab, listenTabs } from '@/lib/tab-sync'
 import {
   eciesOpenWithLink,
   eciesSealToLink,
@@ -630,6 +631,13 @@ interface ErkamaState {
   closeConversation: () => void
   /** Returns false when encryption failed (draft is kept for retry). */
   sendText: (text: string, ttlSeconds: number, replyToId?: string | null) => Promise<boolean>
+  /** EDIT a sent message (sender-only, 15-min window) — re-seals the new
+   *  text under the conversation session and PATCHes the row; the local
+   *  thread updates instantly, other clients pick it up on next open. */
+  editMessage: (messageId: string, text: string) => Promise<boolean>
+  /** Load one older page of history for the ACTIVE conversation
+   * (before-cursor pagination; older history is no longer truncated). */
+  loadOlderMessages: () => Promise<boolean>
   /** FORWARD — re-encrypt + resend a decrypted plaintext into ANOTHER
    *  conversation (true end-to-end forward, never plaintext on the wire). */
   forwardTextTo: (convId: string, text: string) => Promise<boolean>
@@ -853,7 +861,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
 
   conversations: [],
   convLoading: false,
-  convPrefs: { pinned: [], muted: [], archived: [], stars: [] },
+  convPrefs: EMPTY_PREFS,
   convPrefsLoaded: false,
   activeId: null,
   threads: {},
@@ -936,6 +944,15 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   async boot() {
     // Live user counter — public data, works pre-auth (auth gate shows it).
     void get().refreshLiveStats()
+    // MULTI-TAB SYNC — prefs saved by a sibling tab of this account are
+    // re-read from localStorage here (once per boot; BroadcastChannel does
+    // not replay missed events, so this also heals pre-boot changes).
+    listenTabs((evt) => {
+      const uid = get().me?.id
+      if (evt.type === 'prefs' && evt.uid === uid && uid) {
+        set({ convPrefs: loadConvPrefs(uid), convPrefsLoaded: true })
+      }
+    })
     try {
       // F-1: the device-sealed vault (async — IndexedDB unseal). Kicked off
       // in PARALLEL with the server probe so boot latency stays unchanged.
@@ -1521,6 +1538,9 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     if (!me) return
     const next = mutate(get().convPrefs)
     saveConvPrefs(me.id, next)
+    // MULTI-TAB: another tab of this account re-reads the same key from
+    // localStorage instead of fighting with a stale in-memory copy.
+    broadcastTab({ type: 'prefs', uid: me.id })
     set({ convPrefs: next, convPrefsLoaded: true })
   },
 
@@ -1664,6 +1684,115 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       return true
     } catch (err) {
       get().pushToast('error', 'FORWARD FAILED — ENCRYPTION ERROR')
+      return false
+    }
+  },
+
+  async editMessage(messageId, text) {
+    // ── MESSAGE EDIT (sender-only, 15-minute window) ──
+    // The new text is re-sealed under the SAME conversation session (E2EE
+    // end-to-end: the server only ever sees fresh ciphertext) and the row
+    // is PATCHed in place; `editedAt` marks it for every client.
+    const { activeId, vault, me } = get()
+    if (!activeId || !vault || !me) return false
+    const conv = get().conversations.find((c) => c.id === activeId)
+    if (!conv) return false
+    const existing = get().threads[activeId]?.messages.find((m) => m.id === messageId)
+    if (!existing || existing.senderId !== me.id || existing.kind !== 'TEXT') {
+      get().pushToast('error', 'ONLY YOUR OWN TEXT MESSAGES CAN BE EDITED')
+      return false
+    }
+    if (Date.now() - new Date(existing.createdAt).getTime() > 15 * 60_000) {
+      get().pushToast('error', 'EDIT WINDOW EXPIRED (15 MINUTES)')
+      return false
+    }
+    try {
+      // Same on-device safety guard as a fresh send — edits must not become
+      // a bypass lane for the moderation pre-encryption check.
+      const guard = await guardOutgoingText(text)
+      if (guard.blocked) {
+        if (guard.banned) {
+          set({ bannedReason: guard.reason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+        } else {
+          get().pushToast('error', 'EDIT BLOCKED BY ON-DEVICE SAFETY GUARD')
+        }
+        return false
+      }
+      const { st, armorCtx } = await resolveSealState(set, get, conv)
+      const sealed = await e2ee.compositeSeal(st, text, activeId, me.id, 'TEXT', armorCtx)
+      set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
+      persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+      const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+      const res = await api.editMessage(activeId, messageId, {
+        kind: 'TEXT',
+        ciphertext: sealed.ciphertext,
+        iv: sealed.iv,
+        signature,
+      })
+      set((s) => {
+        const thread = s.threads[activeId]
+        if (!thread) return {}
+        const messages = thread.messages.map((m) =>
+          m.id === messageId
+            ? { ...m, ciphertext: sealed.ciphertext, iv: sealed.iv, signature, editedAt: res.editedAt }
+            : m,
+        )
+        const plaintext = { ...thread.plaintext, [messageId]: text }
+        return { threads: { ...s.threads, [activeId]: { ...thread, messages, plaintext } } }
+      })
+      logEnvelope(set, get, existing, text.length)
+      return true
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (err instanceof ApiError && err.status === 403) {
+        get().pushToast('error', 'EDIT REJECTED — WINDOW CLOSED OR NOT YOUR MESSAGE')
+      } else if (/fetch|network|Failed to fetch/i.test(msg)) {
+        get().pushToast('error', 'EDIT NOT SAVED — NO CONNECTION')
+      } else {
+        get().pushToast('error', 'EDIT NOT SAVED — ENCRYPTION ERROR')
+      }
+      return false
+    }
+  },
+
+  async loadOlderMessages() {
+    // ── OLDER HISTORY (before-cursor) ── the thread used to hard-stop at
+    // the last 200 rows with no way up; now the scroll position is the
+    // cursor and history walks back page-by-page.
+    const { activeId } = get()
+    if (!activeId) return false
+    const thread = get().threads[activeId]
+    if (!thread || thread.messages.length === 0 || thread.loading) return false
+    const oldest = thread.messages[0]
+    try {
+      set((s) => {
+        const t = s.threads[activeId]
+        return t ? { threads: { ...s.threads, [activeId]: { ...t, loading: true } } } : {}
+      })
+      // COMPOUND CURSOR (audit ISA2-004): (createdAt, id) — same-instant
+      // messages at the page boundary are no longer skipped forever.
+      const { messages } = await api.messages(activeId, 100, oldest.createdAt, oldest.id)
+      const known = new Set(get().threads[activeId]?.messages.map((m) => m.id) ?? [])
+      const fresh = messages.filter((m) => !known.has(m.id))
+      if (fresh.length === 0) return false
+      set((s) => {
+        const t = s.threads[activeId]
+        if (!t) return {}
+        return {
+          threads: {
+            ...s.threads,
+            [activeId]: { ...t, messages: [...fresh, ...t.messages], loading: false },
+          },
+        }
+      })
+      void decryptThread(set, get, activeId, fresh)
+      return true
+    } catch {
+      set((s) => {
+        const t = s.threads[activeId]
+        return t ? { threads: { ...s.threads, [activeId]: { ...t, loading: false } } } : {}
+      })
+      get().pushToast('error', 'FAILED TO LOAD OLDER MESSAGES')
       return false
     }
   },

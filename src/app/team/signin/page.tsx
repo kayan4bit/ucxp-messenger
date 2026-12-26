@@ -10,11 +10,13 @@ import {
   AuthSubmit,
   authInput,
 } from '@/components/marketing/auth-shell'
+import { useI18n } from '@/lib/i18n'
 import { teamApi, TeamApiError } from '@/lib/team-api'
 import { rememberTeamPassword } from '@/lib/team-crypto-client'
 
 export default function TeamSignInPage() {
   const router = useRouter()
+  const { t } = useI18n()
   const [handle, setHandle] = useState('')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
@@ -30,7 +32,7 @@ export default function TeamSignInPage() {
       rememberTeamPassword(password)
       router.replace(result.member.role === 'MANAGER' ? '/team/console' : '/team/chat')
     } catch (err) {
-      setError(err instanceof TeamApiError ? err.message : 'SIGN-IN FAILED — TRY AGAIN')
+      setError(err instanceof TeamApiError ? err.message : t('team.signinFailed'))
     } finally {
       setBusy(false)
     }
@@ -39,22 +41,22 @@ export default function TeamSignInPage() {
   return (
     <AuthShell
       kind="team"
-      title="Sign in for Teams"
+      title={t('team.signinTitle')}
       subtitle={
         <>
-          This is the workspace door. Personal accounts sign in{' '}
-          <Link href="/chat">here</Link>.
+          {t('team.signinSubtitle')}{' '}
+          <Link href="/chat">{t('team.here')}</Link>.
         </>
       }
       footer={
         <>
-          <Link href="/team/signup">Create a workspace as manager</Link>
-          <Link href="/chat">Personal sign in</Link>
+          <Link href="/team/signup">{t('team.footerCreateWorkspace')}</Link>
+          <Link href="/chat">{t('team.footerPersonalSignin')}</Link>
         </>
       }
     >
       <form onSubmit={submit} className="mt-5 space-y-4">
-        <AuthField label="Team handle" hint="username@team — for example alex@acme">
+        <AuthField label={t('team.handleLabel')} hint={t('team.handleHint')}>
           <input
             className={authInput}
             value={handle}
@@ -62,10 +64,10 @@ export default function TeamSignInPage() {
             autoComplete="username"
             placeholder="alex@acme"
             required
-            aria-label="Team handle"
+            aria-label={t('team.handleLabel')}
           />
         </AuthField>
-        <AuthField label="Password">
+        <AuthField label={t('team.passwordLabel')}>
           <input
             className={authInput}
             type="password"
@@ -73,7 +75,7 @@ export default function TeamSignInPage() {
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
             required
-            aria-label="Password"
+            aria-label={t('team.passwordLabel')}
           />
         </AuthField>
         <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#3c445e]">
@@ -83,18 +85,18 @@ export default function TeamSignInPage() {
             onChange={(e) => setRememberMe(e.target.checked)}
             className="h-4 w-4 rounded border-black/20"
           />
-          Keep me signed in on this device (14 days)
+          {t('team.rememberMe14')}
         </label>
 
         {error && <AuthAlert>{error}</AuthAlert>}
 
         <AuthSubmit kind="team" busy={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? t('team.signingIn') : t('team.signinAction')}
         </AuthSubmit>
       </form>
 
       <p className="mt-4 text-[12.5px] leading-relaxed text-[#667284]">
-        Member awaiting approval? Your manager has to activate your account first.
+        {t('team.awaitingApproval')}
       </p>
     </AuthShell>
   )

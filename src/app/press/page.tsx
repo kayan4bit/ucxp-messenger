@@ -75,7 +75,7 @@ export default function PressPage() {
           <li>Keep clear space of at least the height of the mark&apos;s inner icon on all sides.</li>
           <li>Write the name as “UCXP Messenger”, and the product surface as “UCXP Teams”.</li>
           <li>Do not imply endorsement, partnership or an audit that has not happened.</li>
-          <li>Do not describe the product as “end-to-end encrypted” without the qualifier that team channels are sealed at rest, not end-to-end.</li>
+          <li>When describing encryption, keep the distinction: personal chats use per-pair session ratchets; team channels use epoch-rotated workspace keys. Both are end-to-end encrypted.</li>
         </ul>
       </LegalSection>
 

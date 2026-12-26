@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
-import { Bell, ChevronRight, Download, Lock, Search, ShieldCheck, UserMinus, UserPlus } from 'lucide-react'
+import { Bell, ChevronRight, Download, LogOut, Lock, Pencil, Printer, Search, ShieldCheck, UserMinus, UserPlus } from 'lucide-react'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { api } from '@/lib/api'
@@ -83,6 +83,49 @@ export default function ConversationDetails({
     },
     [conv, loadConversations, memberBusy, pushToast, t],
   )
+
+  // ── RENAME GROUP (OWNER/ADMIN — the PATCH route existed for months with
+  // no live UI: group names were set once at creation and that was it). ──
+  const [renameOpen, setRenameOpen] = React.useState(false)
+  const [renameValue, setRenameValue] = React.useState('')
+  const [renameBusy, setRenameBusy] = React.useState(false)
+  React.useEffect(() => {
+    setRenameOpen(false)
+  }, [conv?.id])
+  const renameGroupLive = React.useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault()
+      if (!conv || renameBusy) return
+      const name = renameValue.trim()
+      if (!name || name.length > 48) return
+      setRenameBusy(true)
+      try {
+        await api.patchGroup(conv.id, { name })
+        await loadConversations()
+        pushToast('ok', t('group.renamed'))
+        setRenameOpen(false)
+      } catch (err) {
+        pushToast('error', err instanceof Error ? err.message : 'RENAME FAILED')
+      } finally {
+        setRenameBusy(false)
+      }
+    },
+    [conv, renameBusy, renameValue, loadConversations, pushToast, t],
+  )
+
+  // ── LEAVE GROUP (owner leaving = disband, per the route contract). ──
+  const leaveGroupLive = React.useCallback(async () => {
+    if (!conv) return
+    if (!window.confirm(t('group.leaveConfirm'))) return
+    try {
+      await api.leaveGroup(conv.id)
+      await loadConversations()
+      useErkama.getState().closeConversation()
+      pushToast('ok', t('group.left'))
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'LEAVE FAILED')
+    }
+  }, [conv, loadConversations, pushToast, t])
 
   if (!conv) {
     // A conversation is being opened (search / deep link / roster lag) —
@@ -323,6 +366,59 @@ export default function ConversationDetails({
         </div>
       ) : null}
 
+      {/* ── GROUP MANAGEMENT: rename (owner/admin) + leave ─────────── */}
+      {isGroup ? (
+        <div className="ucxp-details-menu" style={{ marginBottom: 14 }}>
+          {amGroupOwner ? (
+            renameOpen ? (
+              <form
+                onSubmit={renameGroupLive}
+                style={{ display: 'flex', gap: 6, padding: '8px 14px', alignItems: 'center' }}
+              >
+                <input
+                  className="ucxp-input"
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  maxLength={48}
+                  aria-label={t('group.rename')}
+                  style={{ flex: 1, minWidth: 0, height: 36 }}
+                  autoFocus
+                />
+                <button type="submit" className="ucxp-chip is-active" disabled={renameBusy || !renameValue.trim()}>
+                  {renameBusy ? t('common.loading') : t('common.save')}
+                </button>
+                <button
+                  type="button"
+                  className="ucxp-chip"
+                  onClick={() => setRenameOpen(false)}
+                  aria-label={t('common.cancel')}
+                >
+                  {t('common.cancel')}
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className="ucxp-details-menu-item"
+                onClick={() => {
+                  setRenameValue(title)
+                  setRenameOpen(true)
+                }}
+              >
+                <Pencil strokeWidth={2} />
+                {t('group.rename')}
+                <ChevronRight strokeWidth={2.2} className="ucxp-chev" />
+              </button>
+            )
+          ) : null}
+          <button type="button" className="ucxp-details-menu-item" onClick={() => void leaveGroupLive()}>
+            <LogOut strokeWidth={2} />
+            {t('group.leave')}
+            <ChevronRight strokeWidth={2.2} className="ucxp-chev" />
+          </button>
+        </div>
+      ) : null}
+
       <div className="ucxp-details-menu">
         <button type="button" className="ucxp-details-menu-item">
           <Bell strokeWidth={2} />
@@ -350,6 +446,17 @@ export default function ConversationDetails({
         <button type="button" className="ucxp-details-menu-item" onClick={() => exportConversation(conv, threads[conv.id], users, me?.id)}>
           <Download strokeWidth={2} />
           {t('shell.quickExport')}
+          <ChevronRight strokeWidth={2.2} className="ucxp-chev" />
+        </button>
+        {/* PRINT — paper transcript of the decrypted thread (client-side
+            only; a hidden iframe so popup blockers cannot stop it). */}
+        <button
+          type="button"
+          className="ucxp-details-menu-item"
+          onClick={() => printTranscript(conv, threads[conv.id], users, me?.id)}
+        >
+          <Printer strokeWidth={2} />
+          {t('shell.quickPrint')}
           <ChevronRight strokeWidth={2.2} className="ucxp-chev" />
         </button>
       </div>
@@ -390,6 +497,61 @@ function exportConversation(
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
+}
+
+function printTranscript(
+  conv: { id: string; name: string | null; type: string; members: Array<{ displayName: string; id: string }> },
+  thread: { messages: Array<{ id: string; senderId: string; kind: string; createdAt: string }>; plaintext?: Record<string, string | null> } | undefined,
+  users: Record<string, { displayName?: string }>,
+  myId: string | undefined,
+): void {
+  // Escape EVERYTHING — message text is untrusted content; it must never
+  // become markup in the print document.
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const name =
+    conv.type === 'DIRECT'
+      ? conv.members.find((m) => m.id !== myId)?.displayName ?? conv.name ?? 'chat'
+      : conv.name ?? 'group'
+  const rows: string[] = []
+  for (const m of thread?.messages ?? []) {
+    if (m.kind === 'REACTION' || m.kind === 'SIGNAL' || m.kind === 'VOTE') continue
+    const who = m.senderId === myId ? 'You' : (users[m.senderId]?.displayName ?? m.senderId.slice(0, 8))
+    const text = thread?.plaintext?.[m.id] ?? `[${m.kind === 'IMAGE' ? 'photo' : 'encrypted'}]`
+    const when = new Date(m.createdAt).toLocaleString()
+    rows.push(
+      `<p><strong>${esc(String(who))}</strong> <span class="when">${esc(when)}</span><br>${esc(
+        typeof text === 'string' ? text : '',
+      )}</p>`,
+    )
+  }
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(String(name))} — UCXP transcript</title><style>
+    body{font:12.5px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;padding:26px;color:#111;background:#fff}
+    h1{font-size:16px;margin:0 0 2px} .meta{color:#555;font-size:11px;margin-bottom:18px}
+    p{margin:0 0 9px} .when{color:#888;font-size:10.5px}
+  </style></head><body><h1>${esc(String(name))}</h1><div class="meta">UCXP Messenger — local decrypted transcript · printed ${esc(
+    new Date().toLocaleString(),
+  )}</div>${rows.join('')}</body></html>`
+  const f = document.createElement('iframe')
+  f.setAttribute('aria-hidden', 'true')
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'
+  document.body.appendChild(f)
+  const doc = f.contentDocument
+  if (!doc) {
+    f.remove()
+    return
+  }
+  doc.open()
+  doc.write(html)
+  doc.close()
+  setTimeout(() => {
+    try {
+      f.contentWindow?.focus()
+      f.contentWindow?.print()
+    } finally {
+      setTimeout(() => f.remove(), 5_000)
+    }
+  }, 80)
 }
 
 function SharedThumb({ msgId }: { msgId: string }) {

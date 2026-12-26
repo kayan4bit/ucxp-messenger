@@ -582,6 +582,11 @@ export async function writeTeamFile(teamId: string): Promise<void> {
       allowMemberChannelCreate: team.allowMemberChannelCreate,
       maxMembers: team.maxMembers,
       defaultMessageTtlSeconds: team.defaultMessageTtlSeconds,
+      // E2EE state survives a redeploy/restore: the epoch travels with the
+      // team row. (TeamKeyWrap rows are DB-only — restores set the rotation
+      // flag so the manager re-bootstraps a fresh epoch on next unlock.)
+      currentKeyEpoch: team.currentKeyEpoch,
+      rotationRequired: team.rotationRequired,
       createdAt: team.createdAt.toISOString(),
     }
     writeJsonc(join(TEAMS_DIR, space, 'team.jsonc'), `teams/${space}/team.jsonc`, 1, body)
@@ -615,6 +620,12 @@ export async function writeTeamMembersFile(teamId: string): Promise<void> {
         status: m.status,
         passwordHash: m.passwordHash,
         mustChangePassword: m.mustChangePassword,
+        // E2EE member key material (public key + password-sealed private key):
+        // sealed under the member's password, so mirroring it adds no new
+        // server-side capability — the same bytes already leave in API DTOs.
+        e2eePubKey: m.e2eePubKey,
+        e2eePrivWrapped: m.e2eePrivWrapped,
+        e2eePrivSalt: m.e2eePrivSalt,
         createdAt: m.createdAt.toISOString(),
         lastLoginAt: m.lastLoginAt ? m.lastLoginAt.toISOString() : null,
         lockedUntil: m.lockedUntil ? m.lockedUntil.toISOString() : null,
@@ -650,6 +661,7 @@ export async function writeTeamConversationsFile(teamId: string): Promise<void> 
             senderId: true,
             body: true,
             bodyFormat: true,
+            keyEpoch: true,
             replyToId: true,
             ttlSeconds: true,
             createdAt: true,
@@ -662,6 +674,7 @@ export async function writeTeamConversationsFile(teamId: string): Promise<void> 
           senderId: m.senderId,
           body: m.body,
           bodyFormat: m.bodyFormat,
+          keyEpoch: m.keyEpoch,
           replyToId: m.replyToId,
           ttlSeconds: m.ttlSeconds,
           createdAt: m.createdAt.toISOString(),
@@ -972,6 +985,9 @@ async function restoreTeamMessage(
       kind: asString(row.kind) ?? 'TEXT',
       body,
       bodyFormat: asString(row.bodyFormat) ?? 'sealed-v1',
+      keyEpoch: typeof row.keyEpoch === 'number' && Number.isFinite(row.keyEpoch) && row.keyEpoch > 0
+        ? Math.floor(row.keyEpoch)
+        : null,
       replyToId,
       ttlSeconds,
       expiresAt: ttlSeconds ? new Date(createdAt.getTime() + ttlSeconds * 1000) : null,
@@ -1299,6 +1315,7 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
         }
         const existingTeam = await db.team.findUnique({ where: { id: teamId }, select: { id: true } })
         if (!existingTeam) {
+          const restoredEpoch = asInt(teamRec.currentKeyEpoch, 0)
           await db.team.create({
             data: {
               id: teamId,
@@ -1310,6 +1327,13 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
               allowMemberChannelCreate: asBool(teamRec.allowMemberChannelCreate, false),
               maxMembers: asInt(teamRec.maxMembers, 50),
               defaultMessageTtlSeconds: asInt(teamRec.defaultMessageTtlSeconds, 0),
+              currentKeyEpoch: restoredEpoch,
+              // Wraps are DB-only and never travel in the vault: after a
+              // restore nobody holds a channel key yet, so force the manager
+              // to bootstrap a fresh epoch (fresh wraps) on their next unlock.
+              // Keeps E2EE strictly conservative — no silent plaintext
+              // downgrade and no unreadable epoch on a restored workspace.
+              rotationRequired: restoredEpoch > 0 ? true : asBool(teamRec.rotationRequired, false),
               createdAt: asDate(teamRec.createdAt) ?? new Date(),
             },
           })
@@ -1334,6 +1358,7 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
             select: { id: true },
           })
           if (clash) continue
+          const sealedPriv = asString(row.e2eePrivWrapped)
           await db.teamMember.create({
             data: {
               id: memberId,
@@ -1344,6 +1369,11 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
               role: asString(row.role) ?? 'MEMBER',
               status: asString(row.status) ?? 'INVITED',
               mustChangePassword: asBool(row.mustChangePassword, true),
+              // E2EE key material (sealed under the member's own password —
+              // the server cannot open it, same bytes it already serves).
+              e2eePubKey: asString(row.e2eePubKey),
+              e2eePrivWrapped: sealedPriv ?? null,
+              e2eePrivSalt: sealedPriv ? (asString(row.e2eePrivSalt) ?? null) : null,
               createdAt: asDate(row.createdAt) ?? new Date(),
               lastLoginAt: asDate(row.lastLoginAt),
               lockedUntil: asDate(row.lockedUntil),

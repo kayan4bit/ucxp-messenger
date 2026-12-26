@@ -18,7 +18,6 @@ import {
   Camera,
   ChevronRight,
   DatabaseZap,
-  Download,
   FileText,
   Activity,
   KeyRound,
@@ -37,6 +36,7 @@ import {
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useErkama } from '@/lib/store'
+import { packVault } from '@/lib/e2ee/vault'
 import { LANGUAGES, useI18n } from '@/lib/i18n'
 import { canonicalJWK } from '@/lib/e2ee/core'
 import { formatBytes } from '@/lib/e2ee/file-crypto'
@@ -241,6 +241,87 @@ function Chips<T extends string | number>({
           </button>
         )
       })}
+    </div>
+  )
+}
+
+/** CHANGE PASSWORD — personal account (was team-only for months). Verifies the
+ *  current password server-side, updates the scrypt2 hash and revokes every
+ *  OTHER session; this device stays signed in. */
+function PasswordChangeCard() {
+  const { t } = useI18n()
+  const [cur, setCur] = React.useState('')
+  const [next, setNext] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [done, setDone] = React.useState<string | null>(null)
+  const [err, setErr] = React.useState<string | null>(null)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const current = cur
+    const nextPw = next.trim()
+    if (!current || nextPw.length < 10 || busy) return
+    setBusy(true)
+    setErr(null)
+    setDone(null)
+    try {
+      // VAULT RE-SEAL (ISA2-001): the vault is sealed under the login
+      // password — re-pack it under the NEW one so the next sign-in (any
+      // device) still opens. One PBKDF2(600k) derivation, then both
+      // writes land atomically in the password-change request.
+      const vault = useErkama.getState().vault
+      const repacked = vault
+        ? await packVault(vault.identityPrivJwk, vault.signingPrivJwk, nextPw)
+        : undefined
+      await api.changeAccountPassword(current, nextPw, repacked)
+      setCur('')
+      setNext('')
+      setDone(t('settings.passwordChanged'))
+      useErkama.getState().pushToast('ok', t('settings.passwordChanged'))
+    } catch {
+      setErr(t('settings.passwordChangeFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="ucxp-set-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+      <div className="ucxp-set-row-main">
+        <div className="ucxp-set-row-title">{t('settings.changePassword')}</div>
+        <div className="ucxp-set-row-sub">{t('settings.changePasswordHint')}</div>
+      </div>
+      <form onSubmit={submit} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <input
+          type="password"
+          value={cur}
+          onChange={(e) => setCur(e.target.value)}
+          placeholder={t('settings.currentPassword')}
+          autoComplete="current-password"
+          aria-label={t('settings.currentPassword')}
+          className="ucxp-input"
+          style={{ flex: '1 1 140px' }}
+          required
+        />
+        <input
+          type="password"
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+          placeholder={t('settings.newPassword')}
+          autoComplete="new-password"
+          aria-label={t('settings.newPassword')}
+          className="ucxp-input"
+          style={{ flex: '1 1 140px' }}
+          minLength={10}
+          maxLength={128}
+          required
+        />
+        <button type="submit" className="ucxp-chip is-active" disabled={busy || next.trim().length < 10}>
+          {busy ? t('common.loading') : t('settings.changePassword')}
+        </button>
+      </form>
+      {done ? <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--green)' }}>{done}</div> : null}
+      {err ? <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--red)' }}>{err}</div> : null}
     </div>
   )
 }
@@ -985,6 +1066,8 @@ function SettingsBody({
             sub={t('settings.linkDeviceSoftSub')}
             onClick={onOpenLinkScan}
           />
+          {/* ── CHANGE PASSWORD (personal account; revokes other sessions) ── */}
+          <PasswordChangeCard />
           {isOwner ? (
             <>
               <MenuRow
@@ -1118,6 +1201,46 @@ function SettingsBody({
             on={settings.reducedMotion === true}
             onChange={(v) => void updateSettings({ reducedMotion: v })}
           />
+          {/* ── MARKDOWN-LITE rendering (default on) ── */}
+          <ToggleRow
+            title={t('settings.markdown')}
+            sub={t('settings.markdownHint')}
+            on={settings.markdown !== false}
+            onChange={(v) => void updateSettings({ markdown: v })}
+          />
+          {/* ── 24-HOUR CLOCK ── */}
+          <ToggleRow
+            title={t('settings.clock24')}
+            sub={t('settings.clock24Hint')}
+            on={settings.clock24 === true}
+            onChange={(v) => void updateSettings({ clock24: v })}
+          />
+          {/* ── COMPOSER SPELLCHECK ── */}
+          <ToggleRow
+            title={t('settings.spellcheck')}
+            sub={t('settings.spellcheckHint')}
+            on={settings.spellcheck !== false}
+            onChange={(v) => void updateSettings({ spellcheck: v })}
+          />
+          {/* ── CHAT FONT SCALE (accessibility) ── */}
+          <div className="ucxp-set-row">
+            <div className="ucxp-set-row-main">
+              <div className="ucxp-set-row-title">{t('settings.fontScale')}</div>
+              <div className="ucxp-set-row-sub">{t('settings.fontScaleHint')}</div>
+              <div style={{ marginTop: 10 }}>
+                <Chips
+                  value={settings.fontScale ?? 'm'}
+                  options={[
+                    { id: 's', label: 'A' },
+                    { id: 'm', label: 'AA' },
+                    { id: 'l', label: 'AAA' },
+                    { id: 'xl', label: 'AAAA' },
+                  ]}
+                  onPick={(id) => void updateSettings({ fontScale: id })}
+                />
+              </div>
+            </div>
+          </div>
 
           {/* ── PANIC LOCK — one-tap vault re-seal + idle auto-lock ── */}
           <div className="ucxp-set-row">
@@ -1588,21 +1711,6 @@ function SettingsBody({
             title={t('settings.privacyDoc')}
             sub={t('settings.privacyDocSub')}
             onClick={onOpenPrivacyDoc}
-          />
-        </div>
-      </section>
-
-      {/* ═══════════ RELEASE PACKAGE (owner-only download) ═══════════ */}
-      <section>
-        <div className="ucxp-eyebrow is-muted">RELEASE PACKAGE</div>
-        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column' }}>
-          <MenuRow
-            icon={<Download strokeWidth={2} />}
-            title={t('settings.releaseDownload')}
-            sub={t('settings.releaseDownloadSub')}
-            onClick={() => {
-              window.location.href = '/api/download/release'
-            }}
           />
         </div>
       </section>

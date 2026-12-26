@@ -425,6 +425,7 @@ function App({ initialSettingsOpen = false }: { initialSettingsOpen?: boolean })
   const phase = useErkama((s) => s.phase)
   const boot = useErkama((s) => s.boot)
   const me = useErkama((s) => s.me)
+  const conversations = useErkama((s) => s.conversations)
   const refreshLiveStats = useErkama((s) => s.refreshLiveStats)
   const { t } = useI18n()
   const [betaAccepted, setBetaAccepted] = useState<boolean | null>(null)
@@ -471,6 +472,17 @@ function App({ initialSettingsOpen = false }: { initialSettingsOpen?: boolean })
       void primeNotifications()
     }
   }, [phase, me?.settings.backgroundAlerts])
+
+  // ── TAB TITLE UNREAD BADGE ── the browser tab shows "(n) UCXP" while
+  // chats are unread, and resets when everything is read. Purely local.
+  useEffect(() => {
+    if (phase !== 'app') {
+      document.title = 'UCXP'
+      return
+    }
+    const unread = conversations.reduce((n, c) => n + (c.unread > 0 ? 1 : 0), 0)
+    document.title = unread > 0 ? `(${unread}) UCXP` : 'UCXP'
+  }, [phase, conversations])
 
   // Notification tap routing (SW postMessage → open conversation).
   useEffect(() => {

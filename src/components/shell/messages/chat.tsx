@@ -24,11 +24,13 @@ import {
   Dices,
   Flame,
   Forward,
+  History,
   Reply,
   File as FileIcon,
   ImageIcon,
   Lock,
   Mic,
+  Pencil,
   Send,
   Smile,
   Phone,
@@ -43,9 +45,11 @@ import {
   X,
 } from 'lucide-react'
 import { useErkama } from '@/lib/store'
-import { toggleStar } from '@/lib/conv-prefs'
+import { toggleStar, toggleMsgPin } from '@/lib/conv-prefs'
 import { useLightbox } from '@/lib/lightbox-store'
 import GifPicker from '@/components/ucxp/gif-picker'
+import { EmojiPicker } from '@/components/shell/messages/emoji-picker'
+import { renderMessageText } from '@/lib/markdown-lite'
 import { useI18n } from '@/lib/i18n'
 import type { MessageDTO } from '@/lib/contracts'
 import { useCall } from '@/lib/calls'
@@ -100,7 +104,33 @@ function downsampleWave(raw: number[], buckets = 40): number[] {
 }
 
 function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  // 24-HOUR CLOCK (user toggle) — same locale digits, explicit hour12.
+  const clock24 = useErkama.getState().me?.settings.clock24 === true
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(clock24 ? { hour12: false } : {}),
+  })
+}
+
+/** Chat text scale (accessibility) — 's' | 'm' | 'l' | 'xl'. */
+const FONT_SCALE_PX: Record<string, number> = { s: 13, m: 14.5, l: 16, xl: 17.5 }
+
+/** Render bubble text: markdown-lite (bold/italic/code/links — toggleable)
+ * + @mention highlighting. Plain strings never inject HTML — the renderer
+ * builds React nodes and the mention pass wraps plain @tokens in spans. */
+function renderChatText(text: string, markdown: boolean): React.ReactNode {
+  const parts = text.split(/(@[A-Za-z0-9_]{2,32})/g)
+  if (parts.length === 1) return renderMessageText(text, { markdown })
+  return parts.map((p, i) =>
+    p.startsWith('@') && p.length > 1 ? (
+      <span key={`m${i}`} style={{ color: 'var(--blue)', fontWeight: 700 }}>
+        {p}
+      </span>
+    ) : (
+      <React.Fragment key={`t${i}`}>{renderMessageText(p, { markdown })}</React.Fragment>
+    ),
+  )
 }
 function fmtDay(iso: string): string {
   const d = new Date(iso)
@@ -368,6 +398,7 @@ const TTL_STEPS: Array<{ v: number; l: string }> = [
 ]
 
 const QUICK_EMOJI = ['😀', '😂', '🥰', '😎', '🤝', '👍', '🙏', '🔥', '✨', '❤️', '🎉', '😮', '😢', '🤔', '😴', '🌊', '☀️', '☕']
+void QUICK_EMOJI // superseded by the full EmojiPicker — kept for reference
 
 /** SEND LATER — next occurrence of a wall-clock time (today, else tomorrow). */
 function nextClockAt(h: number, m: number): number {
@@ -382,14 +413,26 @@ function Composer({
   convId,
   replyTo,
   onClearReply,
+  editing,
+  onClearEdit,
+  members,
+  onStartEditLast,
 }: {
   onBack: () => void
   convId: string
   replyTo: { id: string; name: string; preview: string } | null
   onClearReply: () => void
+  /** EDITING an already-sent message (sender, 15-min window). */
+  editing: { id: string; text: string } | null
+  onClearEdit: () => void
+  /** Roster for @mention autocomplete (group + direct). */
+  members: Array<{ id: string; displayName: string; username: string | null }>
+  /** ↑ on an empty composer → start editing the last own text message. */
+  onStartEditLast: () => void
 }) {
   const { t } = useI18n()
   const sendText = useErkama((s) => s.sendText)
+  const editMessage = useErkama((s) => s.editMessage)
   const sendImage = useErkama((s) => s.sendImage)
   const sendVoice = useErkama((s) => s.sendVoice)
   const setTyping = useErkama((s) => s.setTyping)
@@ -421,17 +464,19 @@ function Composer({
   const recStreamRef = React.useRef<MediaStream | null>(null)
   const audioCtxRef = React.useRef<AudioContext | null>(null)
 
-  // restore persisted draft on conversation switch
+  // restore persisted draft on conversation switch (and drop any edit state)
   React.useEffect(() => {
     setDraft(loadDraftsMap(useErkama.getState().me?.id)[convId] ?? '')
     setTtl(useErkama.getState().me?.settings.defaultTtl ?? 0)
     setPlusOpen(false)
     setEmojiOpen(false)
+    if (editing) onClearEdit()
     if (typingStopRef.current) {
       clearTimeout(typingStopRef.current)
       typingStopRef.current = null
     }
     lastTypingRef.current = 0
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [convId])
 
   // unmount cleanup: release mic + timers
@@ -479,18 +524,48 @@ function Composer({
     sendingRef.current = true
     setBusy(true)
     try {
-      const sent = await sendText(text, ttl, replyTo?.id ?? null)
+      // EDIT-IN-PLACE — the composer doubles as the editor: the same
+      // send button re-seals the new text (E2EE) and PATCHes the row.
+      const sent = editing
+        ? await editMessage(editing.id, text)
+        : await sendText(text, ttl, replyTo?.id ?? null)
       if (sent) {
         setDraft('')
         saveDraft(useErkama.getState().me?.id, convId, '')
         if (taRef.current) taRef.current.style.height = 'auto'
         onClearReply()
+        if (editing) onClearEdit()
         setTyping(false)
       }
     } finally {
       setBusy(false)
       sendingRef.current = false
     }
+  }
+
+  // ── @MENTION AUTOCOMPLETE ── when the caret sits in an @token being
+  // typed, show the roster filtered by that token; picking one completes
+  // the mention. (Rendering highlights @tokens — see renderChatText.)
+  const mentionQuery = React.useMemo(() => {
+    if (!members.length) return null
+    const m = /(^|\s)@([A-Za-z0-9_]*)$/.exec(draft)
+    return m ? m[2].toLowerCase() : null
+  }, [draft, members.length])
+  const mentionMatches = React.useMemo(() => {
+    if (mentionQuery === null) return []
+    return members
+      .filter(
+        (u) =>
+          u.id !== me?.id &&
+          (u.username?.toLowerCase().includes(mentionQuery) ||
+            u.displayName.toLowerCase().includes(mentionQuery)),
+      )
+      .slice(0, 6)
+  }, [mentionQuery, members, me?.id])
+  function completeMention(u: { username: string | null; displayName: string }) {
+    const handle = u.username ?? u.displayName.replace(/\s+/g, '')
+    setDraft((d) => d.replace(/(^|\s)@([A-Za-z0-9_]*)$/, (_full, sp) => `${sp}@${handle} `))
+    taRef.current?.focus()
   }
 
   // ── SUPER-APP SEALED KINDS from the + menu ──
@@ -682,6 +757,52 @@ function Composer({
           <button
             type="button"
             onClick={onClearReply}
+            aria-label={t('common.close')}
+            style={{ background: 'none', border: 0, color: 'var(--faint)', cursor: 'pointer', display: 'flex', padding: 4 }}
+          >
+            <X strokeWidth={2.2} style={{ width: 15, height: 15 }} />
+          </button>
+        </div>
+      ) : null}
+
+      {/* EDIT STRIP — the composer doubles as the message editor; the reply
+          strip design is reused with the pencil accent so both states read
+          at a glance. Esc or ✕ cancels (original text is kept). */}
+      {editing ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '8px 14px',
+            marginBottom: 8,
+            borderRadius: 14,
+            background: 'rgba(255,255,255,0.6)',
+            border: '1px solid rgba(255,255,255,0.7)',
+          }}
+        >
+          <span style={{ width: 3, alignSelf: 'stretch', borderRadius: 3, background: 'var(--blue)', flexShrink: 0 }} />
+          <Pencil strokeWidth={2.2} style={{ width: 14, height: 14, color: 'var(--blue)', flexShrink: 0 }} />
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: 'var(--blue)' }}>
+              {t('chat.editingMessage')}
+            </span>
+            <span
+              style={{
+                display: 'block',
+                fontSize: 13,
+                color: 'var(--muted)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {editing.text}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={onClearEdit}
             aria-label={t('common.close')}
             style={{ background: 'none', border: 0, color: 'var(--faint)', cursor: 'pointer', display: 'flex', padding: 4 }}
           >
@@ -940,13 +1061,86 @@ function Composer({
             ) : null}
           </div>
 
+          {/* @MENTION AUTOCOMPLETE — roster filter over the token being typed */}
+          {mentionMatches.length > 0 ? (
+            <div
+              className="ucxp-card"
+              role="listbox"
+              aria-label={t('chat.mentionPeople')}
+              style={{
+                position: 'absolute',
+                left: 8,
+                right: 8,
+                bottom: 'calc(100% + 8px)',
+                zIndex: 40,
+                padding: 6,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+              }}
+            >
+              {mentionMatches.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  className="ucxp-menu-row"
+                  style={{ borderRadius: 10, padding: '7px 10px' }}
+                  onClick={() => completeMention(u)}
+                >
+                  <span
+                    style={{
+                      width: 26,
+                      height: 26,
+                      borderRadius: '50%',
+                      display: 'grid',
+                      placeItems: 'center',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: '#fff',
+                      background: 'var(--blue)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {(u.displayName || '?').slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="ucxp-menu-row-main">
+                    <span className="ucxp-menu-row-title">{u.displayName}</span>
+                    <span className="ucxp-menu-row-sub">@{u.username ?? '—'}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           <textarea
             ref={taRef}
             className="ucxp-compose-input"
             rows={1}
             value={draft}
             onChange={(e) => onDraft(e.target.value)}
+            spellCheck={useErkama.getState().me?.settings.spellcheck !== false}
             onKeyDown={(e) => {
+              // ESC — drop the edit state first (mention popover closes on
+              // its own when the @token stops matching).
+              if (e.key === 'Escape' && editing) {
+                e.preventDefault()
+                onClearEdit()
+                return
+              }
+              // Ctrl/Cmd+E — edit the last sent text from anywhere in the
+              // composer (the ↑ shortcut only works on an empty field).
+              if (e.key.toLowerCase() === 'e' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault()
+                onStartEditLast()
+                return
+              }
+              // ↑ EDIT LAST — the shortcut sheet finally tells the truth: ↑
+              // on an EMPTY composer starts editing your last sent text.
+              if (e.key === 'ArrowUp' && draft.length === 0 && !editing) {
+                e.preventDefault()
+                onStartEditLast()
+                return
+              }
               // SEND WITH ENTER (user toggle): on = Enter sends / Shift+Enter
               // is a line break (the default). Off = Enter is a line break and
               // only Ctrl/Cmd+Enter sends — no more half-finished accidents.
@@ -958,9 +1152,9 @@ function Composer({
                 void send()
               }
             }}
-            placeholder={t('chat.messagePlaceholderSoft')}
+            placeholder={editing ? t('chat.editingMessage') : t('chat.messagePlaceholderSoft')}
             disabled={busy}
-            aria-label={t('chat.messagePlaceholderSoft')}
+            aria-label={editing ? t('chat.editingMessage') : t('chat.messagePlaceholderSoft')}
           />
 
           <div style={{ position: 'relative' }}>
@@ -976,42 +1170,18 @@ function Composer({
             >
               <Smile strokeWidth={2} />
             </button>
+            {/* FULL EMOJI PICKER — 350 emoji, 9 categories, search +
+                recents (localStorage), keyboard-friendly. Replaced the old
+                18-emoji quick grid. */}
             {emojiOpen ? (
-              <div
-                className="ucxp-card"
-                style={{
-                  position: 'absolute',
-                  right: 0,
-                  bottom: 52,
-                  zIndex: 30,
-                  padding: 10,
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(6, 34px)',
-                  gap: 2,
-                }}
-              >
-                {QUICK_EMOJI.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => {
-                      onDraft(draft + em)
-                      setEmojiOpen(false)
-                      taRef.current?.focus()
-                    }}
-                    style={{
-                      width: 34,
-                      height: 34,
-                      fontSize: 20,
-                      background: 'none',
-                      border: 0,
-                      borderRadius: 9,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {em}
-                  </button>
-                ))}
+              <div style={{ position: 'absolute', right: 0, bottom: 52, zIndex: 40 }}>
+                <EmojiPicker
+                  onPick={(em) => {
+                    onDraft(draft + em)
+                    taRef.current?.focus()
+                  }}
+                  onClose={() => setEmojiOpen(false)}
+                />
               </div>
             ) : null}
           </div>
@@ -1101,6 +1271,29 @@ export default function ChatPane({
   )
 
   const [replyTo, setReplyTo] = React.useState<{ id: string; name: string; preview: string } | null>(null)
+  // ── EDIT-IN-PLACE state — the composer doubles as the editor (↑ on an
+  // empty composer edits your last sent text; pencil action edits any
+  // eligible message; 15-minute window enforced client + server side).
+  const [editing, setEditing] = React.useState<{ id: string; text: string } | null>(null)
+  React.useEffect(() => {
+    setEditing(null)
+  }, [activeId])
+  const startEdit = React.useCallback(
+    (m: { id: string; text: string }) => {
+      setReplyTo(null)
+      setEditing(m)
+    },
+    [],
+  )
+  const onStartEditLast = React.useCallback(() => {
+    if (!activeId) return
+    const mine = (useErkama.getState().threads[activeId]?.messages ?? []).filter(
+      (m) => m.senderId === me?.id && m.kind === 'TEXT' && typeof useErkama.getState().threads[activeId]?.plaintext[m.id] === 'string',
+    )
+    const last = mine[mine.length - 1]
+    const pt = last ? useErkama.getState().threads[activeId]?.plaintext[last.id] : null
+    if (last && typeof pt === 'string') startEdit({ id: last.id, text: pt })
+  }, [activeId, me?.id, startEdit])
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   // ── UNREAD DIVIDER anchor ── the wall-clock moment this conversation
   // was opened; the first incoming message after it carries the "new
@@ -1406,6 +1599,65 @@ export default function ChatPane({
             {belowCount > 0 ? <span className="ucxp-scrollfab-badge">{belowCount}</span> : null}
           </button>
         ) : null}
+        {/* LOAD OLDER — before-cursor history: the thread used to hard-stop
+            at the last 200 rows; now the top of the scrollback is a cursor. */}
+        {messages.length > 0 ? (
+          <button
+            type="button"
+            className="ucxp-day"
+            style={{
+              display: 'flex',
+              margin: '0 auto',
+              marginBottom: 6,
+              padding: '6px 14px',
+              borderRadius: 999,
+              border: '1px solid var(--edge)',
+              background: 'var(--card)',
+              cursor: 'pointer',
+              color: 'var(--muted)',
+              fontWeight: 600,
+              fontSize: 11.5,
+            }}
+            onClick={() => {
+              void useErkama.getState().loadOlderMessages()
+            }}
+          >
+            <History strokeWidth={2} style={{ width: 12, height: 12, verticalAlign: -2, marginRight: 5 }} />
+            {t('chat.loadOlder')}
+          </button>
+        ) : null}
+
+        {/* PINNED MESSAGES banner — user-pinned rows (zero-knowledge,
+            client-only prefs) above the topic banner. Max 3 per chat. */}
+        {(activeId && (convPrefs.pinnedMsgs[activeId] ?? []).length > 0) ? (
+          <div className="ucxp-pinned" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 4 }}>
+            {(convPrefs.pinnedMsgs[activeId] ?? []).map((pid) => {
+              const pm = messages.find((mm) => mm.id === pid)
+              const ppt = pm ? thread?.plaintext[pid] : undefined
+              return (
+                <span key={pid} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, width: '100%' }}>
+                  <Pin strokeWidth={2.1} style={{ width: 13, height: 13, flexShrink: 0 }} />
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <span className="ucxp-pinned-label">{t('chat.pinnedMessage')}</span>
+                    <span className="ucxp-pinned-text" style={{ display: 'block' }}>
+                      {typeof ppt === 'string' && ppt.length > 0 ? ppt.slice(0, 90) : t('bubble.encryptedMessage')}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t('chat.unpin')}
+                    title={t('chat.unpin')}
+                    onClick={() => applyConvPrefs((p) => toggleMsgPin(p, activeId, pid))}
+                    style={{ background: 'none', border: 0, color: 'var(--faint)', cursor: 'pointer', display: 'flex', padding: 2 }}
+                  >
+                    <X strokeWidth={2.2} style={{ width: 13, height: 13 }} />
+                  </button>
+                </span>
+              )
+            })}
+          </div>
+        ) : null}
+
         {/* pinned banner — group topic / shared note (exact design) */}
         {conv.topic ? (
           <div className="ucxp-pinned">
@@ -1487,6 +1739,21 @@ export default function ChatPane({
                   className={`ucxp-msg ${mine ? 'out' : 'in'}${streakFirst ? ' is-streak-first' : ''}${
                     streakLast ? ' is-streak-end' : ''
                   }`}
+                  onDoubleClick={() => {
+                    // DOUBLE-CLICK → REPLY (WhatsApp muscle memory). The
+                    // hover action stays for single-pointer/touch users.
+                    const dblPt = thread?.plaintext[m.id]
+                    setReplyTo({
+                      id: m.id,
+                      name: users[m.senderId]?.displayName ?? m.sender?.displayName ?? '',
+                      preview:
+                        typeof dblPt === 'string' && dblPt
+                          ? dblPt.replace(/\s+/g, ' ').slice(0, 80)
+                          : m.kind === 'IMAGE'
+                            ? t('bubble.photo')
+                            : t('bubble.encryptedMessage'),
+                    })
+                  }}
                 >
                   {/* group sender label — accent color from the sender's
                       public profile (user data, inline is intentional) */}
@@ -1516,6 +1783,40 @@ export default function ChatPane({
                           <Copy strokeWidth={2.1} style={{ width: 13, height: 13 }} />
                         </button>
                       ) : null}
+                      {/* EDIT — re-open your own text message in the
+                          composer (15-minute window; the pencil strip marks
+                          the composer while editing). */}
+                      {mine && m.kind === 'TEXT' &&
+                        typeof pt === 'string' &&
+                        pt.length > 0 &&
+                        !parseSealed(pt) &&
+                        Date.now() - new Date(m.createdAt).getTime() < 15 * 60_000 ? (
+                        <button
+                          type="button"
+                          className="ucxp-msg-action"
+                          aria-label={t('chat.editMessage')}
+                          title={t('chat.editMessage')}
+                          onClick={() => startEdit({ id: m.id, text: pt })}
+                        >
+                          <Pencil strokeWidth={2.1} style={{ width: 13, height: 13 }} />
+                        </button>
+                      ) : null}
+                      {/* PIN MESSAGE — zero-knowledge client-side pin (max 3
+                          per chat; shows in the banner above the thread). */}
+                      <button
+                        type="button"
+                        className="ucxp-msg-action"
+                        aria-label={t('chat.pinMessage')}
+                        title={t('chat.pinMessage')}
+                        onClick={() => activeId && applyConvPrefs((p) => toggleMsgPin(p, activeId, m.id))}
+                        style={
+                          activeId && (convPrefs.pinnedMsgs[activeId] ?? []).includes(m.id)
+                            ? { color: 'var(--blue)' }
+                            : undefined
+                        }
+                      >
+                        <Pin strokeWidth={2.1} style={{ width: 13, height: 13 }} />
+                      </button>
                       {/* STAR — local saved-messages marker (zero-knowledge) */}
                       <button
                         type="button"
@@ -1653,7 +1954,10 @@ export default function ChatPane({
                               : t('bubble.encryptedMessage')
                       }
                       return (
-                        <div className="ucxp-bubble">
+                        <div
+                          className="ucxp-bubble"
+                          style={{ fontSize: FONT_SCALE_PX[me?.settings.fontScale ?? 'm'] ?? undefined }}
+                        >
                           {quoted && quotedPreview ? (
                             <span
                               style={{
@@ -1677,7 +1981,7 @@ export default function ChatPane({
                               ? t('bubble.encryptedMessage')
                               : parseSealed(pt)
                                 ? t('bubble.encryptedMessage')
-                                : pt}
+                                : renderChatText(pt, me?.settings.markdown !== false)}
                         </div>
                       )
                     })()
@@ -1698,6 +2002,9 @@ export default function ChatPane({
                         <Clock strokeWidth={2} />
                         {t('chat.disappearingShort')}
                       </>
+                    ) : null}
+                    {m.editedAt ? (
+                      <span title={`${t('chat.edited')} · ${fmtTime(m.editedAt)}`}>{t('chat.edited')}</span>
                     ) : null}
                     {thread?.senderVerified[m.id] ? (
                       <ShieldCheck strokeWidth={2} style={{ color: 'var(--green)' }} />
@@ -1738,6 +2045,10 @@ export default function ChatPane({
         convId={activeId}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
+        editing={editing}
+        onClearEdit={() => setEditing(null)}
+        members={conv.members}
+        onStartEditLast={onStartEditLast}
       />
 
       {/* SEND LATER outbox sheet — every queued send across chats */}

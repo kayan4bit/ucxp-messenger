@@ -63,8 +63,24 @@ export function recalledTeamPassword(): string {
 /**
  * Unlock the workspace with the member's password. Idempotent: safe to call
  * on every load and after every manager action.
+ *
+ * Concurrency-guarded: two tabs / a React double-effect both reaching the
+ * "first device has no key" branch would register DIFFERENT key pairs and
+ * the loser's private key no longer matches what the server stored. One
+ * in-flight promise at a time — callers share the first run's result.
  */
-export async function unlockTeamWorkspace(password: string): Promise<TeamUnlockState> {
+let inflightUnlock: Promise<TeamUnlockState> | null = null
+
+export function unlockTeamWorkspace(password: string): Promise<TeamUnlockState> {
+  if (!inflightUnlock) {
+    inflightUnlock = unlockTeamWorkspaceOnce(password).finally(() => {
+      inflightUnlock = null
+    })
+  }
+  return inflightUnlock
+}
+
+async function unlockTeamWorkspaceOnce(password: string): Promise<TeamUnlockState> {
   let keys = await teamApi.keys()
 
   // 1. First device without a key pair → generate + register (private key

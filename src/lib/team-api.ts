@@ -12,6 +12,7 @@ import type {
   TeamDTO,
   TeamMemberDTO,
   TeamMessageDTO,
+  TeamTypingDTO,
 } from '@/lib/team-contracts'
 
 export class TeamApiError extends Error {
@@ -37,7 +38,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export interface TeamSessionPayload {
   team: TeamDTO
   member: TeamMemberDTO
-  sessionToken?: string
   mustChangePassword?: boolean
 }
 
@@ -125,9 +125,20 @@ export const teamApi = {
     }),
 
   messages: (conversationId: string, limit = 100) =>
-    request<{ messages: TeamMessageDTO[] }>(
-      `/api/team/conversations/${conversationId}/messages?limit=${limit}`,
-    ),
+    request<{
+      messages: TeamMessageDTO[]
+      currentEpoch?: number
+      /** Members with a typing beacon younger than 5s (caller excluded). */
+      typing?: TeamTypingDTO[]
+    }>(`/api/team/conversations/${conversationId}/messages?limit=${limit}`),
+
+  /** Fire-and-forget "I am typing" beacon. The client throttles it to one
+   *  POST per 2.5s while composing; the messages poll publishes it. */
+  typing: (conversationId: string) =>
+    request<{ ok: boolean }>(`/api/team/conversations/${conversationId}/typing`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
 
   // ── END-TO-END ENCRYPTION (workspace channel keys) ──
   keys: () => request<TeamKeysPayload>('/api/team/keys'),

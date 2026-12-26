@@ -16,8 +16,8 @@ const regimes: Array<[string, string, string]> = [
   ],
   [
     'Team channels',
-    'Sealed at rest, manager-governed',
-    'A workspace needs enforceable retention and member removal, which a per-device E2EE model cannot provide. Team message bodies are sealed with the deployment key, so the operator with that key could read them. We say this plainly instead of borrowing the word "encrypted".',
+    'End-to-end encrypted (epoch keys)',
+    'Every workspace channel is sealed under a channel key that exists only on member devices; the server stores ciphertext only. Removing or suspending a member rotates to a new key epoch they never receive. The manager provisions members and controls key epochs — but can never read message content.',
   ],
   [
     'Calls',
@@ -38,7 +38,7 @@ export default function SecurityPage() {
   return (
     <LegalLayout
       title="Security model"
-      updated="22 December 2026"
+      updated="26 December 2026"
       intro="A privacy claim is only worth the mechanism behind it. This page is the mechanism: what is encrypted and where, what the server can still see, how sessions end, and what the vault refuses on its own — followed by the claims we deliberately do not make."
     >
       <LegalSection heading="Two encryption regimes, named honestly">
@@ -56,10 +56,11 @@ export default function SecurityPage() {
           ))}
         </div>
         <p>
-          The split exists because the two products have different jobs. A personal conversation has no
-          administrator; a workspace has exactly one, and giving that manager retention and removal powers
-          means giving them a key. Pretending both are equally end-to-end encrypted would be marketing, not
-          engineering.
+          Both regimes are end-to-end encrypted — with different key designs, named honestly. A personal
+          conversation uses per-pair session ratchets with no administrator at all. A workspace has exactly
+          one manager who provisions members and controls key epochs, so removal and suspension are enforced
+          by ROTATING the channel key (the removed member&apos;s device key becomes useless) rather than by
+          the server reading anything. In both regimes the server stores ciphertext only.
         </p>
       </LegalSection>
 
@@ -139,12 +140,38 @@ export default function SecurityPage() {
         </p>
       </LegalSection>
 
+      <LegalSection heading="Independent audits">
+        <div className="space-y-3">
+          {[
+            [
+              'Round 1 — 2026-12-26',
+              '21 findings · high/medium fixed same day',
+              'Zero-context independent auditor over the vault, auth, relay and team surfaces. All 21 findings and the maintainer triage are published verbatim in docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md.',
+            ],
+            [
+              'Round 2 — 2026-12-26',
+              '9 findings · 7 fixed, 2 documented tradeoffs',
+              'Second zero-context auditor over the new message-edit, password-change and team key-rotation code. The one High (vault re-seal on password change) was fixed and re-verified end-to-end the same day. Reports: docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26-ROUND2.md (+ FULL for the unabridged output).',
+            ],
+          ].map(([title, badge, detail]) => (
+            <div key={title} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <p className="text-[14px] font-extrabold text-[#18232f]">{title}</p>
+                <p className="rounded-full bg-[#0078fc]/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#0078fc]">
+                  {badge}
+                </p>
+              </div>
+              <p className="mt-2 text-[13.5px] leading-relaxed text-[#3c445e]">{detail}</p>
+            </div>
+          ))}
+        </div>
+      </LegalSection>
+
       <LegalSection heading="What we do not claim">
         <ul className="list-disc space-y-2 pl-5">
-          <li>No independent third-party security audit has been completed. Nothing here should be read as one.</li>
-          <li>This is not Signal-equivalent security, and the protocol has not been formally verified.</li>
-          <li>Team channels are not end-to-end encrypted — see the first section.</li>
-          <li>There is no warrant canary, no reproducible-build guarantee and no claim about jurisdiction.</li>
+          <li>Two independent code audits exist (see above), but this is not a formal certification, and the protocol has not been formally verified.</li>
+          <li>This is not Signal-equivalent security.</li>
+          <li>There is no warrant canary and no claim about jurisdiction; the deployment ships reproducible-build instructions (docs/REPRODUCIBLE-BUILDS.md) instead.</li>
           <li>Features described here are only as good as the tests that exercise them; the suites are listed in the repository README.</li>
         </ul>
       </LegalSection>

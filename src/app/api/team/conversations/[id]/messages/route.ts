@@ -34,11 +34,21 @@ import {
   assertConversationMembership,
   requireTeamMember,
 } from '@/lib/teams'
-import type { TeamMessageDTO } from '@/lib/team-contracts'
+import type { TeamMessageDTO, TeamTypingDTO } from '@/lib/team-contracts'
 
 const MAX_BODY_CHARS = 8_000
 const PURGE_THROTTLE_MS = 60_000
 let lastPurgeAt = 0
+
+// ── Typing beacons ──
+// A beacon is only interesting for 5s; older entries are pruned here
+// opportunistically so the map never grows without bound.
+const TYPING_WINDOW_MS = 5_000
+// conversationId → (memberId → last beacon ts). The typing POST route
+// writes it; this GET reads it. Cached on globalThis so a dev-server
+// reload (and the two route modules sharing it) see one live map.
+const typingStore = ((globalThis as { __teamTyping?: Map<string, Map<string, number>> }).__teamTyping ??=
+  new Map<string, Map<string, number>>())
 
 async function purgeExpired(teamId: string): Promise<void> {
   const now = Date.now()
@@ -106,7 +116,47 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       include: { sender: { select: { displayName: true, username: true } } },
     })
     rows.reverse()
-    return NextResponse.json({ messages: rows.map((r) => toDTO(r, team.slug)) })
+
+    // Typing beacons: everyone in this conversation whose beacon is younger
+    // than 5s, excluding the caller (they know they are typing). Stale
+    // entries are pruned opportunistically, and the inner map is dropped
+    // once empty so the outer map cannot grow without bound.
+    const typing: TeamTypingDTO[] = []
+    const typers = typingStore.get(id)
+    if (typers && typers.size > 0) {
+      const now = Date.now()
+      const fresh: Array<[string, number]> = []
+      for (const [typerId, ts] of typers) {
+        if (now - ts > TYPING_WINDOW_MS) typers.delete(typerId)
+        else if (typerId !== member.id) fresh.push([typerId, ts])
+      }
+      if (typers.size === 0) typingStore.delete(id)
+      // Freshest beacon first, so the label leads with who typed last.
+      fresh.sort((a, b) => b[1] - a[1])
+      if (fresh.length > 0) {
+        const typerRows = await db.teamMember.findMany({
+          where: { id: { in: fresh.map(([typerId]) => typerId) }, teamId: team.id },
+          select: { id: true, displayName: true },
+        })
+        const namesById = new Map(typerRows.map((row) => [row.id, row.displayName]))
+        for (const [typerId] of fresh) {
+          const displayName = namesById.get(typerId)
+          if (displayName !== undefined) typing.push({ memberId: typerId, displayName })
+        }
+      }
+    }
+
+    const res = NextResponse.json({
+      messages: rows.map((r) => toDTO(r, team.slug)),
+      // Clients must notice a rotation immediately: an open tab that keeps
+      // sealing under a stale epoch sends messages the post-rotation members
+      // can never open.
+      currentEpoch: team.currentKeyEpoch,
+      typing,
+    })
+    // Private authenticated payloads (audit ISA2-005).
+    res.headers.set('Cache-Control', 'no-store')
+    return res
   } catch (err) {
     return errorResponse(err)
   }

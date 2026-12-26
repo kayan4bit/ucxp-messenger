@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   Card,
@@ -13,10 +13,12 @@ import {
   inputClass,
 } from '@/components/team/team-shell'
 import { teamApi, TeamApiError } from '@/lib/team-api'
+import { useI18n } from '@/lib/i18n'
 import type { TeamDTO, TeamMemberDTO } from '@/lib/team-contracts'
 import {
   issueMemberKeys,
   recalledTeamPassword,
+  rememberTeamPassword,
   unlockTeamWorkspace,
 } from '@/lib/team-crypto-client'
 
@@ -39,6 +41,7 @@ interface AuditEvent {
 
 export default function TeamConsolePage() {
   const router = useRouter()
+  const { t } = useI18n()
   const [team, setTeam] = useState<TeamDTO | null>(null)
   const [me, setMe] = useState<TeamMemberDTO | null>(null)
   const [members, setMembers] = useState<TeamMemberDTO[]>([])
@@ -52,16 +55,41 @@ export default function TeamConsolePage() {
   const [newDisplayName, setNewDisplayName] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [activateNow, setActivateNow] = useState(false)
+  // Client-side roster filter (handle or display name, case-insensitive).
+  const [memberFilter, setMemberFilter] = useState('')
   // ── END-TO-END ENCRYPTION status (manager view) ──
   const [e2eeEpoch, setE2eeEpoch] = useState(0)
   const [e2eePending, setE2eePending] = useState(0)
   const [e2eeError, setE2eeError] = useState<string | null>(null)
+  const [unlocked, setUnlocked] = useState(false)
+  const [unlockPw, setUnlockPw] = useState('')
+  const [unlocking, setUnlocking] = useState(false)
+  const [unlockNotice, setUnlockNotice] = useState<string | null>(null)
+  // Inline "reset access" flow (replaces window.prompt — blocked inside
+  // embedded webviews, no i18n, no validation).
+  const [resetTarget, setResetTarget] = useState<TeamMemberDTO | null>(null)
+  const [resetPw, setResetPw] = useState('')
 
   const [retention, setRetention] = useState('0')
   const [defaultTtl, setDefaultTtl] = useState('0')
   const [maxMembers, setMaxMembers] = useState('50')
   const [requireApproval, setRequireApproval] = useState(true)
   const [allowChannels, setAllowChannels] = useState(false)
+
+  // Derived over `members` (never a copied list) — a roster reload simply
+  // re-derives it, so the filter and the console's refreshes cannot fight.
+  const memberQuery = memberFilter.trim().toLowerCase()
+  const visibleMembers = useMemo(
+    () =>
+      memberQuery
+        ? members.filter(
+            (member) =>
+              member.handle.toLowerCase().includes(memberQuery) ||
+              member.displayName.toLowerCase().includes(memberQuery),
+          )
+        : members,
+    [members, memberQuery],
+  )
 
   const load = useCallback(async () => {
     try {
@@ -86,26 +114,58 @@ export default function TeamConsolePage() {
         router.replace('/team/signin')
         return
       }
-      setError(err instanceof TeamApiError ? err.message : 'COULD NOT LOAD THE CONSOLE')
+      setError(err instanceof TeamApiError ? err.message : t('team.loadConsoleFailed'))
     } finally {
       setLoading(false)
     }
   }, [router])
 
   // Unlock the workspace right after the console loads: this is what
-  // creates epoch 1 on a fresh team and rotates after a member removal.
-  const unlock = useCallback(async () => {
-    const pw = recalledTeamPassword()
-    if (!pw) return
+  // creates epoch 1 on a fresh team, fills late-joiner wraps and rotates
+  // after a removal/suspension. With a remembered password it happens
+  // automatically; otherwise the manager gets the unlock form below — an
+  // E2EE console that silently reports "Off/Pending" with no way to unlock
+  // (e.g. after a browser restart with a live remember-me cookie) leaves
+  // key maintenance permanently dead: no bootstrap, no rotation, and
+  // members provisioned WITHOUT keys.
+  const unlock = useCallback(async (password?: string) => {
+    const pw = password ?? recalledTeamPassword()
+    if (!pw) {
+      // Still surface the TRUE epoch so the card above never lies.
+      void teamApi
+        .keys()
+        .then((k) => setE2eeEpoch(k.currentEpoch))
+        .catch(() => undefined)
+      return
+    }
     try {
       const state = await unlockTeamWorkspace(pw)
       setE2eeEpoch(state.currentEpoch)
       setE2eePending(state.pendingMembers)
       setE2eeError(null)
+      setUnlocked(state.ready)
+      if (state.ready) setUnlockNotice(null)
     } catch (err) {
-      setE2eeError(err instanceof Error ? err.message : 'COULD NOT UNLOCK THE WORKSPACE KEY')
+      setUnlocked(false)
+      setE2eeError(err instanceof Error ? err.message : t('team.unlockKeyFailed'))
     }
   }, [])
+
+  const unlockFormSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (unlockPw.length === 0) return
+    setUnlocking(true)
+    setUnlockNotice(t('team.unlocking'))
+    try {
+      // rememberTeamPassword persists it for this tab — subsequent
+      // unlocks (e.g. after each manager action below) reuse it.
+      rememberTeamPassword(unlockPw)
+      await unlock(unlockPw)
+      setUnlockNotice(t('team.workspaceKeyUnlocked'))
+    } finally {
+      setUnlocking(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -133,7 +193,7 @@ export default function TeamConsolePage() {
       // the channel key; an approval hands the key to the new active member.
       await unlock()
     } catch (err) {
-      setError(err instanceof TeamApiError ? err.message : 'ACTION FAILED')
+      setError(err instanceof TeamApiError ? err.message : t('team.actionFailed'))
     } finally {
       setBusy(false)
     }
@@ -150,7 +210,7 @@ export default function TeamConsolePage() {
             className="h-4 w-4 animate-spin rounded-full"
             style={{ border: '2px solid rgba(255,255,255,0.12)', borderTopColor: '#8f74ff' }}
           />
-          <p className="text-[13px] font-semibold text-white/40">Loading manager console…</p>
+          <p className="text-[13px] font-semibold text-white/40">{t('team.loadingConsole')}</p>
         </div>
       </div>
     )
@@ -165,7 +225,7 @@ export default function TeamConsolePage() {
         <div className="w-full max-w-sm space-y-3">
           {error && <Alert tone="error">{error}</Alert>}
           <Link href="/team/signin" className={buttonPrimary}>
-            Go to team sign-in
+            {t('team.goToSignin')}
           </Link>
         </div>
       </div>
@@ -175,13 +235,12 @@ export default function TeamConsolePage() {
   if (me.role !== 'MANAGER') {
     return (
       <TeamShell team={team} member={me} active="console">
-        <Card title="Manager console" subtitle="This area belongs to the workspace manager.">
+        <Card title={t('team.managerConsole')} subtitle={t('team.managerOnlyArea')}>
           <Alert tone="info">
-            Your role is MEMBER. Member management, credential resets and retention settings are
-            restricted to the single manager of {team.name}.
+            {t('team.memberRoleNotice', { team: team.name })}
           </Alert>
           <Link href="/team/chat" className={`${buttonPrimary} mt-4`}>
-            Open team chat
+            {t('team.openTeamChat')}
           </Link>
         </Card>
       </TeamShell>
@@ -195,11 +254,13 @@ export default function TeamConsolePage() {
         {notice && <Alert tone="ok">{notice}</Alert>}
 
         <Card
-          title="End-to-end encryption"
+          title={t('team.e2ee')}
           subtitle={
             e2eeEpoch > 0
-              ? `On — channel key epoch ${e2eeEpoch}. Messages are sealed on member devices; the server stores ciphertext only.`
-              : 'Off — unlock with your password below to create the channel key and encrypt this workspace.'
+              ? t('team.e2eeOn', { epoch: e2eeEpoch })
+              : unlocked
+                ? t('team.e2eeOffUnlocked')
+                : t('team.e2eeOffLocked')
           }
         >
           <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-white/60">
@@ -207,25 +268,113 @@ export default function TeamConsolePage() {
               className="rounded-full px-2.5 py-1 font-bold"
               style={{ background: e2eeEpoch > 0 ? 'rgba(47,201,141,0.15)' : 'rgba(255,255,255,0.06)', color: e2eeEpoch > 0 ? '#2fc98d' : '#9aa4bb' }}
             >
-              {e2eeEpoch > 0 ? 'E2EE ACTIVE' : 'E2EE PENDING'}
+              {e2eeEpoch > 0 ? t('team.e2eeActiveBadge') : t('team.e2eePendingBadge')}
             </span>
             {e2eeEpoch > 0 && e2eePending > 0 && (
               <span>
-                {e2eePending} member(s) get the key the next time they sign in.
+                {t('team.pendingKeyMembers', { n: e2eePending })}
               </span>
             )}
-            {e2eeEpoch > 0 && e2eePending === 0 && <span>Every active member holds the current key.</span>}
+            {e2eeEpoch > 0 && e2eePending === 0 && <span>{t('team.allMembersHaveKey')}</span>}
             {e2eeError && <span className="text-[#ff7a86]">{e2eeError}</span>}
           </div>
           <p className="mt-2 text-[11.5px] leading-relaxed text-white/40">
-            Removing or suspending a member rotates to a new key they never receive. Manager audit and retention
-            apply to message lifetime and membership — never to message content.
+            {t('team.e2eeRotationNote')}
           </p>
+
+          {e2eeEpoch > 0 && !unlocked && (
+            <div className="mt-4 rounded-2xl bg-[#8f74ff]/[0.06] p-4 ring-1 ring-[#8f74ff]/15">
+              <form className="flex flex-wrap items-center gap-2" onSubmit={unlockFormSubmit}>
+                <input
+                  className={`${inputClass} flex-1`}
+                  type="password"
+                  value={unlockPw}
+                  onChange={(event) => setUnlockPw(event.target.value)}
+                  placeholder={t('team.unlockPwPlaceholder')}
+                  autoComplete="current-password"
+                  aria-label={t('team.teamPassword')}
+                  required
+                />
+                <button type="submit" className={buttonPrimary} disabled={unlocking || unlockPw.length === 0}>
+                  {unlocking ? t('team.unlocking') : t('team.unlockKeyAction')}
+                </button>
+              </form>
+              {unlockNotice && <p className="mt-2 text-[12px] font-medium text-[#c9bcff]">{unlockNotice}</p>}
+            </div>
+          )}
         </Card>
 
+        {resetTarget && (
+          <Card
+            title={t('team.resetAccessTitle', { handle: resetTarget.handle })}
+            subtitle={t('team.resetAccessSubtitle')}
+          >
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const target = resetTarget
+                const next = resetPw.trim()
+                if (!next || next.length < 10) return
+                setResetTarget(null)
+                setResetPw('')
+                void run(
+                  async () => {
+                    const issued = e2eeEpoch > 0 ? await issueMemberKeys(next) : null
+                    const res = await teamApi.patchMember(target.id, { password: next, ...(issued ?? {}) })
+                    setNotice(
+                      t('team.tempPasswordShownOnce', { handle: res.member.handle, password: next }),
+                    )
+                  },
+                  t('team.credentialResetDone', { handle: target.handle }),
+                )
+              }}
+            >
+              <div className="min-w-[240px] flex-1">
+                <Field label={t('team.newTempPassword')} hint={t('team.newTempPasswordHint')}>
+                  <input
+                    className={inputClass}
+                    type="text"
+                    value={resetPw}
+                    onChange={(event) => setResetPw(event.target.value)}
+                    minLength={10}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    required
+                  />
+                </Field>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className={buttonGhost}
+                  onClick={() => {
+                    setResetPw(`${generateTempPassword()}`)
+                  }}
+                >
+                  {t('team.generate')}
+                </button>
+                <button type="submit" className={buttonPrimary} disabled={busy || resetPw.trim().length < 10}>
+                  {t('team.resetNow')}
+                </button>
+                <button
+                  type="button"
+                  className={buttonGhost}
+                  onClick={() => {
+                    setResetTarget(null)
+                    setResetPw('')
+                  }}
+                >
+                  {t('team.cancel')}
+                </button>
+              </div>
+            </form>
+          </Card>
+        )}
+
         <Card
-          title="Provision a member"
-          subtitle={`New accounts sign in as username@${team.slug}. You issue the credential — the member never sets their own initial password.`}
+          title={t('team.provisionMember')}
+          subtitle={t('team.provisionSubtitle', { slug: team.slug })}
         >
           <form
             className="grid gap-3 sm:grid-cols-2"
@@ -249,14 +398,15 @@ export default function TeamConsolePage() {
                 setNewDisplayName('')
                 setNewPassword('')
                 setNotice(
-                  `Temporary password for ${result.member.handle}: ${tempPassword} — copy it now, it is shown once.${
-                    issued ? ' Their encryption key is sealed under it.' : ''
-                  }`,
+                  `${t('team.tempPasswordShownOnce', {
+                    handle: result.member.handle,
+                    password: tempPassword,
+                  })}${issued ? ` ${t('team.tempPasswordKeySealed')}` : ''}`,
                 )
-              }, 'Member provisioned.')
+              }, t('team.memberProvisioned'))
             }}
           >
-            <Field label="Username" hint={`Login will be ${newUsername || 'username'}@${team.slug}`}>
+            <Field label={t('team.usernameLabel')} hint={t('team.loginWillBe', { handle: `${newUsername || 'username'}@${team.slug}` })}>
               <input
                 className={inputClass}
                 value={newUsername}
@@ -266,7 +416,7 @@ export default function TeamConsolePage() {
                 required
               />
             </Field>
-            <Field label="Display name">
+            <Field label={t('team.displayName')}>
               <input
                 className={inputClass}
                 value={newDisplayName}
@@ -274,7 +424,7 @@ export default function TeamConsolePage() {
                 maxLength={32}
               />
             </Field>
-            <Field label="Password (optional)" hint="Leave empty to auto-generate a temporary one">
+            <Field label={t('team.passwordOptional')} hint={t('team.passwordAutoHint')}>
               <input
                 className={inputClass}
                 type="password"
@@ -293,38 +443,55 @@ export default function TeamConsolePage() {
                   onChange={(e) => setActivateNow(e.target.checked)}
                   className="h-4 w-4 rounded border-white/20 bg-white/[0.04] accent-[#8f74ff]"
                 />
-                Activate immediately
+                {t('team.activateImmediately')}
               </label>
               <button type="submit" disabled={busy} className={buttonPrimary}>
-                {busy ? 'Working…' : 'Create member'}
+                {busy ? t('team.working') : t('team.createMember')}
               </button>
             </div>
           </form>
           {team.requireMemberApproval && !activateNow && (
             <p className="mt-3 text-[12px] font-semibold text-[#6f7a95]">
-              Approval is required: the new member stays INVITED until you approve them below.
+              {t('team.approvalRequired')}
             </p>
           )}
         </Card>
 
         <Card
-          title={`Members (${members.length}/${team.maxMembers})`}
-          subtitle="Only you can approve, suspend, reset or remove a member."
+          title={t('team.membersCount', { n: members.length, max: team.maxMembers })}
+          subtitle={t('team.membersOnlyYou')}
         >
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <div className="w-[240px]">
+              <input
+                className={inputClass}
+                value={memberFilter}
+                onChange={(event) => setMemberFilter(event.target.value)}
+                placeholder={t('team.filterMembers')}
+                maxLength={64}
+                aria-label={t('team.filterMembers')}
+              />
+            </div>
+            {memberQuery && (
+              <span className="whitespace-nowrap rounded-full bg-[#8f74ff]/10 px-2.5 py-1 text-[10.5px] font-bold text-[#c9bcff] ring-1 ring-[#8f74ff]/25">
+                {t('team.filterCount', { n: visibleMembers.length, total: members.length })}
+              </span>
+            )}
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-left text-[13px]">
               <thead>
                 <tr className="text-[10.5px] uppercase tracking-[0.14em] text-white/30">
-                  <th className="pb-3 font-semibold">Handle</th>
-                  <th className="pb-3 font-semibold">Name</th>
-                  <th className="pb-3 font-semibold">Role</th>
-                  <th className="pb-3 font-semibold">Status</th>
-                  <th className="pb-3 font-semibold">Last sign-in</th>
-                  <th className="pb-3 text-right font-semibold">Actions</th>
+                  <th className="pb-3 font-semibold">{t('team.thHandle')}</th>
+                  <th className="pb-3 font-semibold">{t('team.thName')}</th>
+                  <th className="pb-3 font-semibold">{t('team.thRole')}</th>
+                  <th className="pb-3 font-semibold">{t('team.thStatus')}</th>
+                  <th className="pb-3 font-semibold">{t('team.thLastLogin')}</th>
+                  <th className="pb-3 text-right font-semibold">{t('team.thActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.05]">
-                {members.map((member) => (
+                {visibleMembers.map((member) => (
                   <tr key={member.id} className="align-middle transition-colors duration-150 hover:bg-white/[0.02]">
                     <td className="py-3 font-semibold text-white/95">{member.handle}</td>
                     <td className="py-3 text-white/55">{member.displayName}</td>
@@ -374,11 +541,11 @@ export default function TeamConsolePage() {
                             onClick={() =>
                               void run(
                                 () => teamApi.patchMember(member.id, { status: 'ACTIVE' }),
-                                `${member.handle} approved.`,
+                                t('team.approved', { handle: member.handle }),
                               )
                             }
                           >
-                            Approve
+                            {t('team.approveAction')}
                           </button>
                         )}
                         {member.status === 'ACTIVE' && member.role !== 'MANAGER' && (
@@ -389,11 +556,11 @@ export default function TeamConsolePage() {
                             onClick={() =>
                               void run(
                                 () => teamApi.patchMember(member.id, { status: 'SUSPENDED' }),
-                                `${member.handle} suspended.`,
+                                t('team.suspended', { handle: member.handle }),
                               )
                             }
                           >
-                            Suspend
+                            {t('team.suspendAction')}
                           </button>
                         )}
                         {member.status === 'SUSPENDED' && (
@@ -404,11 +571,11 @@ export default function TeamConsolePage() {
                             onClick={() =>
                               void run(
                                 () => teamApi.patchMember(member.id, { status: 'ACTIVE' }),
-                                `${member.handle} reactivated.`,
+                                t('team.reactivated', { handle: member.handle }),
                               )
                             }
                           >
-                            Reactivate
+                            {t('team.reactivateAction')}
                           </button>
                         )}
                         <button
@@ -416,21 +583,12 @@ export default function TeamConsolePage() {
                           disabled={busy}
                           className={buttonGhost}
                           onClick={() => {
-                            const next = window.prompt(
-                              `New password for ${member.handle} (min 10 chars). Their encryption key is re-sealed under it.`,
-                            )
-                            if (!next) return
-                            void run(
-                              async () => {
-                                const issued = e2eeEpoch > 0 ? await issueMemberKeys(next) : null
-                                const res = await teamApi.patchMember(member.id, { password: next, ...(issued ?? {}) })
-                                setNotice(`Temporary password for ${res.member.handle}: ${next} — copy it now, it is shown once.`)
-                              },
-                              `Credential reset for ${member.handle} — all their sessions were revoked.`,
-                            )
+                            setResetTarget(member)
+                            setResetPw('')
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
                           }}
                         >
-                          Reset access
+                          {t('team.resetAccess')}
                         </button>
                         {member.role !== 'MANAGER' && (
                           <>
@@ -439,32 +597,32 @@ export default function TeamConsolePage() {
                               disabled={busy}
                               className={buttonGhost}
                               onClick={() => {
-                                if (!window.confirm(`Make ${member.handle} the single manager? You become a MEMBER.`)) {
+                                if (!window.confirm(t('team.transferConfirm', { handle: member.handle }))) {
                                   return
                                 }
                                 void run(
                                   () => teamApi.transfer(member.id),
-                                  `Ownership transferred to ${member.handle}.`,
+                                  t('team.transferDone', { handle: member.handle }),
                                 )
                               }}
                             >
-                              Make manager
+                              {t('team.makeManager')}
                             </button>
                             <button
                               type="button"
                               disabled={busy}
                               className={buttonGhost}
                               onClick={() => {
-                                if (!window.confirm(`Remove ${member.handle} from ${team.name}? Their sessions end immediately.`)) {
+                                if (!window.confirm(t('team.removeConfirm', { handle: member.handle, team: team.name }))) {
                                   return
                                 }
                                 void run(
                                   () => teamApi.removeMember(member.id),
-                                  `${member.handle} removed.`,
+                                  t('team.removed', { handle: member.handle }),
                                 )
                               }}
                             >
-                              Remove
+                              {t('team.removeAction')}
                             </button>
                           </>
                         )}
@@ -478,7 +636,7 @@ export default function TeamConsolePage() {
         </Card>
 
         <div className="grid gap-5 lg:grid-cols-2">
-          <Card title="Retention & security" subtitle="Applies to every new team message.">
+          <Card title={t('team.retentionSecurity')} subtitle={t('team.retentionHint')}>
             <form
               className="space-y-3"
               onSubmit={(event) => {
@@ -492,12 +650,12 @@ export default function TeamConsolePage() {
                       requireMemberApproval: requireApproval,
                       allowMemberChannelCreate: allowChannels,
                     }),
-                  'Team settings saved.',
+                  t('team.settingsSaved'),
                 )
               }}
             >
               <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Retention (days)" hint="0 = keep forever">
+                <Field label={t('team.retentionDays')} hint={t('team.retentionZeroHint')}>
                   <input
                     className={inputClass}
                     type="number"
@@ -507,7 +665,7 @@ export default function TeamConsolePage() {
                     onChange={(e) => setRetention(e.target.value)}
                   />
                 </Field>
-                <Field label="Default TTL (s)" hint="0 = off">
+                <Field label={t('team.defaultTtl')} hint={t('team.ttlZeroHint')}>
                   <input
                     className={inputClass}
                     type="number"
@@ -517,7 +675,7 @@ export default function TeamConsolePage() {
                     onChange={(e) => setDefaultTtl(e.target.value)}
                   />
                 </Field>
-                <Field label="Max members">
+                <Field label={t('team.maxMembers')}>
                   <input
                     className={inputClass}
                     type="number"
@@ -535,7 +693,7 @@ export default function TeamConsolePage() {
                   onChange={(e) => setRequireApproval(e.target.checked)}
                   className="h-4 w-4 rounded border-white/20 bg-white/[0.04] accent-[#8f74ff]"
                 />
-                New members need my approval before they can sign in
+                {t('team.requireApprovalLabel')}
               </label>
               <label className="flex items-center gap-2.5 text-[12.5px] font-medium text-white/60">
                 <input
@@ -544,17 +702,17 @@ export default function TeamConsolePage() {
                   onChange={(e) => setAllowChannels(e.target.checked)}
                   className="h-4 w-4 rounded border-white/20 bg-white/[0.04] accent-[#8f74ff]"
                 />
-                Members may create their own channels
+                {t('team.allowChannelsLabel')}
               </label>
               <button type="submit" disabled={busy} className={buttonPrimary}>
-                Save settings
+                {t('team.saveSettings')}
               </button>
             </form>
           </Card>
 
-          <Card title="Audit trail" subtitle="Manager-visible only.">
+          <Card title={t('team.auditTrail')} subtitle={t('team.auditHint')}>
             {events.length === 0 ? (
-              <p className="text-[12.5px] text-[#6f7a95]">No events yet.</p>
+              <p className="text-[12.5px] text-[#6f7a95]">{t('team.noEvents')}</p>
             ) : (
               <ul className="max-h-72 space-y-2.5 overflow-y-auto pr-1 text-[12.5px]">
                 {events.map((event) => (

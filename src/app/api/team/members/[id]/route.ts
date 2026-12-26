@@ -104,6 +104,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       } else {
         Object.assign(data, { e2eePubKey: null, e2eePrivWrapped: null, e2eePrivSalt: null })
       }
+      // Either way the member's old wraps are now useless (sealed to a key
+      // they no longer hold / will replace at next registration): drop them,
+      // or the manager's "who still needs a wrap" view counts a dead row and
+      // the member is stuck unable to decrypt forever.
+      await db.teamKeyWrap.deleteMany({ where: { memberId: target.id } })
     }
     if (Object.keys(data).length === 0) throw new HttpError(400, 'NOTHING TO UPDATE')
 
@@ -152,7 +157,25 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     if (target.role === 'MANAGER') {
       throw new HttpError(403, 'TRANSFER OWNERSHIP BEFORE REMOVING THE MANAGER')
     }
-    await db.teamMember.delete({ where: { id: target.id } })
+    // Removal must rotate the channel key: the member still HOLDS the
+    // current-epoch key on their device. Their wrap rows cascade away with
+    // the member row, so the normal "non-ACTIVE member still holds the epoch"
+    // check can never fire for removals — persist an explicit rotation flag
+    // instead; the manager's next console unlock bootstraps a fresh epoch
+    // (and clears the flag in the same transaction).
+    const heldWrap = await db.teamKeyWrap.findFirst({
+      where: { teamId: team.id, memberId: target.id, epoch: team.currentKeyEpoch },
+      select: { id: true },
+    })
+    await db.$transaction([
+      ...(team.currentKeyEpoch > 0 && heldWrap
+        ? [db.team.update({ where: { id: team.id }, data: { rotationRequired: true } })]
+        : []),
+      db.teamMember.delete({ where: { id: target.id } }),
+    ])
+    if (team.currentKeyEpoch > 0 && heldWrap) {
+      await logTeamAudit(team.id, manager.id, 'E2EE_ROTATION_REQUIRED', `${target.username}@${team.slug} removed while holding epoch ${team.currentKeyEpoch}`)
+    }
     await logTeamAudit(team.id, manager.id, 'MEMBER_REMOVED', `${target.username}@${team.slug}`)
     await syncTeamFiles(team.id)
     return NextResponse.json({ removed: true })

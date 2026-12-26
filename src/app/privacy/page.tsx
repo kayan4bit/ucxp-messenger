@@ -42,10 +42,11 @@ export default function PrivacyPage() {
           hashes, member status, team sessions, channels, membership and messages.
         </p>
         <p>
-          Team message bodies are encrypted in transit and sealed at rest with the deployment key. They
-          are <strong>not end-to-end encrypted</strong>: the team manager can configure retention, and
-          the operator can technically open stored team message bodies. Do not use a team workspace for
-          content that must remain unreadable to the service operator.
+          Team message bodies are <strong>end-to-end encrypted</strong>: sealed under a workspace
+          channel key that exists only on member devices; we store ciphertext only. The manager configures
+          retention (how long ciphertext is kept) and controls key epochs, but cannot read content.
+          Metadata the server does keep for teams: member handles and display names, channel membership,
+          message sender/timestamp/size, and encrypted member blobs mirrored to Postgres.
         </p>
         <p>
           Team data is never joined to personal-account data. A personal account cannot read, search or

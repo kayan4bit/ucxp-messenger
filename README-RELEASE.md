@@ -1,7 +1,17 @@
-# UCXP Messenger — Complete Release Package
+# UCXP Messenger — Complete Release Package (offline)
 
-This ZIP is the whole product, built live at request time (owner-only download
-from the running app: `GET /api/download/release`):
+The in-app download endpoint (`GET /api/download/release`) was **removed** on
+2026-12-26 (independent audit finding ISA-009: an app route that streams the
+live database and sealed vaults — even owner-gated — is unnecessary risk).
+Bundles are now built **offline on the server**, where the credential-bearing
+files already live:
+
+```bash
+node scripts/make-release-zip.mjs        # → ucxp-source.zip (git HEAD tree)
+node scripts/make-complete-release.mjs  # → download/ucxp-messenger-complete-YYYYMMDD.zip
+```
+
+The complete bundle layout:
 
 ```
 ucxp-messenger-complete-YYYYMMDD.zip
@@ -22,9 +32,9 @@ ucxp-messenger-complete-YYYYMMDD.zip
 
 ## What is inside (honestly)
 
-- **Source**: every git-tracked file at the moment the deployment was
-  packaged — all bug fixes included. The Postgres connection string is NOT in
-  the source (it lives only in the gitignored stage file).
+- **Source**: every git-tracked file at the moment the bundle was built — all
+  bug fixes included. The Postgres connection string is NOT in the source (it
+  lives only in the gitignored stage file).
 - **Database**: the live accounts, conversations (ciphertext only), sessions
   (hashed tokens), moderation records. It contains **scrypt2 password
   hashes** — treat the ZIP as credential material, store it like a secret.
@@ -61,7 +71,7 @@ variable with explanations.
 
 - The E2EE model is unchanged by packaging: the server only ever stores
   ciphertext + sealed blobs; the zip is the same bytes it already had.
-- Never publish this ZIP (it has password hashes). The download route is
-  owner-gated for exactly that reason.
+- Never publish this ZIP (it has password hashes). That is exactly why it is
+  built by offline scripts instead of a download route.
 - Default admin/owner handles are structural (`ucxp`/`ucxpofficial`) — see
   `OWNER_USERNAMES` in `src/lib/auth.ts`.

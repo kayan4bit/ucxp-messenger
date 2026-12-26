@@ -21,6 +21,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { assertBoundedBody, assertSameOrigin, checkRate, errorResponse, HttpError } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { logTeamAudit, requireTeamManager, requireTeamMember } from '@/lib/teams'
+import { syncTeamFiles } from '@/lib/entity-store'
 
 const MAX_JWK = 1_024
 const MAX_WRAP_FIELD = 4_096
@@ -74,11 +75,13 @@ export async function GET(req: NextRequest) {
       .filter((m) => !currentWraps.has(m.id))
       .map((m) => ({ id: m.id, displayName: m.displayName, hasPublicKey: !!m.e2eePubKey }))
     // A removed/suspended member that still holds the current epoch forces a
-    // rotation so they can never read what is sent next.
+    // rotation so they can never read what is sent next. Removals cascade away
+    // the wrap rows, so they persist a flag instead (see members/[id] DELETE).
     const rotationNeeded =
-      team.currentKeyEpoch > 0 && members.some((m) => m.status !== 'ACTIVE' && currentWraps.has(m.id))
+      (team.currentKeyEpoch > 0 && members.some((m) => m.status !== 'ACTIVE' && currentWraps.has(m.id))) ||
+      team.rotationRequired
     const isManager = member.role === 'MANAGER'
-    return NextResponse.json({
+    const res = NextResponse.json({
       currentEpoch: team.currentKeyEpoch,
       role: member.role,
       memberId: member.id,
@@ -92,6 +95,9 @@ export async function GET(req: NextRequest) {
         ? members.map((m) => ({ id: m.id, displayName: m.displayName, status: m.status, hasPublicKey: !!m.e2eePubKey }))
         : [],
     })
+    // Sealed-key material leaves the server no-cache every time.
+    res.headers.set('Cache-Control', 'no-store')
+    return res
   } catch (err) {
     return errorResponse(err)
   }
@@ -106,7 +112,7 @@ export async function POST(req: NextRequest) {
     const action = typeof body.action === 'string' ? body.action : ''
 
     if (action === 'register') {
-      const { member } = await requireTeamMember(req)
+      const { member, team } = await requireTeamMember(req)
       if (!checkRate(`team-key-reg:${member.id}`, 20, 60 * 60 * 1000)) throw new HttpError(429, 'RATE LIMITED')
       const pubKey = body.pubKey
       const privWrapped = body.privWrapped
@@ -115,10 +121,19 @@ export async function POST(req: NextRequest) {
       if (typeof privSalt !== 'string' || !/^[A-Za-z0-9+/=]{16,64}$/.test(privSalt)) {
         throw new HttpError(400, 'KEY SALT INVALID')
       }
+      // Replacing a key pair orphans every existing wrap (they are sealed to
+      // the OLD public key and can never be opened again). Drop them so the
+      // member shows up as "lacking the current epoch" and the manager
+      // re-wraps for the new key — otherwise they are stuck unreadable forever.
+      if (member.e2eePubKey && member.e2eePubKey !== pubKey) {
+        await db.teamKeyWrap.deleteMany({ where: { memberId: member.id } })
+      }
       await db.teamMember.update({
         where: { id: member.id },
         data: { e2eePubKey: pubKey, e2eePrivWrapped: privWrapped, e2eePrivSalt: privSalt },
       })
+      // First-device registration is a vault-visible member change too.
+      await syncTeamFiles(team.id).catch(() => undefined)
       return NextResponse.json({ ok: true })
     }
 
@@ -160,14 +175,29 @@ export async function POST(req: NextRequest) {
               ct: w.ct as string,
             })),
           }),
-          db.team.update({ where: { id: team.id }, data: { currentKeyEpoch: epoch } }),
+          // A fresh epoch is exactly what a pending removal-rotation asked
+          // for — the removed member's wraps were dropped, actives got new
+          // ones, so the flag is satisfied.
+          db.team.update({
+            where: { id: team.id },
+            data: { currentKeyEpoch: epoch, rotationRequired: false },
+          }),
         ])
         await logTeamAudit(team.id, manager.id, 'E2EE_KEY_EPOCH', `epoch ${epoch} sealed to ${wraps.length} member(s)`)
+        // Mirror the new epoch (and the cleared rotation flag) into the vault.
+        await syncTeamFiles(team.id).catch(() => undefined)
         return NextResponse.json({ ok: true, epoch })
       }
 
       // action === 'wrap' — late joiner for the CURRENT epoch
       if (team.currentKeyEpoch === 0) throw new HttpError(409, 'WORKSPACE NOT YET ENCRYPTED — BOOTSTRAP FIRST')
+      // ROTATION PENDING (audit ISA2-003): a removed member still holds this
+      // epoch; handing it to a late joiner extends the compromised window.
+      // The manager must bootstrap the next epoch first — then everyone
+      // (including the late joiner) gets the fresh key.
+      if (team.rotationRequired) {
+        throw new HttpError(409, 'ROTATION PENDING — BOOTSTRAP THE NEW EPOCH FIRST')
+      }
       const memberId = typeof body.memberId === 'string' ? body.memberId : ''
       if (!validJwk(body.ephPub) || !validB64Field(body.iv) || !validB64Field(body.ct)) {
         throw new HttpError(400, 'WRAP INVALID')
@@ -190,6 +220,7 @@ export async function POST(req: NextRequest) {
         update: { ephPub: body.ephPub as string, iv: body.iv as string, ct: body.ct as string },
       })
       await logTeamAudit(team.id, manager.id, 'E2EE_KEY_GRANTED', `${target.displayName} → epoch ${team.currentKeyEpoch}`)
+      await syncTeamFiles(team.id).catch(() => undefined)
       return NextResponse.json({ ok: true, epoch: team.currentKeyEpoch })
     }
 
