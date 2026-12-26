@@ -74,6 +74,9 @@ db/sync/watchdog.lock
 /databases/
 /upload/
 /download/
+# Served release copies contain the database, vault and the owner-supplied
+# Postgres credential — they must never enter git.
+/public/release/
 # Local database backups carry the at-rest key + sync token next to the db
 # (independent audit ISA-012) — never commit them.
 /backups/

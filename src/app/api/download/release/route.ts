@@ -115,7 +115,13 @@ export async function GET(req: NextRequest) {
     for (const e of vaultEntries) entries.push({ name: `vault/${e.name}`, data: e.data })
 
     // ── 4. agent + restore documentation ──
-    for (const doc of ['AGENTS.md', 'README-RELEASE.md', '.env.example']) {
+    const docs = [
+      'AGENTS.md', 'README-RELEASE.md', '.env.example', 'SECURITY.md',
+      'docs/TEAMS-E2EE.md', 'docs/MULTI-DEVICE-KEYS.md', 'docs/METADATA-PROTECTION.md',
+      'docs/REPRODUCIBLE-BUILDS.md', 'docs/GITHUB-VAULT-EXPOSURE.md', 'docs/MOBILE-RELEASE.md',
+      'docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md',
+    ]
+    for (const doc of docs) {
       const p = join(root, doc)
       if (existsSync(p)) entries.push({ name: doc, data: readFileSync(p) })
     }
