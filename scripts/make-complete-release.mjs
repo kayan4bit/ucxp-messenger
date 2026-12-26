@@ -68,8 +68,16 @@ const vault = []
 collectDir(join(root, 'data'), '', vault)
 for (const e of vault) entries.push({ name: `vault/${e.name}`, data: e.data })
 
-// 4. docs
-for (const doc of ['AGENTS.md', 'README-RELEASE.md', '.env.example']) {
+// 4. docs — the full operator + security set
+const docs = [
+  'AGENTS.md', 'README-RELEASE.md', '.env.example', 'SECURITY.md',
+  'docs/TEAMS-E2EE.md', 'docs/MULTI-DEVICE-KEYS.md', 'docs/METADATA-PROTECTION.md',
+  'docs/REPRODUCIBLE-BUILDS.md', 'docs/GITHUB-VAULT-EXPOSURE.md', 'docs/MOBILE-RELEASE.md',
+  'docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26.md',
+  // owner-supplied (transient, present only when built from the owner's machine)
+  'POSTGRES-CONNECTION.txt',
+]
+for (const doc of docs) {
   const p = join(root, doc)
   if (existsSync(p)) entries.push({ name: doc, data: readFileSync(p) })
 }
