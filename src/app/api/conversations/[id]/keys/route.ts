@@ -51,6 +51,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       forUserId: k.forUserId,
       wrappedKey: k.wrappedKey,
       iv: k.iv,
+      pqCt: k.pqCt,
       keyVersion: k.keyVersion,
       createdAt: k.createdAt.toISOString(),
     }))
@@ -91,6 +92,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       wrappedKey: string
       iv: string
       keyVersion: number
+      pqCt: string | null
     }> = []
     for (const k of body.keys) {
       if (!k || typeof k.forUserId !== 'string' || !isB64ish(k.wrappedKey) || !isB64ish(k.iv)) {
@@ -100,6 +102,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // ~64-200 base64 chars; iv is 16 chars).
       if (k.wrappedKey.length > 4096 || k.iv.length > 64) {
         throw new HttpError(413, 'KEY ENTRY TOO LARGE')
+      }
+      // POST-QUANTUM HYBRID: optional ML-KEM ciphertext (base64, exactly
+      // 1568 bytes → 2092 b64 chars). Validated strictly; NULL keeps the
+      // wrap classical-only (legacy clients / PQ-less recipients).
+      let pqCt: string | null = null
+      if (k.pqCt !== undefined && k.pqCt !== null) {
+        if (typeof k.pqCt !== 'string' || !isB64ish(k.pqCt) || k.pqCt.length !== 2092) {
+          throw new HttpError(400, 'INVALID PQ CIPHERTEXT')
+        }
+        pqCt = k.pqCt
       }
       let keyVersion = 1
       if (k.keyVersion !== undefined && k.keyVersion !== null) {
@@ -116,6 +128,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         wrappedKey: k.wrappedKey,
         iv: k.iv,
         keyVersion,
+        pqCt,
       })
     }
 
@@ -183,6 +196,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             wrappedKey: e.wrappedKey,
             iv: e.iv,
             keyVersion: e.keyVersion,
+            pqCt: e.pqCt,
           },
           update: {
             wrappedKey: e.wrappedKey,

@@ -28,6 +28,10 @@ import { toB64, fromB64, utf8ToBytes, bytesToUtf8 } from './core'
 export interface Vault {
   identityPrivJwk: ErJWK
   signingPrivJwk: ErJWK
+  /** Post-quantum ML-KEM-1024 halves (vault v2). Absent on pre-PQ vaults —
+   *  the account can publish a PQ key later via the settings upgrade. */
+  pqPub?: { k: string; pk: string } | null
+  pqPriv?: { k: string; sk: string } | null
   userId?: string
   savedAt: number
 }
@@ -50,6 +54,9 @@ const VERIFIED_KEY = 'erkama.verified'
 interface SealedPayload {
   identityPrivJwk: ErJWK
   signingPrivJwk: ErJWK
+  /** Vault v2: PQ halves ride inside the same sealed envelope. */
+  pqPub?: { k: string; pk: string } | null
+  pqPriv?: { k: string; sk: string } | null
 }
 
 interface BlobEnvelope {
@@ -104,12 +111,18 @@ export async function packVault(
   identityPrivJwk: ErJWK,
   signingPrivJwk: ErJWK,
   password: string,
+  pq?: { pub: { k: string; pk: string } | null; priv: { k: string; sk: string } | null },
 ): Promise<{ blob: string; salt: string }> {
   const subtle = getSubtle()
   const salt = toB64(randomBytes(SALT_BYTES))
   const key = await deriveVaultKey(password, salt, PBKDF2_ITERATIONS)
   const iv = randomBytes(IV_BYTES)
-  const payload: SealedPayload = { identityPrivJwk, signingPrivJwk }
+  const payload: SealedPayload = {
+    identityPrivJwk,
+    signingPrivJwk,
+    pqPub: pq?.pub ?? null,
+    pqPriv: pq?.priv ?? null,
+  }
   // SECURITY (audit F-13): {v, iters} are GCM AAD — a server-side attacker
   // can no longer tamper with the KDF parameters without breaking the tag.
   const aad = bs(utf8ToBytes(`${BLOB_VERSION}|${PBKDF2_ITERATIONS}`))
@@ -161,6 +174,8 @@ export async function unpackVault(blob: string, salt: string, password: string):
   return {
     identityPrivJwk: payload.identityPrivJwk,
     signingPrivJwk: payload.signingPrivJwk,
+    pqPub: payload.pqPub ?? null,
+    pqPriv: payload.pqPriv ?? null,
     savedAt: Date.now(),
   }
 }

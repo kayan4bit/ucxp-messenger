@@ -7,6 +7,12 @@
 import type {
   AuthPayload,
   ConversationDTO,
+  RecoveryStatusPayload,
+  ResetConfirmBody,
+  ResetRequestResponse,
+  ResetRequestBody,
+  SaveRecoveryBody,
+  DuressArmBody,
   CreateConversationBody,
   CreateKeyBackupBody,
   DeleteMessageResponse,
@@ -176,6 +182,43 @@ export const api = {
     request<AuthPayload>('/api/auth/totp', {
       method: 'POST',
       body: JSON.stringify({ action: 'verify-login', loginToken, code, rememberMe }),
+    }),
+
+  // ── ZERO-KNOWLEDGE RECOVERY / PASSWORD RESET ──
+  /** Public: the sealed kit wrap + salts for a username (no phrase ever
+   *  crosses the wire — only client-derived fingerprints do). */
+  recoveryStatus: (username: string) =>
+    request<RecoveryStatusPayload>(
+      `/api/auth/recovery?username=${encodeURIComponent(username)}`,
+    ),
+  /** Step 1 — prove possession of the phrase, mint a single-use token. */
+  resetRequest: (body: ResetRequestBody) =>
+    request<ResetRequestResponse>('/api/auth/reset', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'request', ...body }),
+    }),
+  /** Step 2 — consume the token, rotate password + vault, sign in. */
+  resetConfirm: (body: ResetConfirmBody, rememberMe?: boolean) =>
+    request<AuthPayload>('/api/auth/reset', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'confirm', ...body, rememberMe }),
+    }),
+  /** Authenticated: save / rotate the recovery kit (+ optional PQ key). */
+  saveRecoveryKit: (body: SaveRecoveryBody) =>
+    request<{ savedAt: string; pqPublished: boolean }>('/api/account/recovery', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  /** Authenticated: arm / disarm the duress PIN (zero-knowledge). */
+  duressArm: (body: DuressArmBody) =>
+    request<{ armed: boolean }>('/api/account/duress', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'arm', ...body }),
+    }),
+  duressDisarm: () =>
+    request<{ armed: boolean }>('/api/account/duress', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'disarm' }),
     }),
 
   // contacts (personal address book — own DB rows per user)

@@ -120,6 +120,9 @@ export interface PublicUser {
   avatar: string | null
   publicIdentityKey: ErJWK
   signingPublicKey: ErJWK
+  /** Post-quantum public key (ML-KEM-1024) — JSON {k:'ml-kem-1024',pk} or null
+   *  when the account has not upgraded yet. Peers use it for hybrid wraps. */
+  pqPublicKey?: { k: string; pk: string } | null
   createdAt: string
   lastSeenAt: string | null
   /** Moderation state (additive) — always present on auth payloads / profiles. */
@@ -232,6 +235,9 @@ export interface WrappedKeyDTO {
   forUserId: string
   wrappedKey: string
   iv: string
+  /** ML-KEM-1024 ciphertext when this wrap is POST-QUANTUM HYBRID
+  *  (KEK = HKDF(ECDH_ss || ML-KEM_ss)). null = classical-only legacy wrap. */
+  pqCt?: string | null
   keyVersion: number
   createdAt: string
 }
@@ -307,6 +313,9 @@ export interface RegisterBody {
   signingPublicKey: ErJWK
   vaultBlob: string
   vaultSalt: string
+  /** Post-quantum ML-KEM-1024 public half (JSON {k:'ml-kem-1024',pk:base64}).
+  *  The private half travels only inside the sealed vaultBlob. */
+  pqPublicKey?: string
   /** Optional device fingerprint token — registrations from a device with an
    *  ACTIVE BanRecord are blocked (ban enforcement survives deletion). */
   deviceToken?: string
@@ -320,6 +329,60 @@ export interface LoginBody {
   rememberMe?: boolean
   /** Optional device fingerprint token — stored on the session row. */
   deviceToken?: string
+}
+
+// ── ZERO-KNOWLEDGE RECOVERY / RESET ──────────────────────────
+
+/** GET /api/auth/recovery?username=… — the public reset surface. */
+export interface RecoveryStatusPayload {
+  hasRecovery: boolean
+  /** Sealed key-bundle wrap the client unseals WITH the phrase. */
+  wrapBlob?: string
+  wrapSalt?: string
+  /** Salt for the verifier derivation the client recomputes. */
+  verifierSalt?: string
+}
+
+/** POST /api/auth/reset {action:'request'} body + response. */
+export interface ResetRequestBody {
+  username: string
+  /** Hex fingerprint of PBKDF2(phrase, verifierSalt) — proof of possession. */
+  proof: string
+}
+export interface ResetRequestResponse {
+  token: string
+  expiresInSec: number
+}
+
+/** POST /api/auth/reset {action:'confirm'} — completes the reset. */
+export interface ResetConfirmBody {
+  username: string
+  token: string
+  password: string
+  vaultBlob: string
+  vaultSalt: string
+  /** PQ public key to (re)publish with the reset (JSON string). */
+  pqPublicKey?: string
+}
+
+/** POST /api/account/recovery — save the kit (authenticated). */
+export interface SaveRecoveryBody {
+  recoveryWrapBlob: string
+  recoveryWrapSalt: string
+  recoveryVerifier: string
+  recoveryVerifierSalt: string
+  /** Optional: publish / rotate the PQ public key with the same request. */
+  pqPublicKey?: string
+}
+
+/** POST /api/account/duress {action:'arm'} — zero-knowledge PIN verifier. */
+export interface DuressArmBody {
+  verifier: string
+  salt: string
+}
+export interface DuressFireBody {
+  username: string
+  proof: string
 }
 
 /** Identity re-provisioning: fresh E2EE keys + vault sealed with the login
@@ -484,6 +547,8 @@ export interface PostKeysBody {
     wrappedKey: string
     iv: string
     keyVersion?: number
+    /** Optional ML-KEM-1024 ciphertext (hybrid wraps only). */
+    pqCt?: string
   }>
 }
 

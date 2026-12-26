@@ -571,6 +571,35 @@ export function validateAvatarDataUrl(av: string): string | null {
   return null
 }
 
+// ── POST-QUANTUM PUBLIC KEY VALIDATION ─────────────────────────
+
+/** Wire shape for the ML-KEM-1024 public half: {k:'ml-kem-1024', pk:base64}.
+ *  pk decodes to exactly 1568 bytes (FIPS 203). Canonicalized through
+ *  JSON round-trip so only the two real fields persist — parity with
+ *  canonPublicJWK. Returns canonical JSON, or null when invalid. */
+export function sanitizePQPublicKey(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null
+  if (raw.length > 4_096) return null
+  try {
+    const v = JSON.parse(raw) as { k?: unknown; pk?: unknown }
+    if (v.k !== 'ml-kem-1024' || typeof v.pk !== 'string') return null
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(v.pk)) return null
+    // ML-KEM-1024 pk = 1568 bytes → base64 ceil(1568/3)*4 = 2088 chars.
+    if (v.pk.length !== 2088) return null
+    return JSON.stringify({ k: 'ml-kem-1024', pk: v.pk })
+  } catch {
+    return null
+  }
+}
+
+/** Parsed form of a stored pqPubKey row (or null when absent/invalid). */
+export function parsePQPublicKeyRow(raw: string | null | undefined): { k: string; pk: string } | null {
+  if (!raw) return null
+  const canonical = sanitizePQPublicKey(raw)
+  if (!canonical) return null
+  return JSON.parse(canonical) as { k: string; pk: string }
+}
+
 // ── BOUNDED BODY GUARD ───────────────────────────────────────
 
 /**
@@ -629,6 +658,9 @@ export function toPublicUser(user: User): PublicUser {
     avatar: user.avatar,
     publicIdentityKey: parseJWK(user.publicIdentityKey),
     signingPublicKey: parseJWK(user.signingPublicKey),
+    // Post-quantum public half (ML-KEM-1024) — null until the account
+    // upgrades. Peers hybrid-wrap room keys to it.
+    pqPublicKey: parsePQPublicKeyRow(user.pqPubKey),
     createdAt: user.createdAt.toISOString(),
     lastSeenAt: lastSeen,
     status: (user.status === 'BANNED' ? 'BANNED' : 'ACTIVE') as UserStatus,

@@ -28,79 +28,130 @@ datasource db {
 // ─────────────────────────────────────────────────────────────
 
 model User {
-  id                String               @id @default(cuid())
+  id                   String               @id @default(cuid())
   /**
    * Public discovery handle (@username) — lowercase [a-z0-9_], unique, nullable for legacy rows.
    * USERNAME-ONLY ACCOUNTS: no email column exists anywhere in the system.
    */
-  username          String?              @unique
-  passwordHash      String // scrypt$salt$hash
-  displayName       String
-  bio               String?
-  accent            String               @default("#D71921") // dot-matrix accent color
+  username             String?              @unique
+  passwordHash         String // scrypt$salt$hash
+  displayName          String
+  bio                  String?
+  accent               String               @default("#D71921") // dot-matrix accent color
   /**
    * Profile picture — a small public data-URL image (≤ 400 KB).
    */
-  avatar            String?
+  avatar               String?
   // Public identity keys (JSON Web Key serialized). ECDH P-256 for encryption, ECDSA P-256 for signing.
-  publicIdentityKey String
-  signingPublicKey  String
+  publicIdentityKey    String
+  signingPublicKey     String
   // SSSS-style encrypted private key backup — AES-GCM blob sealed with a PBKDF2 key derived from the password.
-  vaultBlob         String?
-  vaultSalt         String?
+  vaultBlob            String?
+  vaultSalt            String?
   // Independent passphrase-encrypted key backup the user can save/download.
   // Lets the user ROTATE E2EE keys and later restore them with a passphrase
   // they alone know. Forgotten passphrase = keys unrecoverable (by design).
-  keyBackupBlob     String?
-  keyBackupSalt     String?
-  keyBackupHint     String?
-  keyBackupAt       DateTime?
+  keyBackupBlob        String?
+  keyBackupSalt        String?
+  keyBackupHint        String?
+  keyBackupAt          DateTime?
+  // ── POST-QUANTUM (ML-KEM-1024, FIPS 203) PUBLIC KEY ──
+  // JSON {k:'ml-kem-1024', pk:base64}. The PRIVATE half lives ONLY inside
+  // the user's password-sealed vault + recovery kit — the server never
+  // sees it. Room/session key wraps become HYBRID (ECDH P-256 + ML-KEM):
+  // harvest-now-decrypt-later breaks only if BOTH classical and
+  // post-quantum assumptions fall.
+  pqPubKey             String?
+  // ── ZERO-KNOWLEDGE RECOVERY (24-word BIP-39 recovery kit) ──
+  // recoveryVerifier = SHA-256(PBKDF2-SHA256(phrase, recoveryVerifierSalt))
+  // computed CLIENT-SIDE: the phrase (and every derivation of it that
+  // yields key material) never crosses the wire. The server can VERIFY
+  // possession without any ability to reconstruct the phrase.
+  recoveryVerifier     String?
+  recoveryVerifierSalt String?
+  // The full E2EE key bundle (identity + signing + PQ private keys)
+  // sealed under a key derived from the recovery phrase — the
+  // password-independent second factor of the recovery flow.
+  recoveryWrapBlob     String?
+  recoveryWrapSalt     String?
+  recoveryWrapAt       DateTime?
+  // Brute-force shield on the reset proof path (mirrors failedLoginCount
+  // semantics): 5 wrong proofs → 15-minute lock on recovery attempts.
+  resetFailedCount     Int                  @default(0)
+  resetLockedUntil     DateTime?
+  // ── DURESS PIN (panic wipe) ──
+  // duressVerifier = SHA-256(PBKDF2(pin, duressSalt)), zero-knowledge
+  // (server verifies possession of the PIN without learning it). Entering
+  // the PIN on any sign-in screen revokes every session immediately.
+  duressVerifier       String?
+  duressSalt           String?
   // Brute-force auto-lockdown: 5 failed logins → 15min lock + all sessions
   // revoked (the security monitor's automatic shutdown).
-  failedLoginCount  Int                  @default(0)
-  lockedUntil       DateTime?
+  failedLoginCount     Int                  @default(0)
+  lockedUntil          DateTime?
   // ACCOUNT DURABILITY POLICY: real accounts are PERMANENT and can never be
   // deleted (school-wide deployment). Only test artifacts (isTest=true) may
   // be deleted, and they are purged immediately after use.
-  isTest            Boolean              @default(false)
+  isTest               Boolean              @default(false)
   // JSON: UserSettings (theme, sounds, readReceipts, typingIndicators, presence, glyphPulses, defaultTtl, cipherScope, ipShield, callQuality)
-  settings          String?
-  createdAt         DateTime             @default(now())
-  lastSeenAt        DateTime?
+  settings             String?
+  createdAt            DateTime             @default(now())
+  lastSeenAt           DateTime?
   // ── MODERATION / ban state ──
   // ACTIVE | BANNED. A ban is enforced by the on-device 6/6 verification
   // report + server-side secondary validation (see /api/moderation/report).
-  status            String               @default("ACTIVE")
-  bannedReason      String?
-  bannedAt          DateTime?
+  status               String               @default("ACTIVE")
+  bannedReason         String?
+  bannedAt             DateTime?
   // ── TOTP two-factor (RFC 6238, HMAC-SHA1) ──
   // Secret is stored server-side; login requires password + code when enabled.
-  totpSecret        String?
-  totpEnabled       Boolean              @default(false)
+  totpSecret           String?
+  totpEnabled          Boolean              @default(false)
   /**
    * Set while TOTP is being set up (secret issued, awaiting first code confirmation).
    */
-  totpPending       String?
-  sessions          Session[]
-  matrixLink        MatrixLink?
-  members           ConversationMember[]
-  messages          Message[]            @relation("MessageSender")
-  sentKeys          ConversationKey[]    @relation("fromUser")
-  receivedKeys      ConversationKey[]    @relation("forUser")
-  mediaAssets       MediaAsset[]
-  securityEvents    SecurityEvent[]
-  uploadSessions    UploadSession[]
-  contactsFrom      Contact[]            @relation("contactOwner")
-  contactsTo        Contact[]            @relation("contactTarget")
-  pushSubscriptions PushSubscription[]
-  prekeys           Prekey[]
-  statusPosts       StatusPost[]         @relation("statusAuthor")
-  statusKeysFor     StatusKey[]          @relation("statusKeysFor")
-  privacySetting    PrivacySetting?      @relation("privacyOwner")
-  blocksIssued      BlockRecord[]        @relation("blocker")
-  blocksReceived    BlockRecord[]        @relation("blocked")
-  passkeys          WebAuthnCredential[] @relation("passkeyOwner")
-  profile           Profile?             @relation("profileOwner")
+  totpPending          String?
+  sessions             Session[]
+  matrixLink           MatrixLink?
+  members              ConversationMember[]
+  messages             Message[]            @relation("MessageSender")
+  sentKeys             ConversationKey[]    @relation("fromUser")
+  receivedKeys         ConversationKey[]    @relation("forUser")
+  mediaAssets          MediaAsset[]
+  securityEvents       SecurityEvent[]
+  uploadSessions       UploadSession[]
+  contactsFrom         Contact[]            @relation("contactOwner")
+  contactsTo           Contact[]            @relation("contactTarget")
+  pushSubscriptions    PushSubscription[]
+  prekeys              Prekey[]
+  statusPosts          StatusPost[]         @relation("statusAuthor")
+  statusKeysFor        StatusKey[]          @relation("statusKeysFor")
+  privacySetting       PrivacySetting?      @relation("privacyOwner")
+  blocksIssued         BlockRecord[]        @relation("blocker")
+  blocksReceived       BlockRecord[]        @relation("blocked")
+  passkeys             WebAuthnCredential[] @relation("passkeyOwner")
+  profile              Profile?             @relation("profileOwner")
+  resetTokens          PasswordResetToken[]
+}
+
+// ── ZERO-KNOWLEDGE PASSWORD RESET TOKENS ────────────────────
+// Single-use, short-lived, HASHED-AT-REST receipts minted ONLY after the
+// client proves possession of the 24-word recovery phrase (recoveryVerifier
+// match). The raw token is returned exactly once to the proving client;
+// the server keeps only tokenHash = SHA-256(raw) — a database leak yields
+// nothing usable. Expiry + the per-user lockout counters on User give the
+// brute-force shields the audit required.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // ── X3DH PREKEY BUNDLE (Olm-style async session initiation) ──
@@ -384,6 +435,13 @@ model ConversationKey {
   forUser        User         @relation("forUser", fields: [forUserId], references: [id])
   wrappedKey     String // base64 AES-GCM(group key) wrapped via ECDH(from→for)
   iv             String
+  // ── POST-QUANTUM HYBRID WRAP ──
+  // When the RECIPIENT has published an ML-KEM-1024 key, the KEK is
+  // HKDF(ECDH_ss || ML-KEM_ss) and this column carries the KEM ciphertext
+  // (base64, 1568 bytes for ML-KEM-1024) the recipient decapsulates with
+  // its PQ private key. NULL = legacy classical-only wrap (readable
+  // forever by pre-PQ clients).
+  pqCt           String?
   keyVersion     Int          @default(1)
   createdAt      DateTime     @default(now())
 
@@ -525,6 +583,7 @@ model PrivacySetting {
   /**
    * /**
    * /**
+   * /**
    * /** EVERYONE | CONTACTS | NOBODY — who can find this account in directory search.
    */
   searchVisible Boolean  @default(true)
@@ -556,6 +615,7 @@ model PrivacySetting {
    * Read receipts / typing already exist in UserSettings; mirrored here is NOT done — single source.
    */
   /**
+   * /**
    * /**
    * /**
    * /** Client-only prefs: face-privacy defaults, EXIF policy, PII-guard policy, call fail-closed, etc. (JSON).
@@ -649,9 +709,9 @@ model Profile {
 // is only ever wrapped to the remaining members.
 // ─────────────────────────────────────────────────────────────────────
 model TeamKeyWrap {
-  id        String   @id @default(cuid())
+  id        String     @id @default(cuid())
   teamId    String
-  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  team      Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
   epoch     Int
   memberId  String
   member    TeamMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
@@ -660,7 +720,7 @@ model TeamKeyWrap {
   /// AES-256-GCM iv + ciphertext of the channel key (base64, "iv|ct").
   iv        String
   ct        String
-  createdAt DateTime @default(now())
+  createdAt DateTime   @default(now())
 
   @@unique([teamId, epoch, memberId])
   @@index([teamId, epoch])
@@ -677,6 +737,7 @@ model Team {
 
   // ── team-level retention & security settings (manager-controlled) ──
   /**
+   * /**
    * /**
    * /**
    * /** 0 = keep forever; otherwise messages older than N days are purged.
@@ -701,7 +762,7 @@ model Team {
    * bootstraps, every new message MUST be 'e2ee-v1' ciphertext under an epoch
    * <= this value; plaintext sends are rejected from then on.
    */
-  currentKeyEpoch           Int     @default(0)
+  currentKeyEpoch          Int     @default(0)
   /**
    * Set when a member who holds the CURRENT epoch was REMOVED — their wrap
    * rows cascade away with the member row, so the normal "non-ACTIVE member
@@ -709,7 +770,7 @@ model Team {
    * next unlock bootstraps a fresh epoch (wraps for actives only) and this
    * flag is cleared in the same transaction.
    */
-  rotationRequired          Boolean @default(false)
+  rotationRequired         Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -766,7 +827,7 @@ model TeamMember {
   e2eePrivSalt       String?
 
   sessions      TeamSession[]
-  keyWraps     TeamKeyWrap[]
+  keyWraps      TeamKeyWrap[]
   conversations TeamConversationMember[]
   messages      TeamMessage[]            @relation("TeamMessageSender")
 

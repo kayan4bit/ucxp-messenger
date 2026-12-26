@@ -32,6 +32,18 @@ import {
   type Vault,
 } from '@/lib/e2ee/vault'
 import { loadConvPrefs, saveConvPrefs, EMPTY_PREFS } from '@/lib/conv-prefs'
+import { stripImageMetadata, isImageMime, neutralizeFileName } from '@/lib/e2ee/media'
+import {
+  generatePQKeyPair as pqGenerate,
+  pqEncapsulate,
+  pqDecapsulate,
+  hybridWrapBytesFor,
+  hybridUnwrapBytes,
+  ecdhBitsFor,
+  isValidPQPriv,
+  type PQPub,
+  type PQPriv,
+} from '@/lib/e2ee/pq'
 import { api, ApiError, asConversationList, setAuthToken } from '@/lib/api'
 import { ensurePersistentStorage } from '@/lib/pwa'
 import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs, type ServerPrivacy } from '@/lib/privacy/contracts'
@@ -1043,7 +1055,13 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
 
   async register({ displayName, username, password, rememberMe }) {
     const keys = await e2ee.generateIdentityKeys()
-    const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password)
+    // POST-QUANTUM: a fresh ML-KEM-1024 pair joins the vault payload; only
+    // the PUBLIC half is published — room/session wraps become hybrid.
+    const pqKeys = pqGenerate()
+    const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password, {
+      pub: pqKeys.pub,
+      priv: pqKeys.priv,
+    })
     const payload = assertAuthPayload(
       await api.register({
       username: username || undefined,
@@ -1053,6 +1071,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       signingPublicKey: keys.signingPubJwk,
         vaultBlob: packed.blob,
         vaultSalt: packed.salt,
+        pqPublicKey: JSON.stringify(pqKeys.pub),
         rememberMe,
         // SECURITY (audit 6-a #1): the server now REQUIRES the device token —
         // registration without it used to skip the banned-device gate
@@ -1065,6 +1084,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     const vault: Vault = {
       identityPrivJwk: keys.identityPrivJwk,
       signingPrivJwk: keys.signingPrivJwk,
+      pqPub: pqKeys.pub,
+      pqPriv: pqKeys.priv,
       userId: payload.user.id,
       savedAt: Date.now(),
     }
@@ -1882,7 +1903,14 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       const mediaKey = await getMediaKey(set, get, conv)
       if (!mediaKey) throw new Error('NO CONTENT KEY')
 
-      const bytes = await file.arrayBuffer()
+      // METADATA STRIP (privacy): the bytes that get encrypted are a fresh
+      // canvas re-encode — EXIF/GPS/camera fingerprints never leave this
+      // device. Filenames are neutralized in the sealed payload too.
+      const sourceMime = file.type || 'application/octet-stream'
+      const stripped = isImageMime(sourceMime)
+        ? await stripImageMetadata(file, sourceMime)
+        : { bytes: await file.arrayBuffer(), mime: sourceMime, stripped: false }
+      const bytes = stripped.bytes
       const sealedMedia = await e2ee.encryptBytes(mediaKey, bytes)
       const up = await api.uploadMedia({
         ciphertext: sealedMedia.ciphertext,
@@ -1892,8 +1920,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
 
       const plainPayload = JSON.stringify({
         caption,
-        mime: file.type || 'application/octet-stream',
-        name: file.name,
+        mime: stripped.mime,
+        name: neutralizeFileName(file.name),
         // GROUP sessions rotate on roster changes — pin the session version
         // so this image decrypts with the session it was sealed under.
         ...(conv.type === 'GROUP' ? { kv: get().roomKeys[conv.id]?.version ?? 0 } : {}),
@@ -2522,19 +2550,23 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       if (created) {
         // Megolm-style: generate one group key, wrap per member via ECDH.
         const groupKey = e2ee.generateGroupKey()
-        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string }> = []
         for (const member of conversation.members) {
+          // POST-QUANTUM HYBRID: ML-KEM-1024 ciphertext rides the wrap row
+          // whenever the member published a PQ key.
           const sealed = await e2ee.wrapKeyFor(
             groupKey,
             vault.identityPrivJwk,
             member.publicIdentityKey,
             conversation.id,
+            member.pqPublicKey ?? null,
           )
           wrapped.push({
             forUserId: member.id,
             wrappedKey: sealed.wrappedKey,
             iv: sealed.iv,
             keyVersion: 1,
+            pqCt: sealed.pqCt,
           })
         }
         await api.postKeys(conversation.id, { keys: wrapped })
@@ -2564,9 +2596,9 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       // Megolm-style: the founder generates the group key and wraps it for
       // themselves — without this the community is permanently un-sendable.
       const groupKey = e2ee.generateGroupKey()
-      const sealed = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, me.publicIdentityKey, conversation.id)
+      const sealed = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, me.publicIdentityKey, conversation.id, vault.pqPub ?? null)
       await api.postKeys(conversation.id, {
-        keys: [{ forUserId: me.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: 1 }],
+        keys: [{ forUserId: me.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: 1, pqCt: sealed.pqCt }],
       })
       const roomKeys = { ...get().roomKeys, [conversation.id]: { keyB64: groupKey, version: 1 } }
       set({ roomKeys })
@@ -3503,17 +3535,19 @@ async function healGroupKeys(set: SetState, get: GetState): Promise<void> {
           vault.identityPrivJwk,
           fromUser.publicIdentityKey,
           conv.id,
+          vault.pqPriv ?? null,
+          mine.pqCt ?? null,
         )
         entry = { keyB64, version: mine.keyVersion }
         const next = { ...get().roomKeys, [conv.id]: entry }
         set({ roomKeys: next })
         persistRoomKeys(get().me?.id, next)
       }
-      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string }> = []
       for (const m of need) {
         try {
-          const sealed = await e2ee.wrapKeyFor(entry.keyB64, vault.identityPrivJwk, m.publicIdentityKey, conv.id)
-          wrapped.push({ forUserId: m.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: entry.version })
+          const sealed = await e2ee.wrapKeyFor(entry.keyB64, vault.identityPrivJwk, m.publicIdentityKey, conv.id, m.pqPublicKey ?? null)
+          wrapped.push({ forUserId: m.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: entry.version, pqCt: sealed.pqCt })
         } catch {
           /* skip this member — public key unreachable/invalid */
         }
@@ -3578,11 +3612,11 @@ async function rotateOnEpochChange(set: SetState, get: GetState): Promise<void> 
       const maxRow = keys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
       const version = Math.max(maxRow, conv.keyVersion, 1) + 1
       const groupKey = e2ee.generateGroupKey()
-      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string }> = []
       for (const member of conv.members) {
         try {
-          const sealed = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, member.publicIdentityKey, conv.id)
-          wrapped.push({ forUserId: member.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: version })
+          const sealed = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, member.publicIdentityKey, conv.id, member.pqPublicKey ?? null)
+          wrapped.push({ forUserId: member.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: version, pqCt: sealed.pqCt })
         } catch {
           /* member key unreachable — they re-key via the deadlock path */
         }
@@ -3640,9 +3674,10 @@ function stableKeyHash(jwk: unknown): string {
 async function unwrapForMe(
   get: GetState,
   set: SetState,
-  k: { wrappedKey: string; iv: string; keyVersion: number; fromUserId: string },
+  k: { wrappedKey: string; iv: string; keyVersion: number; fromUserId: string; pqCt?: string | null },
   convId: string,
   identityPrivJwk: ErJWK,
+  pqPriv?: { k: string; sk: string } | null,
 ): Promise<string> {
   let fromUser = get().users[k.fromUserId]
   if (!fromUser) {
@@ -3650,11 +3685,11 @@ async function unwrapForMe(
     set((s) => ({ users: { ...s.users, [k.fromUserId]: fromUser as PublicUser } }))
   }
   try {
-    return await e2ee.unwrapWrappedKey(k.wrappedKey, k.iv, identityPrivJwk, fromUser.publicIdentityKey, convId)
+    return await e2ee.unwrapWrappedKey(k.wrappedKey, k.iv, identityPrivJwk, fromUser.publicIdentityKey, convId, pqPriv ?? null, k.pqCt ?? null)
   } catch {
     fromUser = await api.getUser(k.fromUserId)
     set((s) => ({ users: { ...s.users, [k.fromUserId]: fromUser as PublicUser } }))
-    return e2ee.unwrapWrappedKey(k.wrappedKey, k.iv, identityPrivJwk, fromUser.publicIdentityKey, convId)
+    return e2ee.unwrapWrappedKey(k.wrappedKey, k.iv, identityPrivJwk, fromUser.publicIdentityKey, convId, pqPriv ?? null, k.pqCt ?? null)
   }
 }
 
@@ -3683,7 +3718,7 @@ async function resolveRoomEntry(
     const mine = keys.filter((k) => k.forUserId === me.id)
     for (const k of mine) {
       try {
-        const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk)
+        const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk, vault.pqPriv ?? null)
         entry = { keyB64, version: k.keyVersion }
         break
       } catch {
@@ -3915,7 +3950,7 @@ async function archivedSeedsForConv(
       for (const k of keys) {
         if (k.forUserId !== me.id) continue
         try {
-          const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk)
+          const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk, vault.pqPriv ?? null)
           rememberSeed(conv.id, keyB64)
         } catch {
           /* sealed to an identity this device no longer holds */
@@ -4128,6 +4163,8 @@ async function adoptDirectSeed(
           vault.identityPrivJwk,
           fromUser.publicIdentityKey,
           conv.id,
+          vault.pqPriv ?? null,
+          k.pqCt ?? null,
         )
         if (raw.length === 32) {
           // Raw seed row (initiator recovery / peer fallback session).
@@ -4242,10 +4279,13 @@ async function initiateX3dh(
       sig: transcriptSig,
     }),
   )
-  const forPeer = await e2ee.wrapBytesFor(initPayload, vault.identityPrivJwk, peer.publicIdentityKey, conversationId)
+  // POST-QUANTUM HYBRID: the X3DH init payload is wrapped with the hybrid
+  // KEK whenever the peer published an ML-KEM-1024 key — the session root
+  // distribution then has the same must-break-both property as groups.
+  const forPeer = await e2ee.wrapBytesFor(initPayload, vault.identityPrivJwk, peer.publicIdentityKey, conversationId, peer.pqPublicKey ?? null)
   // Recovery row → myself: the raw root, wrapped under my own identity KEK
   // (same durability model as group session distribution).
-  const forMe = await e2ee.wrapKeyFor(root, vault.identityPrivJwk, me.publicIdentityKey ?? peer.publicIdentityKey, conversationId)
+  const forMe = await e2ee.wrapKeyFor(root, vault.identityPrivJwk, me.publicIdentityKey ?? peer.publicIdentityKey, conversationId, vault.pqPub ?? null)
   // BUGFIX (session version collision): the handshake used to be posted at
   // a hardcoded v1. Re-initiating against a conversation that ALREADY had a
   // v1 (or v0 static) session produced TWO rows claiming v1 with DIFFERENT
@@ -4256,8 +4296,8 @@ async function initiateX3dh(
   const sessionVersion = Math.max(existingMax, get().roomKeys[conversationId]?.version ?? 0) + 1
   await api.postKeys(conversationId, {
     keys: [
-      { forUserId: peer.id, wrappedKey: forPeer.wrappedKey, iv: forPeer.iv, keyVersion: sessionVersion },
-      { forUserId: me.id, wrappedKey: forMe.wrappedKey, iv: forMe.iv, keyVersion: sessionVersion },
+      { forUserId: peer.id, wrappedKey: forPeer.wrappedKey, iv: forPeer.iv, keyVersion: sessionVersion, pqCt: forPeer.pqCt },
+      { forUserId: me.id, wrappedKey: forMe.wrappedKey, iv: forMe.iv, keyVersion: sessionVersion, pqCt: forMe.pqCt },
     ],
   })
 
@@ -4310,7 +4350,7 @@ async function getMediaKey(
         .sort((a, b) => b.keyVersion - a.keyVersion)
       for (const k of mine) {
         try {
-          const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk)
+          const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk, vault.pqPriv ?? null)
           const key = await e2ee.importGroupKey(keyB64)
           set({ keyCache: { ...get().keyCache, [cacheId]: key } })
           return key

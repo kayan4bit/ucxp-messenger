@@ -22,7 +22,7 @@ import { LoginBody, AuthPayload } from '@/lib/contracts'
 import { signalAccount } from '@/lib/account-durability'
 import { db, assertDatabaseConfigured } from '@/lib/db'
 import { ensureUserSpace } from '@/lib/entity-store'
-import { scryptSync } from 'crypto'
+import { scryptSync, pbkdf2Sync, createHash } from 'crypto'
 import { issueTotpLoginToken } from '@/lib/totp'
 import { pushSecurityAlert } from '@/lib/push'
 import { ensureProfile } from '@/lib/profile'
@@ -41,6 +41,14 @@ const DUMMY_HASH = `scrypt2$32768$8$1$ucxpdummy$${scryptSync('ucxp-anti-enum', '
   p: 1,
   maxmem: 64 * 1024 * 1024,
 }).toString('hex')}`
+
+/** Zero-knowledge duress fingerprint — identical construction to the
+ *  client's arming path: PBKDF2-SHA256(pin, salt, 600k) → SHA-256 → hex.
+ *  Server-side verification recomputes it WITHOUT ever storing the PIN. */
+function duressFingerprint(pin: string, saltB64: string): string {
+  const bits = pbkdf2Sync(pin, Buffer.from(saltB64, 'base64'), 600_000, 32, 'sha256')
+  return createHash('sha256').update(bits).digest('hex')
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -98,6 +106,23 @@ export async function POST(req: NextRequest) {
     // accounts all get a uniform 401). The hard block itself is unchanged:
     // a banned account can still never sign in.
     if (!user || !verifyPassword(password, user.passwordHash)) {
+      // ── DURESS PIN (panic wipe) ────────────────────────────────
+      // A duress PIN is never a valid password — its ONLY effect when
+      // entered on the sign-in screen is the panic path: every session
+      // revoked + audit event, answered with a machine-readable
+      // {duress:true} payload the client pairs with a local wipe. The
+      // check runs ONLY for digit-only inputs (PIN shape) on accounts
+      // with an armed verifier; verification uses the SAME zero-knowledge
+      // construction as arming (PBKDF2-SHA256 600k → SHA-256 fingerprint)
+      // so the server never stores or learns the PIN itself.
+      if (user?.duressVerifier && user.duressSalt && /^\d{4,12}$/.test(password)) {
+        const pinProof = duressFingerprint(password, user.duressSalt)
+        if (pinProof === user.duressVerifier) {
+          await db.session.deleteMany({ where: { userId: user.id } }).catch(() => undefined)
+          logSecurityEvent(user.id, 'DURESS_WIPE', 'PANIC WIPE TRIGGERED — EVERY SESSION REVOKED (DURESS PIN ENTERED AT SIGN-IN)')
+          return NextResponse.json({ duress: true, wiped: true }, { status: 401 })
+        }
+      }
       if (!user) {
         // Dummy verify — constant-work path for non-existent accounts.
         verifyPassword(password, DUMMY_HASH)

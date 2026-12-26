@@ -13,6 +13,7 @@ import {
   assertBoundedBody,
   isOwnerUsername,
   coarseDeviceClass,
+  sanitizePQPublicKey,
 } from '@/lib/auth'
 import { parseSettings, RegisterBody, AuthPayload } from '@/lib/contracts'
 import { appendKeyTransparency, randomToken } from '@/lib/auth'
@@ -108,6 +109,15 @@ export async function POST(req: NextRequest) {
     const vaultSalt = typeof body.vaultSalt === 'string' ? body.vaultSalt : ''
     if (!vaultBlob || !vaultSalt) throw new HttpError(400, 'INVALID VAULT')
     // SECURITY (audit M-3): vaults are KB-scale sealed blobs — cap the row.
+    // POST-QUANTUM: optional ML-KEM-1024 public half (canonical JSON,
+    // strict shape). The private half travels only inside the sealed vault.
+    const pqPublicKey =
+      body.pqPublicKey === undefined || body.pqPublicKey === null
+        ? null
+        : sanitizePQPublicKey(body.pqPublicKey)
+    if (body.pqPublicKey !== undefined && body.pqPublicKey !== null && !pqPublicKey) {
+      throw new HttpError(400, 'INVALID PQ PUBLIC KEY')
+    }
     if (vaultBlob.length > 262_144 || vaultSalt.length > 256) {
       throw new HttpError(413, 'VAULT TOO LARGE')
     }
@@ -176,6 +186,7 @@ export async function POST(req: NextRequest) {
         vaultBlob,
         vaultSalt,
         settings: null,
+        pqPubKey: pqPublicKey,
       },
     })
 

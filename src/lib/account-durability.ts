@@ -52,6 +52,14 @@ export interface AccountSnapshot {
   keyBackupHint: string | null
   keyBackupAt: string | null
   settings: string | null
+  /** Post-quantum public key (ML-KEM-1024 JSON) — optional: pre-PQ
+   *  snapshots lack the field and restore as null. */
+  pqPubKey?: string | null
+  /** Zero-knowledge recovery kit wrap + verifier (optional, same rule). */
+  recoveryWrapBlob?: string | null
+  recoveryWrapSalt?: string | null
+  recoveryVerifier?: string | null
+  recoveryVerifierSalt?: string | null
   isTest: boolean
   createdAt: string
   /** SHA-256 of the canonical snapshot body — tamper-evidence for disk files. */
@@ -128,6 +136,11 @@ function snapshotBody(u: User): Omit<AccountSnapshot, 'digest'> {
     keyBackupHint: u.keyBackupHint,
     keyBackupAt: u.keyBackupAt ? u.keyBackupAt.toISOString() : null,
     settings: u.settings,
+    pqPubKey: u.pqPubKey ?? null,
+    recoveryWrapBlob: u.recoveryWrapBlob ?? null,
+    recoveryWrapSalt: u.recoveryWrapSalt ?? null,
+    recoveryVerifier: u.recoveryVerifier ?? null,
+    recoveryVerifierSalt: u.recoveryVerifierSalt ?? null,
     isTest: u.isTest,
     createdAt: u.createdAt.toISOString(),
   }
@@ -369,6 +382,11 @@ export async function restoreFromSnapshot(snap: AccountSnapshot): Promise<User> 
     keyBackupHint: snap.keyBackupHint,
     keyBackupAt: snap.keyBackupAt ? new Date(snap.keyBackupAt) : null,
     settings: snap.settings,
+    pqPubKey: snap.pqPubKey ?? null,
+    recoveryWrapBlob: snap.recoveryWrapBlob ?? null,
+    recoveryWrapSalt: snap.recoveryWrapSalt ?? null,
+    recoveryVerifier: snap.recoveryVerifier ?? null,
+    recoveryVerifierSalt: snap.recoveryVerifierSalt ?? null,
     isTest: snap.isTest,
     createdAt: new Date(snap.createdAt),
   }

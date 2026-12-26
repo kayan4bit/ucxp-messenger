@@ -28,6 +28,18 @@
 // ─────────────────────────────────────────────────────────────
 
 import type { ErJWK } from '@/lib/contracts'
+import {
+  pqEncapsulate as pqEncapsulateTo,
+  pqDecapsulate as pqDecapsulateTo,
+  hybridKEKBits,
+} from './pq'
+
+/** Hybrid KEK = HKDF-SHA256(ECDH_ss || ML-KEM_ss) — shared by every hybrid
+ *  wrap path (see ./pq.ts). An attacker must break BOTH primitives. */
+async function hybridKekFrom(ecdhBits: Uint8Array, kemSS: Uint8Array): Promise<CryptoKey> {
+  const okm = await hybridKEKBits(ecdhBits, kemSS, 'ERKAMA-PQ-HYBRID-WRAP-v1')
+  return getSubtle().importKey('raw', okm, 'AES-GCM', false, ['encrypt', 'decrypt'])
+}
 
 /** Both halves of a user's long-term identity (Matrix "account keys"). */
 export interface IdentityKeyPair {
@@ -559,7 +571,20 @@ export async function wrapBytesFor(
   myPrivJwk: ErJWK,
   memberPubJwk: ErJWK,
   conversationId: string,
-): Promise<{ wrappedKey: string; iv: string }> {
+  forPQPub?: { k: string; pk: string } | null,
+): Promise<{ wrappedKey: string; iv: string; pqCt?: string }> {
+  // POST-QUANTUM HYBRID: when the recipient published an ML-KEM-1024 key,
+  // the KEK becomes HKDF(ECDH_ss || ML-KEM_ss) — breaking the wrap now
+  // requires breaking BOTH primitives. Legacy recipients (no PQ key) keep
+  // the classical ECDH-only KEK and no pqCt.
+  if (forPQPub && forPQPub.k === 'ml-kem-1024') {
+    const ecdhBits = await ecdhHkdfBits(myPrivJwk, memberPubJwk, conversationId, HKDF_INFO_WRAP)
+    const { ct, ss } = pqEncapsulateTo(forPQPub)
+    const kek = await hybridKekFrom(ecdhBits, ss)
+    const iv = randomBytes(12)
+    const enc = await getSubtle().encrypt({ name: 'AES-GCM', iv }, kek, bs(plaintext))
+    return { wrappedKey: toB64(new Uint8Array(enc)), iv: toB64(iv), pqCt: ct }
+  }
   const subtle = getSubtle()
   const kekBits = await ecdhHkdfBits(myPrivJwk, memberPubJwk, conversationId, HKDF_INFO_WRAP)
   const kek = await subtle.importKey('raw', kekBits, 'AES-GCM', false, ['encrypt', 'decrypt'])
@@ -575,7 +600,19 @@ export async function unwrapBytesFor(
   myPrivJwk: ErJWK,
   fromPubJwk: ErJWK,
   conversationId: string,
+  myPQPriv?: { k: string; sk: string } | null,
+  pqCt?: string | null,
 ): Promise<Uint8Array> {
+  // POST-QUANTUM HYBRID unwrap: decapsulate with OUR private ML-KEM key and
+  // mix with the classical ECDH bits. Falls back to the classical KEK only
+  // when the row carries no pqCt (legacy wrap) — history never breaks.
+  if (pqCt && myPQPriv && myPQPriv.k === 'ml-kem-1024') {
+    const ecdhBits = await ecdhHkdfBits(myPrivJwk, fromPubJwk, conversationId, HKDF_INFO_WRAP)
+    const ss = pqDecapsulateTo(myPQPriv, pqCt)
+    const kek = await hybridKekFrom(ecdhBits, ss)
+    const raw = await getSubtle().decrypt({ name: 'AES-GCM', iv: bs(fromB64(iv)) }, kek, bs(fromB64(wrappedKey)))
+    return new Uint8Array(raw)
+  }
   const subtle = getSubtle()
   const kekBits = await ecdhHkdfBits(myPrivJwk, fromPubJwk, conversationId, HKDF_INFO_WRAP)
   const kek = await subtle.importKey('raw', kekBits, 'AES-GCM', false, ['encrypt', 'decrypt'])
@@ -712,7 +749,18 @@ export async function wrapKeyFor(
   myPrivJwk: ErJWK,
   memberPubJwk: ErJWK,
   conversationId: string,
-): Promise<{ wrappedKey: string; iv: string }> {
+  forPQPub?: { k: string; pk: string } | null,
+): Promise<{ wrappedKey: string; iv: string; pqCt?: string }> {
+  // POST-QUANTUM HYBRID (see wrapBytesFor) — same KEK construction with the
+  // 32-byte group key as the payload.
+  if (forPQPub && forPQPub.k === 'ml-kem-1024') {
+    const ecdhBits = await ecdhHkdfBits(myPrivJwk, memberPubJwk, conversationId, HKDF_INFO_WRAP)
+    const { ct, ss } = pqEncapsulateTo(forPQPub)
+    const kek = await hybridKekFrom(ecdhBits, ss)
+    const iv = randomBytes(12)
+    const enc = await getSubtle().encrypt({ name: 'AES-GCM', iv }, kek, bs(fromB64(groupKeyB64)))
+    return { wrappedKey: toB64(new Uint8Array(enc)), iv: toB64(iv), pqCt: ct }
+  }
   const subtle = getSubtle()
   const kekBits = await ecdhHkdfBits(myPrivJwk, memberPubJwk, conversationId, HKDF_INFO_WRAP)
   const kek = await subtle.importKey('raw', kekBits, 'AES-GCM', false, ['encrypt', 'decrypt'])
@@ -732,7 +780,21 @@ export async function unwrapWrappedKey(
   myPrivJwk: ErJWK,
   fromPubJwk: ErJWK,
   conversationId: string,
+  myPQPriv?: { k: string; sk: string } | null,
+  pqCt?: string | null,
 ): Promise<string> {
+  // POST-QUANTUM HYBRID unwrap — decapsulated ML-KEM secret mixed into the
+  // KEK. Legacy rows (no pqCt) take the classical path unchanged.
+  if (pqCt && myPQPriv && myPQPriv.k === 'ml-kem-1024') {
+    const ecdhBits = await ecdhHkdfBits(myPrivJwk, fromPubJwk, conversationId, HKDF_INFO_WRAP)
+    const ss = pqDecapsulateTo(myPQPriv, pqCt)
+    const kek = await hybridKekFrom(ecdhBits, ss)
+    const raw = await getSubtle().decrypt({ name: 'AES-GCM', iv: bs(fromB64(iv)) }, kek, bs(fromB64(wrappedKey)))
+    if (raw.byteLength !== 32) {
+      throw new Error('[e2ee] unwrapped group key has unexpected length')
+    }
+    return toB64(new Uint8Array(raw))
+  }
   const subtle = getSubtle()
   const kekBits = await ecdhHkdfBits(myPrivJwk, fromPubJwk, conversationId, HKDF_INFO_WRAP)
   const kek = await subtle.importKey('raw', kekBits, 'AES-GCM', false, ['encrypt', 'decrypt'])
@@ -924,6 +986,51 @@ function ratchetAAD(
   return `${envelopeAAD(conversationId, senderId, kind)}|${header.index}|${header.saltB64}`
 }
 
+// ── FIXED-BUCKET PACKET PADDING (metadata protection) ────────
+// Every sealed plaintext is framed as
+//   'PAD1:' + uint32BE(payloadLen) + payload + CSPRNG pad-to-bucket
+// and padded to the next bucket of 256/512/1k/2k/4k/8k/16k(+4k steps).
+// A passive observer (or a compromised server) reading envelope sizes
+// can no longer infer message-length patterns — a key traffic-analysis
+// leak. Legacy envelopes (no PAD1 magic) still decrypt raw.
+const PAD_MAGIC = 'PAD1:'
+const PAD_BUCKETS = [256, 512, 1024, 2048, 4096, 8192, 16384]
+
+function padToBucket(plaintext: string): Uint8Array {
+  const payload = utf8ToBytes(plaintext)
+  // 5 magic + 4 len + payload
+  const headerLen = 5 + 4
+  const raw = headerLen + payload.length
+  let target = PAD_BUCKETS[PAD_BUCKETS.length - 1] + 4096
+  for (const b of PAD_BUCKETS) {
+    if (raw <= b) { target = b; break }
+  }
+  const out = new Uint8Array(target)
+  out.set(utf8ToBytes(PAD_MAGIC), 0)
+  new DataView(out.buffer).setUint32(5, payload.length, false)
+  out.set(payload, headerLen)
+  // Randomize the tail — padding bytes are indistinguishable from payload.
+  randomFill(out.subarray(headerLen + payload.length))
+  return out
+}
+
+function randomFill(region: Uint8Array): void {
+  if (region.length > 0) globalThis.crypto.getRandomValues(region)
+}
+
+function unpad(plaintext: string): string {
+  if (!plaintext.startsWith(PAD_MAGIC)) return plaintext // legacy envelope
+  try {
+    const bytes = utf8ToBytes(plaintext)
+    if (bytes.length < 9) return plaintext
+    const len = new DataView(bytes.buffer, bytes.byteOffset).getUint32(5, false)
+    if (len > bytes.length - 9 || len > 262_144) return plaintext // corrupt → raw
+    return bytesToUtf8(bytes.subarray(9, 9 + len))
+  } catch {
+    return plaintext
+  }
+}
+
 /**
  * RATCHET SEAL — encrypt one message at the sender's current chain state.
  * Returns the v3 envelope ciphertext plus the ADVANCED state (the caller
@@ -943,7 +1050,7 @@ export async function ratchetSeal(
   const ct = await subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: bs(utf8ToBytes(ratchetAAD(conversationId, senderId, kind, header))) },
     msgKey,
-    bs(utf8ToBytes(plaintext)),
+    bs(padToBucket(plaintext)),
   )
   const nextChain = await ratchetStep(state.chainB64)
   const next: RatchetState = {
@@ -1018,7 +1125,7 @@ export async function ratchetOpen(
   const nextCursor: RatchetCursor =
     cursor && header.index < cursor.index ? cursor : { index: header.index, chainB64 }
   return {
-    plaintext: bytesToUtf8(new Uint8Array(pt)),
+    plaintext: unpad(bytesToUtf8(new Uint8Array(pt))),
     cursor: nextCursor,
   }
 }
