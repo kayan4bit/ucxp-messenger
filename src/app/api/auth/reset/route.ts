@@ -225,7 +225,10 @@ export async function POST(req: NextRequest) {
       // the pre-reset password) + entity-store vault refresh.
       await signalAccount(updated, 'SYNC', { force: true })
       await writeUserFile(user.id).catch(() => undefined)
-      await ensureUserSpace(updated).catch(() => undefined)
+      // BUGFIX: this passed the whole `updated` User OBJECT into a
+      // (userId: string) parameter — findUnique({id: <object>}) silently
+      // returned null and the post-reset durability mirror was skipped.
+      await ensureUserSpace(user.id).catch(() => undefined)
       await ensureProfile(user.id).catch(() => undefined)
 
       // Sign the caller in with a fresh session (they just proved both

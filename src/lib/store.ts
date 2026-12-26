@@ -2494,12 +2494,17 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     const parsed = JSON.parse(vaultJson) as {
       identityPrivJwk?: ErJWK
       signingPrivJwk?: ErJWK
-      pqPub?: { k: string; pk: string } | null
-      pqPriv?: { k: string; sk: string } | null
+      pqPub?: unknown
+      pqPriv?: unknown
     }
     if (!parsed.identityPrivJwk || !parsed.signingPrivJwk) {
       throw new Error('LINK VAULT PAYLOAD MALFORMED')
     }
+    // PQXDH TYPE-FIX + hardening: the relayed PQ halves are VALIDATED
+    // (k literal + base64 shape + exact key lengths) instead of blindly
+    // cast — a malformed relayed key can never enter the device vault.
+    const pqPub = e2ee.isValidPQPub(parsed.pqPub) ? parsed.pqPub : null
+    const pqPriv = e2ee.isValidPQPriv(parsed.pqPriv) ? parsed.pqPriv : null
     if (poll.user.status === 'BANNED') {
       set({ me: poll.user, bannedReason: poll.user.bannedReason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
       return
@@ -2507,8 +2512,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     const vault: Vault = {
       identityPrivJwk: parsed.identityPrivJwk,
       signingPrivJwk: parsed.signingPrivJwk,
-      pqPub: parsed.pqPub ?? null,
-      pqPriv: parsed.pqPriv ?? null,
+      pqPub,
+      pqPriv,
       userId: poll.user.id,
       savedAt: Date.now(),
     }
@@ -4293,15 +4298,27 @@ async function adoptDirectSeed(
           spkId?: number
           opkId?: number | null
           sig?: string
+          /** PQXDH: the KEM ciphertext (absent on legacy v1 sessions). */
+          pqCt?: string | null
         }
         if (payload.t !== 'X3DH-INIT' || !payload.ek || typeof payload.spkId !== 'number' || !payload.sig) {
           continue
         }
-        // Transcript authenticity: the initiator signed (convId | EK_A | SPK id | OPK id).
+        const hasPqCt = typeof payload.pqCt === 'string' && payload.pqCt.length > 0
+        // Transcript authenticity — v2 (PQXDH) binds the KEM ciphertext in
+        // the signed transcript, so STRIPPING pqCt breaks the signature
+        // (downgrade to a classical-only root is impossible); legacy rows
+        // verify under the v1 transcript.
         const sigOk = await e2ee.verifyTranscript(
           fromUser.signingPublicKey,
-          'UCXP-X3DH-INIT-v1',
-          [conv.id, e2ee.canonicalJWK(payload.ek), String(payload.spkId), payload.opkId == null ? '' : String(payload.opkId)],
+          hasPqCt ? 'UCXP-X3DH-INIT-v2' : 'UCXP-X3DH-INIT-v1',
+          [
+            conv.id,
+            e2ee.canonicalJWK(payload.ek),
+            String(payload.spkId),
+            payload.opkId == null ? '' : String(payload.opkId),
+            ...(hasPqCt ? [payload.pqCt as string] : []),
+          ],
           payload.sig,
         )
         if (!sigOk) continue
@@ -4323,11 +4340,20 @@ async function adoptDirectSeed(
           oneTimePrivJwk: opkPriv,
           initiatorIdentityPubJwk: fromUser.publicIdentityKey,
           initiatorEphemeralPubJwk: payload.ek,
+          // PQXDH: decapsulate the KEM ciphertext with the vault-sealed PQ
+          // private key and mix the shared secret into the root. A missing
+          // pqPriv throws inside x3dhResponderRoot → the row is skipped
+          // (this device cannot derive that root).
+          pqCt: hasPqCt ? (payload.pqCt as string) : null,
+          pqPriv: vault.pqPriv ?? null,
         })
         const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: root, version: k.keyVersion } }
         set({ roomKeys })
         persistRoomKeys(get().me?.id, roomKeys)
-        get().pushToast('ok', 'X3DH SESSION ESTABLISHED [OLM::TRIPLE-DH]')
+        get().pushToast(
+          'ok',
+          hasPqCt ? 'PQXDH SESSION ESTABLISHED [OLM::TRIPLE-DH + ML-KEM-1024]' : 'X3DH SESSION ESTABLISHED [OLM::TRIPLE-DH]',
+        )
         return { seedB64: root, version: k.keyVersion }
       } catch {
         /* not for me / wrong format — try the next row */
@@ -4366,23 +4392,42 @@ async function initiateX3dh(
   if (!sigOk) throw new Error('[x3dh] peer prekey signature failed — refusing to establish session')
 
   const ek = await e2ee.generateEphemeralPair()
-  const root = await e2ee.x3dhInitiatorRoot(conversationId, {
+  // PQXDH: validate the peer's ML-KEM public key from the bundle — a
+  // malformed/absent key degrades this session to classical-only (legacy
+  // peer), NEVER to an error (compat path).
+  const peerPQPub = e2ee.parsePQPub(
+    typeof bundle.pqPubKey === 'string' ? bundle.pqPubKey : JSON.stringify(bundle.pqPubKey ?? null),
+  )
+  const { rootB64: root, pqCt } = await e2ee.x3dhInitiatorRoot(conversationId, {
     identityPrivJwk: vault.identityPrivJwk,
     ephemeral: ek,
     peerIdentityPubJwk: bundle.identityKey,
     peerSignedPrekeyPubJwk: bundle.signedPrekey.pubJwk,
     peerOneTimePubJwk: bundle.oneTimePrekey?.pubJwk ?? null,
+    peerPQPub,
   })
 
   // Handshake row → peer: public INIT payload only (EK_A + consumed prekey
   // ids + identity-signed transcript). The root is derivable by the peer
   // alone from its prekey privates.
-  const transcriptSig = await e2ee.signTranscript(vault.signingPrivJwk, 'UCXP-X3DH-INIT-v1', [
-    conversationId,
-    e2ee.canonicalJWK(ek.pubJwk),
-    String(bundle.signedPrekey.keyId),
-    bundle.oneTimePrekey ? String(bundle.oneTimePrekey.keyId) : '',
-  ])
+  // PQXDH DOWNGRADE PROTECTION: when the session is post-quantum, the
+  // transcript signature is v2 and BINDS the KEM ciphertext — a network
+  // attacker who strips pqCt from the payload to force a classical-only
+  // root breaks the signature and the responder refuses the row.
+  const transcriptSig = pqCt
+    ? await e2ee.signTranscript(vault.signingPrivJwk, 'UCXP-X3DH-INIT-v2', [
+        conversationId,
+        e2ee.canonicalJWK(ek.pubJwk),
+        String(bundle.signedPrekey.keyId),
+        bundle.oneTimePrekey ? String(bundle.oneTimePrekey.keyId) : '',
+        pqCt,
+      ])
+    : await e2ee.signTranscript(vault.signingPrivJwk, 'UCXP-X3DH-INIT-v1', [
+        conversationId,
+        e2ee.canonicalJWK(ek.pubJwk),
+        String(bundle.signedPrekey.keyId),
+        bundle.oneTimePrekey ? String(bundle.oneTimePrekey.keyId) : '',
+      ])
   const initPayload = e2ee.utf8ToBytes(
     JSON.stringify({
       t: 'X3DH-INIT',
@@ -4390,6 +4435,8 @@ async function initiateX3dh(
       spkId: bundle.signedPrekey.keyId,
       opkId: bundle.oneTimePrekey?.keyId ?? null,
       sig: transcriptSig,
+      // PQXDH: the KEM ciphertext — absent on legacy (v1) sessions.
+      pqCt: pqCt ?? undefined,
     }),
   )
   // POST-QUANTUM HYBRID: the X3DH init payload is wrapped with the hybrid
@@ -4417,7 +4464,10 @@ async function initiateX3dh(
   const roomKeys = { ...get().roomKeys, [conversationId]: { keyB64: root, version: sessionVersion } }
   set({ roomKeys })
   persistRoomKeys(get().me?.id, roomKeys)
-  get().pushToast('ok', 'X3DH SESSION ESTABLISHED [OLM::TRIPLE-DH]')
+  get().pushToast(
+    'ok',
+    pqCt ? 'PQXDH SESSION ESTABLISHED [OLM::TRIPLE-DH + ML-KEM-1024]' : 'X3DH SESSION ESTABLISHED [OLM::TRIPLE-DH]',
+  )
 }
 
 /** Media key: dedicated HKDF domain for DIRECT, group key for GROUP.

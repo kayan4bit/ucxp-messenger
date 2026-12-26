@@ -186,7 +186,15 @@ export async function GET(req: NextRequest) {
 
     const target = await db.user.findUnique({
       where: { id: targetId },
-      select: { id: true, status: true, publicIdentityKey: true, signingPublicKey: true },
+      select: {
+        id: true,
+        status: true,
+        publicIdentityKey: true,
+        signingPublicKey: true,
+        // PQXDH: the peer's ML-KEM-1024 public key rides the bundle so the
+        // initiator can encapsulate the hybrid session root.
+        pqPubKey: true,
+      },
     })
     if (!target || target.status === 'BANNED') throw new HttpError(404, 'NO PREKEY BUNDLE')
 
@@ -213,6 +221,23 @@ export async function GET(req: NextRequest) {
       if (claimed.count === 1) oneTime = { keyId: candidate.keyId, pubJwk: candidate.pubJwk }
     }
 
+    // PQXDH: surface the peer's PQ public key when present and well-formed.
+    // Shape-checked here (server-side sanity); the CLIENT re-validates with
+    // parsePQPub before any encapsulation (defense in depth).
+    let pqPub: { k: string; pk: string } | null = null
+    if (target.pqPubKey) {
+      try {
+        const v = JSON.parse(target.pqPubKey) as unknown
+        if (
+          v && typeof v === 'object' && !Array.isArray(v) &&
+          (v as { k?: unknown }).k === 'ml-kem-1024' &&
+          typeof (v as { pk?: unknown }).pk === 'string'
+        ) pqPub = v as { k: string; pk: string }
+      } catch {
+        pqPub = null
+      }
+    }
+
     return NextResponse.json({
       identityKey: JSON.parse(target.publicIdentityKey),
       signingKey: JSON.parse(target.signingPublicKey),
@@ -220,6 +245,8 @@ export async function GET(req: NextRequest) {
       oneTimePrekey: oneTime
         ? { keyId: oneTime.keyId, pubJwk: JSON.parse(oneTime.pubJwk) }
         : null,
+      // PQXDH: peer's ML-KEM-1024 public key (null for legacy accounts).
+      pqPubKey: pqPub,
     })
   } catch (err) {
     return errorResponse(err)

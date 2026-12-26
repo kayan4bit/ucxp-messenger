@@ -32,10 +32,14 @@ import { createHash } from 'node:crypto'
 import { rm, readdir } from 'node:fs/promises'
 import { existsSync, writeFileSync, renameSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { PrismaClient } from '@prisma/client'
 
 const db = new PrismaClient()
-const ROOT = path.resolve(import.meta.dir, '..', '..')
+// BUGFIX: `import.meta.dir` is Bun-only and breaks node/tsx runs (tsc
+// TS2339). import.meta.url + fileURLToPath resolves identically on every
+// runtime this script is invoked with.
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const ACCOUNTS_DIR = path.join(ROOT, 'db', 'accounts')
 const USERS_DIR = path.join(ROOT, 'data', 'users')
 const TEAMS_DIR = path.join(ROOT, 'data', 'teams')
@@ -111,7 +115,11 @@ async function removeAccount(u: { id: string; username: string | null; isTest: b
   await db.$transaction(async (tx) => {
     await removeAccountRows(tx as typeof db, u)
   })
-  await tombstoneAndPurgeFiles(u)
+  // BUGFIX: a stray call to tombstoneAndPurgeFiles() — a function that no
+  // longer exists after the AUD-009 refactor (the tombstone ledger write +
+  // ALL file purges now live inside removeAccountRows) — made --execute
+  // throw a ReferenceError AFTER the transaction had already committed,
+  // aborting the run mid-purge with the DB mutated. Removed.
 }
 
 async function removeAccountRows(db: typeof import('@prisma/client').PrismaClient.prototype, u: { id: string; username: string | null; isTest: boolean }): Promise<void> {

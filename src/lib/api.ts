@@ -369,6 +369,8 @@ export const api = {
       signingKey: ErJWK
       signedPrekey: { keyId: number; pubJwk: ErJWK; signature: string }
       oneTimePrekey: { keyId: number; pubJwk: ErJWK } | null
+      /** PQXDH: peer's ML-KEM-1024 public key (null for legacy accounts). */
+      pqPubKey: { k: string; pk: string } | null
     }>(`/api/prekeys?userId=${encodeURIComponent(userId)}`),
 
   // media

@@ -33,12 +33,18 @@ import {
   pqDecapsulate as pqDecapsulateTo,
   hybridKEKBits,
 } from './pq'
+import type { PQPub, PQPriv } from './pq'
+// Re-exported for call sites (store/self-test) that reason about PQ keys
+// through the core module surface only.
+export { parsePQPub, isValidPQPub, isValidPQPriv, generatePQKeyPair } from './pq'
+export type { PQPub, PQPriv } from './pq'
 
 /** Hybrid KEK = HKDF-SHA256(ECDH_ss || ML-KEM_ss) — shared by every hybrid
- *  wrap path (see ./pq.ts). An attacker must break BOTH primitives. */
-async function hybridKekFrom(ecdhBits: Uint8Array, kemSS: Uint8Array): Promise<CryptoKey> {
+ *  wrap path (see ./pq.ts). An attacker must break BOTH primitives.
+ *  TYPE FIX: ecdhHkdfBits yields ArrayBuffer; accept both shapes. */
+async function hybridKekFrom(ecdhBits: Uint8Array | ArrayBuffer, kemSS: Uint8Array): Promise<CryptoKey> {
   const okm = await hybridKEKBits(ecdhBits, kemSS, 'ERKAMA-PQ-HYBRID-WRAP-v1')
-  return getSubtle().importKey('raw', okm, 'AES-GCM', false, ['encrypt', 'decrypt'])
+  return getSubtle().importKey('raw', bs(new Uint8Array(okm)), 'AES-GCM', false, ['encrypt', 'decrypt'])
 }
 
 /** Both halves of a user's long-term identity (Matrix "account keys"). */
@@ -579,7 +585,9 @@ export async function wrapBytesFor(
   // the classical ECDH-only KEK and no pqCt.
   if (forPQPub && forPQPub.k === 'ml-kem-1024') {
     const ecdhBits = await ecdhHkdfBits(myPrivJwk, memberPubJwk, conversationId, HKDF_INFO_WRAP)
-    const { ct, ss } = pqEncapsulateTo(forPQPub)
+    // Downcast is sound: the k literal is checked and pqEncapsulateTo
+    // re-validates the 1568-byte public key length before keygen.
+    const { ct, ss } = pqEncapsulateTo(forPQPub as PQPub)
     const kek = await hybridKekFrom(ecdhBits, ss)
     const iv = randomBytes(12)
     const enc = await getSubtle().encrypt({ name: 'AES-GCM', iv }, kek, bs(plaintext))
@@ -608,7 +616,7 @@ export async function unwrapBytesFor(
   // when the row carries no pqCt (legacy wrap) — history never breaks.
   if (pqCt && myPQPriv && myPQPriv.k === 'ml-kem-1024') {
     const ecdhBits = await ecdhHkdfBits(myPrivJwk, fromPubJwk, conversationId, HKDF_INFO_WRAP)
-    const ss = pqDecapsulateTo(myPQPriv, pqCt)
+    const ss = pqDecapsulateTo(myPQPriv as PQPriv, pqCt)
     const kek = await hybridKekFrom(ecdhBits, ss)
     const raw = await getSubtle().decrypt({ name: 'AES-GCM', iv: bs(fromB64(iv)) }, kek, bs(fromB64(wrappedKey)))
     return new Uint8Array(raw)
@@ -755,7 +763,7 @@ export async function wrapKeyFor(
   // 32-byte group key as the payload.
   if (forPQPub && forPQPub.k === 'ml-kem-1024') {
     const ecdhBits = await ecdhHkdfBits(myPrivJwk, memberPubJwk, conversationId, HKDF_INFO_WRAP)
-    const { ct, ss } = pqEncapsulateTo(forPQPub)
+    const { ct, ss } = pqEncapsulateTo(forPQPub as PQPub)
     const kek = await hybridKekFrom(ecdhBits, ss)
     const iv = randomBytes(12)
     const enc = await getSubtle().encrypt({ name: 'AES-GCM', iv }, kek, bs(fromB64(groupKeyB64)))
@@ -787,7 +795,7 @@ export async function unwrapWrappedKey(
   // KEK. Legacy rows (no pqCt) take the classical path unchanged.
   if (pqCt && myPQPriv && myPQPriv.k === 'ml-kem-1024') {
     const ecdhBits = await ecdhHkdfBits(myPrivJwk, fromPubJwk, conversationId, HKDF_INFO_WRAP)
-    const ss = pqDecapsulateTo(myPQPriv, pqCt)
+    const ss = pqDecapsulateTo(myPQPriv as PQPriv, pqCt)
     const kek = await hybridKekFrom(ecdhBits, ss)
     const raw = await getSubtle().decrypt({ name: 'AES-GCM', iv: bs(fromB64(iv)) }, kek, bs(fromB64(wrappedKey)))
     if (raw.byteLength !== 32) {
@@ -1249,6 +1257,23 @@ async function hkdfRoot(secrets: string[], conversationId: string): Promise<stri
   return toB64(new Uint8Array(okm))
 }
 
+/**
+ * PQXDH (Signal's post-quantum X3DH analogue):
+ *
+ *   root = HKDF-SHA256( DH1 || DH2 || DH3 || [DH4] || ML-KEM_ss )
+ *
+ * The initiator ENCAPSULATES to the peer's ML-KEM-1024 public key and the
+ * KEM ciphertext rides the init payload; the responder decapsulates with
+ * its PQ private key (sealed in the password vault). Both mixed halves are
+ * REQUIRED to re-derive the root — an adversary who records the handshake
+ * today must break BOTH the ECDH and the lattice assumption tomorrow
+ * (harvest-now-decrypt-later resistance at the SESSION-ROOT level, not
+ * just the transport wrap).
+ *
+ * DOWNGRADE PROTECTION: the transcript signature is v2 and binds pqCt —
+ * a network attacker cannot silently strip the KEM ciphertext to force
+ * a classical-only root (see store.ts initiateX3dh).
+ */
 export interface X3DHInitiatorParams {
   /** My identity PRIVATE key (IK_A). */
   identityPrivJwk: ErJWK
@@ -1260,19 +1285,27 @@ export interface X3DHInitiatorParams {
   peerSignedPrekeyPubJwk: ErJWK
   /** Peer one-time prekey PUBLIC key (OPK_B) — optional. */
   peerOneTimePubJwk: ErJWK | null
+  /** Peer ML-KEM-1024 PUBLIC key — null = classical-only session (legacy peer). */
+  peerPQPub: PQPub | null
 }
 
-/** Initiator side of X3DH → 32-byte root seed (base64). */
+/** Initiator side of PQXDH → root seed + the KEM ciphertext to publish. */
 export async function x3dhInitiatorRoot(
   conversationId: string,
   p: X3DHInitiatorParams,
-): Promise<string> {
+): Promise<{ rootB64: string; pqCt: string | null }> {
   const dh1 = await ecdhBits(p.identityPrivJwk, p.peerSignedPrekeyPubJwk)
   const dh2 = await ecdhBits(p.ephemeral.privJwk, p.peerIdentityPubJwk)
   const dh3 = await ecdhBits(p.ephemeral.privJwk, p.peerSignedPrekeyPubJwk)
   const secrets = [dh1, dh2, dh3]
   if (p.peerOneTimePubJwk) secrets.push(await ecdhBits(p.ephemeral.privJwk, p.peerOneTimePubJwk))
-  return hkdfRoot(secrets, conversationId)
+  let pqCt: string | null = null
+  if (p.peerPQPub && p.peerPQPub.k === 'ml-kem-1024') {
+    const { ct, ss } = pqEncapsulateTo(p.peerPQPub)
+    secrets.push(toB64(ss))
+    pqCt = ct
+  }
+  return { rootB64: await hkdfRoot(secrets, conversationId), pqCt }
 }
 
 export interface X3DHResponderParams {
@@ -1286,18 +1319,31 @@ export interface X3DHResponderParams {
   initiatorIdentityPubJwk: ErJWK
   /** Initiator ephemeral PUBLIC key (EK_A). */
   initiatorEphemeralPubJwk: ErJWK
+  /** KEM ciphertext from the init payload — null = classical-only session. */
+  pqCt: string | null
+  /** My ML-KEM-1024 PRIVATE key (vault-sealed) — REQUIRED when pqCt is set. */
+  pqPriv: PQPriv | null
 }
 
-/** Responder side of X3DH → the identical 32-byte root seed (base64). */
+/** Responder side of PQXDH → the identical root seed (base64).
+ *  Throws when pqCt is present but the PQ private key is missing — the root
+ *  is underivable on this device (caller treats it as a skipped row). */
 export async function x3dhResponderRoot(
   conversationId: string,
   p: X3DHResponderParams,
 ): Promise<string> {
+  if (p.pqCt && !p.pqPriv) {
+    throw new Error('[x3dh] KEM ciphertext present but PQ private key unavailable — cannot derive root')
+  }
   const dh1 = await ecdhBits(p.signedPrekeyPrivJwk, p.initiatorIdentityPubJwk)
   const dh2 = await ecdhBits(p.identityPrivJwk, p.initiatorEphemeralPubJwk)
   const dh3 = await ecdhBits(p.signedPrekeyPrivJwk, p.initiatorEphemeralPubJwk)
   const secrets = [dh1, dh2, dh3]
   if (p.oneTimePrivJwk) secrets.push(await ecdhBits(p.oneTimePrivJwk, p.initiatorEphemeralPubJwk))
+  if (p.pqCt && p.pqPriv && p.pqPriv.k === 'ml-kem-1024') {
+    const ss = pqDecapsulateTo(p.pqPriv, p.pqCt)
+    secrets.push(toB64(ss))
+  }
   return hkdfRoot(secrets, conversationId)
 }
 

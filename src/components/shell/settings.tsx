@@ -37,6 +37,7 @@ import {
 import { api } from '@/lib/api'
 import { useErkama } from '@/lib/store'
 import { packVault, type Vault } from '@/lib/e2ee/vault'
+import { E2eeSelfTest } from '@/components/ucxp/e2ee-self-test'
 import {
   generateRecoveryPhrase,
   isValidRecoveryPhrase,
@@ -1757,6 +1758,11 @@ function SettingsBody({
           </p>
           <p style={{ marginTop: 6, fontSize: 12.5, color: 'var(--muted)' }}>{t('settings.fingerprintHint')}</p>
         </div>
+
+        {/* LIVE CRYPTOGRAPHIC PROOFS — the E2EE self-test now includes the
+            PQXDH suite (quad-DH + ML-KEM-1024 hybrid root derivation, KEM
+            ciphertext tamper divergence, downgrade-strip rejection). */}
+        <E2eeSelfTest />
 
         {/* peer verifications */}
         <div className="ucxp-field-label" style={{ marginTop: 16 }}>

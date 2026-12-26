@@ -109,7 +109,9 @@ async function pbkdf2Bits(phrase: string, saltB64: string, domain: string): Prom
 
 async function deriveWrapKey(phrase: string, saltB64: string): Promise<CryptoKey> {
   const bits = await pbkdf2Bits(phrase, saltB64, DOMAIN_WRAP)
-  return subtle().importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt'])
+  // TYPE FIX: importKey needs a BufferSource; bs() narrows the generic
+  // Uint8Array<ArrayBufferLike> to the ArrayBuffer-backed view it is.
+  return subtle().importKey('raw', bs(bits), 'AES-GCM', false, ['encrypt', 'decrypt'])
 }
 
 /** The verifier fingerprint the SERVER stores — a 32-byte SHA-256 over a

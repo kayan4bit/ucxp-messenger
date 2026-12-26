@@ -219,6 +219,7 @@ async function runProofs(): Promise<ProofRow[]> {
     peerIdentityPubJwk: bId.identityPubJwk,
     peerSignedPrekeyPubJwk: spk.pubJwk,
     peerOneTimePubJwk: opk.pubJwk,
+    peerPQPub: null,
   })
   const rootB = await e2ee.x3dhResponderRoot(conv, {
     identityPrivJwk: bId.identityPrivJwk,
@@ -226,12 +227,78 @@ async function runProofs(): Promise<ProofRow[]> {
     oneTimePrivJwk: opk.privJwk,
     initiatorIdentityPubJwk: aId.identityPubJwk,
     initiatorEphemeralPubJwk: ekA.pubJwk,
+    pqCt: null,
+    pqPriv: null,
   })
-  await step('X3DH ROOTS MATCH (A↔B quad-DH, never transmitted)', async () => rootA === rootB)
-  const xMsg = await e2ee.ratchetSeal(e2ee.newRatchetState(rootA), 'x3dh-protected', conv, 'userA', 'TEXT')
+  await step('X3DH ROOTS MATCH (A↔B quad-DH, never transmitted)', async () => rootA.rootB64 === rootB)
+  const xMsg = await e2ee.ratchetSeal(e2ee.newRatchetState(rootA.rootB64), 'x3dh-protected', conv, 'userA', 'TEXT')
   await step('X3DH ROOT SEEDS THE RATCHET END-TO-END', async () =>
     (await e2ee.ratchetOpen(rootB, xMsg.iv, xMsg.ciphertext, conv, 'userA', 'TEXT', null)).plaintext === 'x3dh-protected',
   )
+
+  // ── PQXDH proofs (ML-KEM-1024 mixed into the session ROOT) ──
+  const pqB = e2ee.generatePQKeyPair()
+  const ekA2 = await e2ee.generateEphemeralPair()
+  const pqx = await e2ee.x3dhInitiatorRoot(conv, {
+    identityPrivJwk: aId.identityPrivJwk,
+    ephemeral: ekA2,
+    peerIdentityPubJwk: bId.identityPubJwk,
+    peerSignedPrekeyPubJwk: spk.pubJwk,
+    peerOneTimePubJwk: opk.pubJwk,
+    peerPQPub: pqB.pub,
+  })
+  const rootB2 = await e2ee.x3dhResponderRoot(conv, {
+    identityPrivJwk: bId.identityPrivJwk,
+    signedPrekeyPrivJwk: spk.privJwk,
+    oneTimePrivJwk: opk.privJwk,
+    initiatorIdentityPubJwk: aId.identityPubJwk,
+    initiatorEphemeralPubJwk: ekA2.pubJwk,
+    pqCt: pqx.pqCt,
+    pqPriv: pqB.priv,
+  })
+  await step('PQXDH ROOTS MATCH (quad-DH + ML-KEM-1024 hybrid)', async () =>
+    pqx.rootB64 === rootB2 && pqx.pqCt !== null && pqx.rootB64 !== rootA.rootB64,
+  )
+  const pqMsg = await e2ee.ratchetSeal(e2ee.newRatchetState(pqx.rootB64), 'pqxdh-protected', conv, 'userA', 'TEXT')
+  await step('PQXDH ROOT SEEDS THE RATCHET END-TO-END', async () =>
+    (await e2ee.ratchetOpen(rootB2, pqMsg.iv, pqMsg.ciphertext, conv, 'userA', 'TEXT', null)).plaintext === 'pqxdh-protected',
+  )
+  await step('PQXDH KEM CT TAMPER → ROOT MISMATCH (lattice binding)', async () => {
+    // flip a byte of the KEM ciphertext: decapsulation yields a different
+    // shared secret (ML-KEM implicit rejection → FoB hash), so roots diverge.
+    const ctBytes = e2ee.fromB64(pqx.pqCt as string)
+    ctBytes[3] = (ctBytes[3] + 1) & 0xff
+    const rootTampered = await e2ee.x3dhResponderRoot(conv, {
+      identityPrivJwk: bId.identityPrivJwk,
+      signedPrekeyPrivJwk: spk.privJwk,
+      oneTimePrivJwk: opk.privJwk,
+      initiatorIdentityPubJwk: aId.identityPubJwk,
+      initiatorEphemeralPubJwk: ekA2.pubJwk,
+      pqCt: e2ee.toB64(ctBytes),
+      pqPriv: pqB.priv,
+    })
+    return rootTampered !== rootB2
+  })
+  await step('PQXDH DOWNGRADE REJECTED (pqCt stripped breaks v2 transcript)', async () => {
+    // A v2-signed transcript cannot verify against the v1 parts: stripping
+    // the KEM ciphertext from a PQXDH payload breaks the signature.
+    const sig2 = await e2ee.signTranscript(aId.signingPrivJwk, 'UCXP-X3DH-INIT-v2', [
+      conv, e2ee.canonicalJWK(ekA2.pubJwk), '1', '2', pqx.pqCt as string,
+    ])
+    const okStripped = await e2ee.verifyTranscript(
+      aId.signingPubJwk,
+      'UCXP-X3DH-INIT-v1',
+      [conv, e2ee.canonicalJWK(ekA2.pubJwk), '1', '2'],
+      sig2,
+    )
+    const okFull = await e2ee.verifyTranscript(
+      aId.signingPubJwk,
+      'UCXP-X3DH-INIT-v2',
+      [conv, e2ee.canonicalJWK(ekA2.pubJwk), '1', '2', pqx.pqCt as string],
+      sig2,
+    )
+    return !okStripped && okFull
+  })
 
   return rows
 }

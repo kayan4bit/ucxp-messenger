@@ -111,11 +111,14 @@ export function generatePQKeyPair(): { pub: PQPub; priv: PQPriv } {
 // ── hybrid wrap/unwrap (drop-in companions to core.ts) ───────
 
 /** Hybrid KEK shared construction — exported for core.ts's wrap paths.
- *  HKDF-SHA256(ECDH_ss || ML-KEM_ss) with a fixed domain label. */
-export async function hybridKEKBits(ecdhBits: Uint8Array, kemSS: Uint8Array, info: string): Promise<Uint8Array> {
-  const ikm = new Uint8Array(ecdhBits.length + kemSS.length)
-  ikm.set(ecdhBits, 0)
-  ikm.set(kemSS, ecdhBits.length)
+ *  HKDF-SHA256(ECDH_ss || ML-KEM_ss) with a fixed domain label.
+ *  TYPE FIX: callers hold the ECDH half as either a Uint8Array or a raw
+ *  ArrayBuffer (WebCrypto deriveBits output) — normalise before concat. */
+export async function hybridKEKBits(ecdhBits: Uint8Array | ArrayBuffer, kemSS: Uint8Array, info: string): Promise<Uint8Array> {
+  const ecdhBytes = ecdhBits instanceof Uint8Array ? ecdhBits : new Uint8Array(ecdhBits)
+  const ikm = new Uint8Array(ecdhBytes.length + kemSS.length)
+  ikm.set(ecdhBytes, 0)
+  ikm.set(kemSS, ecdhBytes.length)
   const base = await subtle().importKey('raw', bs(ikm), 'HKDF', false, ['deriveBits'])
   return new Uint8Array(
     await subtle().deriveBits(

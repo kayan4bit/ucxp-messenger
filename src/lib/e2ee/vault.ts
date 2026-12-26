@@ -24,6 +24,7 @@
 import type { ErJWK } from '@/lib/contracts'
 import { toB64, fromB64, utf8ToBytes, bytesToUtf8 } from './core'
 import { isValidPQPub, isValidPQPriv } from './pq'
+import type { PQPub, PQPriv } from './pq'
 
 /** Device-local representation of the unsealed vault. */
 export interface Vault {
@@ -31,8 +32,8 @@ export interface Vault {
   signingPrivJwk: ErJWK
   /** Post-quantum ML-KEM-1024 halves (vault v2). Absent on pre-PQ vaults —
    *  the account can publish a PQ key later via the settings upgrade. */
-  pqPub?: { k: string; pk: string } | null
-  pqPriv?: { k: string; sk: string } | null
+  pqPub?: PQPub | null
+  pqPriv?: PQPriv | null
   userId?: string
   savedAt: number
 }
@@ -56,8 +57,8 @@ interface SealedPayload {
   identityPrivJwk: ErJWK
   signingPrivJwk: ErJWK
   /** Vault v2: PQ halves ride inside the same sealed envelope. */
-  pqPub?: { k: string; pk: string } | null
-  pqPriv?: { k: string; sk: string } | null
+  pqPub?: PQPub | null
+  pqPriv?: PQPriv | null
 }
 
 interface BlobEnvelope {
@@ -112,7 +113,7 @@ export async function packVault(
   identityPrivJwk: ErJWK,
   signingPrivJwk: ErJWK,
   password: string,
-  pq?: { pub: { k: string; pk: string } | null; priv: { k: string; sk: string } | null },
+  pq?: { pub: PQPub | null; priv: PQPriv | null },
 ): Promise<{ blob: string; salt: string }> {
   const subtle = getSubtle()
   const salt = toB64(randomBytes(SALT_BYTES))
@@ -453,8 +454,8 @@ export async function loadVault(): Promise<Vault | null> {
           // AUDIT FIX (AUD-002): the PQ halves MUST ride the restore path —
           // dropping them made every hybrid-wrapped room key undecryptable
           // after a reload (silent classical downgrade + GCM failures).
-          pqPub: isValidPQPub((unsealed as { pqPub?: unknown }).pqPub) ? (unsealed as { pqPub: { k: string; pk: string } }).pqPub : null,
-          pqPriv: isValidPQPriv((unsealed as { pqPriv?: unknown }).pqPriv) ? (unsealed as { pqPriv: { k: string; sk: string } }).pqPriv : null,
+          pqPub: isValidPQPub((unsealed as { pqPub?: unknown }).pqPub) ? (unsealed as { pqPub: PQPub }).pqPub : null,
+          pqPriv: isValidPQPriv((unsealed as { pqPriv?: unknown }).pqPriv) ? (unsealed as { pqPriv: PQPriv }).pqPriv : null,
           userId: unsealed.userId,
           savedAt: unsealed.savedAt,
         }
@@ -491,8 +492,8 @@ export async function loadVault(): Promise<Vault | null> {
           return {
             identityPrivJwk: parsed.identityPrivJwk,
             signingPrivJwk: parsed.signingPrivJwk,
-            pqPub: isValidPQPub((parsed as { pqPub?: unknown }).pqPub) ? (parsed as { pqPub: { k: string; pk: string } }).pqPub : null,
-            pqPriv: isValidPQPriv((parsed as { pqPriv?: unknown }).pqPriv) ? (parsed as { pqPriv: { k: string; sk: string } }).pqPriv : null,
+            pqPub: isValidPQPub((parsed as { pqPub?: unknown }).pqPub) ? (parsed as { pqPub: PQPub }).pqPub : null,
+            pqPriv: isValidPQPriv((parsed as { pqPriv?: unknown }).pqPriv) ? (parsed as { pqPriv: PQPriv }).pqPriv : null,
             userId: parsed.userId,
             savedAt: parsed.savedAt,
           }
