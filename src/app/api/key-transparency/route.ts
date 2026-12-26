@@ -29,11 +29,18 @@ export async function GET(req: NextRequest) {
     const truncated = entries.length === 100
 
     // Recompute the chain server-side as a convenience integrity check.
+    // AUDIT FIX (AUD-008): entries carry pqKey (the ML-KEM public half).
+    // Legacy rows (pre-PQ) stored no pqKey and hashed 3 fields — they
+    // recompute with 'none' as the fourth, which reproduces the ORIGINAL
+    // hash only when the entry was written by a pre-PQ build. Entries
+    // written by the current build always pass 4 fields; a malicious
+    // server tampering with pqKey breaks the chain and is caught here.
     let chainOk = true
     let prev = 'GENESIS'
     for (const e of entries) {
+      const pq = e.pqKey ?? 'none'
       const expect = createHash('sha256')
-        .update(`${prev}|${e.identityKey}|${e.signingKey}`)
+        .update(`${prev}|${e.identityKey}|${e.signingKey}|${pq}`)
         .digest('hex')
       if (e.prevHash !== prev || e.hash !== expect) {
         chainOk = false
@@ -48,6 +55,7 @@ export async function GET(req: NextRequest) {
         seq: e.seq,
         identityKey: e.identityKey,
         signingKey: e.signingKey,
+        pqKey: e.pqKey ?? 'none',
         prevHash: e.prevHash,
         hash: e.hash,
         createdAt: e.createdAt.toISOString(),

@@ -36,7 +36,16 @@ import {
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useErkama } from '@/lib/store'
-import { packVault } from '@/lib/e2ee/vault'
+import { packVault, type Vault } from '@/lib/e2ee/vault'
+import {
+  generateRecoveryPhrase,
+  isValidRecoveryPhrase,
+  normalizePhrase,
+  buildRecoveryRegistration,
+  duressVerifier,
+  newSalt,
+} from '@/lib/recovery'
+import { generatePQKeyPair, isValidPQPub, isValidPQPriv, type PQPub, type PQPriv } from '@/lib/e2ee/pq'
 import { LANGUAGES, useI18n } from '@/lib/i18n'
 import { canonicalJWK } from '@/lib/e2ee/core'
 import { formatBytes } from '@/lib/e2ee/file-crypto'
@@ -322,6 +331,208 @@ function PasswordChangeCard() {
       </form>
       {done ? <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--green)' }}>{done}</div> : null}
       {err ? <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--red)' }}>{err}</div> : null}
+    </div>
+  )
+}
+
+
+/** ═════════════════════════════════════════════════════════════
+ * RECOVERY KIT CARD — zero-knowledge BIP-39 password reset.
+ * Generates the 24-word phrase locally; the server receives ONLY
+ * (a) the phrase-sealed key-bundle wrap and (b) a PBKDF2 fingerprint
+ * it can verify but never invert. Shown once, never again.
+ * ═════════════════════════════════════════════════════════════ */
+function RecoveryKitCard() {
+  const { t } = useI18n()
+  const me = useErkama((s) => s.me)
+  const vault = useErkama((s) => s.vault)
+  const pushToast = useErkama((s) => s.pushToast)
+  const [phrase, setPhrase] = React.useState<string | null>(null)
+  const [savedAt, setSavedAt] = React.useState<string | null>(null)
+  const [confirmed, setConfirmed] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+  const [err, setErr] = React.useState<string | null>(null)
+
+  // Existing kit state (best-effort probe — 404-ish states just mean "none").
+  React.useEffect(() => {
+    let cancelled = false
+    if (!me?.username) return
+    void api.recoveryStatus(me.username).then((st) => {
+      if (!cancelled) setSavedAt(st.hasRecovery ? 'saved' : null)
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [me?.username])
+
+  const generate = async () => {
+    if (!vault || !me) return
+    setBusy(true)
+    setErr(null)
+    try {
+      // 1. Fresh 24-word phrase (BIP-39, 256-bit entropy, checksummed).
+      const newPhrase = generateRecoveryPhrase()
+      // 2. PQ keypair when the vault lacks one (upgrade-in-place, stored in
+      //    the sealed vault + published with the kit).
+      const pqKeys =
+        isValidPQPub(vault.pqPub) && isValidPQPriv(vault.pqPriv)
+          ? { pub: vault.pqPub as PQPub, priv: vault.pqPriv as PQPriv }
+          : generatePQKeyPair()
+      // 3. Seal the FULL key bundle under the phrase.
+      const reg = await buildRecoveryRegistration(newPhrase, {
+        v: 2,
+        identityPrivJwk: vault.identityPrivJwk,
+        signingPrivJwk: vault.signingPrivJwk,
+        pqPub: pqKeys.pub,
+        pqPriv: pqKeys.priv,
+      })
+      // 4. Upload wrap + verifier (+ publish the lattice public key).
+      await api.saveRecoveryKit({ ...reg, pqPublicKey: JSON.stringify(pqKeys.pub) })
+      // 5. Keep the PQ halves in the local vault so wraps use them now.
+      const upgraded: Vault = { ...vault, pqPub: pqKeys.pub, pqPriv: pqKeys.priv }
+      useErkama.getState().setVaultLocal(upgraded)
+      setSavedAt('saved')
+      setPhrase(newPhrase)
+      setConfirmed(false)
+    } catch {
+      setErr(t('settings.recoveryFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="ucxp-set-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+      <div className="ucxp-set-row-main">
+        <div className="ucxp-set-row-title">{t('settings.recoveryKit')}</div>
+        <div className="ucxp-set-row-sub">
+          {savedAt ? t('settings.recoverySavedAt') + ' · ' + t('settings.recoveryKitHint') : t('settings.recoveryKitHint')}
+        </div>
+      </div>
+      {phrase ? (
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--red)' }}>{t('settings.recoveryWords')}</div>
+          <div
+            className="ucxp-input"
+            style={{ padding: 12, lineHeight: 1.7, wordBreak: 'break-word', fontVariantNumeric: 'tabular-nums' }}
+            aria-live="polite"
+          >
+            {normalizePhrase(phrase)}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{t('settings.recoveryWordsHint')}</div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+            <span>{t('settings.recoveryConfirm')}</span>
+          </label>
+          <button type="button" className="ucxp-chip is-active" disabled={!confirmed} onClick={() => { setPhrase(null); pushToast('ok', t('settings.recoveryDone')) }}>
+            {t('common.done')}
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="ucxp-chip is-active" disabled={!vault || busy} onClick={() => void generate()}>
+          {busy ? t('common.loading') : savedAt ? t('settings.recoveryRotate') : t('settings.recoveryGenerate')}
+        </button>
+      )}
+      {err ? <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--red)' }}>{err}</div> : null}
+    </div>
+  )
+}
+
+/** DURESS PIN CARD — zero-knowledge panic-wipe arming. */
+function DuressPinCard() {
+  const { t } = useI18n()
+  const me = useErkama((s) => s.me)
+  const [pin, setPin] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [armed, setArmed] = React.useState<boolean | null>(null)
+  const [err, setErr] = React.useState<string | null>(null)
+
+  const arm = async () => {
+    if (!/^\d{4,12}$/.test(pin)) return
+    setBusy(true)
+    setErr(null)
+    try {
+      const salt = newSalt()
+      const verifier = await duressVerifier(pin, salt)
+      const res = await api.duressArm({ verifier, salt })
+      setArmed(res.armed)
+      setPin('')
+    } catch {
+      setErr(t('settings.recoveryFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const disarm = async () => {
+    setBusy(true)
+    try {
+      const res = await api.duressDisarm()
+      setArmed(res.armed)
+    } catch {
+      setErr(t('settings.recoveryFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="ucxp-set-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+      <div className="ucxp-set-row-main">
+        <div className="ucxp-set-row-title">{t('settings.duress')}</div>
+        <div className="ucxp-set-row-sub">{t('settings.duressHint')}</div>
+      </div>
+      {armed ? (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--green)' }}>{t('settings.duressArmed')}</span>
+          <button type="button" className="ucxp-chip" disabled={busy} onClick={() => void disarm()}>
+            {t('settings.duressDisarm')}
+          </button>
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => { e.preventDefault(); void arm() }}
+          style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
+        >
+          <input
+            type="password"
+            inputMode="numeric"
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
+            placeholder={t('settings.duressPin')}
+            aria-label={t('settings.duressPin')}
+            className="ucxp-input"
+            style={{ flex: '1 1 140px' }}
+            autoComplete="off"
+            required
+          />
+          <button type="submit" className="ucxp-chip is-active" disabled={busy || !/^\d{4,12}$/.test(pin)}>
+            {busy ? t('common.loading') : t('settings.duressArm')}
+          </button>
+        </form>
+      )}
+      {err ? <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--red)' }}>{err}</div> : null}
+    </div>
+  )
+}
+
+/** POST-QUANTUM STATUS CARD — shows hybrid wrap state. */
+function PostQuantumCard() {
+  const { t } = useI18n()
+  const vault = useErkama((s) => s.vault)
+  const me = useErkama((s) => s.me)
+  const active = !!vault?.pqPub && !!vault?.pqPriv && !!me?.pqPublicKey
+  return (
+    <div className="ucxp-set-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+      <div className="ucxp-set-row-main">
+        <div className="ucxp-set-row-title">{t('settings.pqUpgrade')}</div>
+        <div className="ucxp-set-row-sub">{t('settings.pqUpgradeHint')}</div>
+      </div>
+      <div style={{ fontSize: 12.5, fontWeight: 700, color: active ? 'var(--green)' : 'var(--muted)' }}>
+        {active ? t('settings.pqActive') : t('settings.pqInactive')}
+      </div>
     </div>
   )
 }
@@ -1068,6 +1279,9 @@ function SettingsBody({
           />
           {/* ── CHANGE PASSWORD (personal account; revokes other sessions) ── */}
           <PasswordChangeCard />
+          <RecoveryKitCard />
+          <PostQuantumCard />
+          <DuressPinCard />
           {isOwner ? (
             <>
               <MenuRow

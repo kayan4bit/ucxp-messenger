@@ -10,7 +10,7 @@ pinned: false
 
 # UCXP Messenger
 
-Messenger with client-side message encryption, real-time chat, encrypted calls and privacy controls — wrapped in a liquid-glass UI. This repository has not received an independent security audit and does not claim Signal-equivalent security.
+Messenger with client-side message encryption, real-time chat, encrypted calls and privacy controls — wrapped in a liquid-glass UI. Key distribution uses hybrid post-quantum wraps (ECDH P-256 + ML-KEM-1024, NIST FIPS 203), every envelope is padded to fixed size buckets, images are EXIF-stripped client-side before encryption, accounts are username-only (zero PII), and a zero-knowledge BIP-39 recovery kit can reset your password without the server ever learning the phrase. Two independent zero-context security audits are published verbatim under `docs/audit/` — this is not a formal certification, and the protocol has not been formally verified.
 
 ## Demo
 
@@ -79,6 +79,11 @@ row.
 
 ## Features
 
+- **Hybrid post-quantum key distribution** — room and session key wraps combine ECDH P-256 with ML-KEM-1024 (NIST FIPS 203) into HKDF(classical ‖ lattice) key-encryption keys (`src/lib/e2ee/pq.ts`); the ML-KEM private half lives only inside your password-sealed vault (vault v2). An adversary who records traffic today must break BOTH primitives tomorrow to unwrap anything.
+- **Fixed-bucket packet padding** — every sealed envelope is padded to fixed size buckets (256B → 512B → 1KB → … → 16KB + 4KB steps) with random padding, defeating packet-size traffic analysis; receivers strip it transparently and legacy unpadded envelopes still read.
+- **Client-side EXIF/GPS stripping** — images are canvas re-encoded before encryption (camera model, GPS, timestamps and device fingerprints never leave the device) and filenames are neutralized (`src/lib/e2ee/media.ts`).
+- **Zero-knowledge password reset** — a 24-word BIP-39 recovery phrase generated client-side derives (a) a phrase-sealed copy of your full key bundle and (b) a PBKDF2-SHA256 fingerprint the server can verify but never invert (`src/lib/recovery.ts`, `/api/auth/reset`). Reset = prove possession → single-use hashed 15-minute token → rotate scrypt2 password + re-sealed vault + revoke every session, with a 5-strike/15-minute lockout on wrong proofs. The server never sees the phrase, the old password or the new one.
+- **Duress PIN panic wipe** — arm a 4–12 digit PIN against a zero-knowledge verifier (`/api/account/duress`); entering it on ANY sign-in screen revokes every session instantly. The PIN never crosses the wire.
 - **Client-side encryption** — the client implements key agreement, per-conversation ratcheting, authenticated ciphertexts and a password-sealed key vault. Review `docs/ENCRYPTION.md`; this is not a claim of independent verification or Signal equivalence.
 - **Honest security limits** — protocol guarantees, the IP Shield's real scope and the realtime revocation model are spelled out in `docs/SECURITY-PROPERTIES.md`.
 - **Revocation is immediate** — removing a member evicts their live socket (`erk:conv:revoked`) and re-verification is time-bounded; see `docs/SECURITY-PROPERTIES.md`.
@@ -90,13 +95,15 @@ row.
 - **Six languages** — English, Nederlands, Deutsch, Türkçe, العربية, Русский.
 - **Installable PWA** — offline shell, background alerts.
 - **Public operations surface** — `/status` renders the same `/api/health` probe every host uses for readiness, one row per check (process, PostgreSQL round-trip, schema, pooled and direct URLs, attachment storage), refreshing every 30s. A green build is not evidence that the database answers; this page is.
-- **Security model page** — `/security` documents both encryption regimes (client-side E2EE for personal DMs, sealed-at-rest manager-governed team channels), scrypt parameters, session lifetimes and revocation, what metadata the server still sees, the database policies that back the claims, and the claims this project explicitly does *not* make.
+- **Security model + comparison page** — `/security` documents both encryption regimes (client-side E2EE for personal DMs, epoch-rotated E2EE team channels), the post-quantum hybrid wraps, the zero-knowledge recovery flow, scrypt parameters, session lifetimes and revocation, what metadata the server still sees, the database policies that back the claims, a property-by-property comparison table against Signal / WhatsApp / Telegram (default E2EE, PQ handshake, PQ ratchet, zero-PII signup, sealed sender + padding, EXIF stripping, duress PIN, ZK recovery), and the claims this project explicitly does *not* make.
 - **Investor and press surfaces** — `/investors` states what is built and verified, what is explicitly not true yet (no audit, no revenue, no telemetry), why the architecture is the moat and what a round would buy. `/press` ships the marks as SVG with palette, typography and usage rules. `/changelog` records each change with the problem it removed. Link previews use a generated 1200×630 card at `/opengraph-image`.
 - **Two doors, one component** — `src/components/marketing/auth-shell.tsx` renders both sign-in surfaces from the same logic, but `data-kind="team"` switches it to a deliberately different identity: ink `#070b14`, violet `#8b6cff`, grid lines, workspace-window mock and `username@team` handles. Personal stays light and blue. New visitors start on the `silk` theme; the theme picker still offers all 31 themes.
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack) · TypeScript 5 · Tailwind CSS 4 + shadcn/ui · Prisma + Supabase PostgreSQL · socket.io realtime service · Node.js.
+Next.js 16 (App Router, Turbopack) · TypeScript 5 · Tailwind CSS 4 + shadcn/ui · Prisma (SQLite file-first + optional Postgres mirror) · socket.io realtime service · Node.js · @noble/post-quantum (ML-KEM-1024) · @scure/bip39 (recovery phrases).
+
+> **Prisma schema note (2026-12-27):** `User` gained `pqPubKey`, `recoveryVerifier(+salt)`, `recoveryWrapBlob(+salt)`, `resetFailedCount/resetLockedUntil`, `duressVerifier(+salt)`; `ConversationKey` gained `pqCt` (the ML-KEM ciphertext of hybrid wraps); new model `PasswordResetToken` (hashed single-use reset receipts). Apply with `bun run db:push`. The safe test-account purge lives at `prisma/scripts/cleanup-test-accounts.ts` (dry-run by default, `--execute` to commit; whitelist `memo`, `ucxpofficial`, `ucxpproject`).
 
 ## Quick start
 

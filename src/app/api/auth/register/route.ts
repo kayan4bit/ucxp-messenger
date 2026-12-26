@@ -207,6 +207,8 @@ export async function POST(req: NextRequest) {
       user.id,
       JSON.stringify({ crv: body.publicIdentityKey.crv, kty: body.publicIdentityKey.kty, x: body.publicIdentityKey.x, y: body.publicIdentityKey.y }),
       JSON.stringify({ crv: body.signingPublicKey.crv, kty: body.signingPublicKey.kty, x: body.signingPublicKey.x, y: body.signingPublicKey.y }),
+      // AUDIT FIX (AUD-008): the lattice key is chain-anchored at genesis.
+      pqPublicKey ?? 'none',
     )
     // ── THE DATABASE SIGNAL — opened the account's PERMANENT ledger ──
     // Full restore snapshot (credentials included, never plaintext) is now

@@ -33,17 +33,8 @@ import {
 } from '@/lib/e2ee/vault'
 import { loadConvPrefs, saveConvPrefs, EMPTY_PREFS } from '@/lib/conv-prefs'
 import { stripImageMetadata, isImageMime, neutralizeFileName } from '@/lib/e2ee/media'
-import {
-  generatePQKeyPair as pqGenerate,
-  pqEncapsulate,
-  pqDecapsulate,
-  hybridWrapBytesFor,
-  hybridUnwrapBytes,
-  ecdhBitsFor,
-  isValidPQPriv,
-  type PQPub,
-  type PQPriv,
-} from '@/lib/e2ee/pq'
+import { normalizePhrase, recoveryVerifier, unpackRecoveryKit } from '@/lib/recovery'
+import { generatePQKeyPair as pqGenerate } from '@/lib/e2ee/pq'
 import { api, ApiError, asConversationList, setAuthToken } from '@/lib/api'
 import { ensurePersistentStorage } from '@/lib/pwa'
 import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs, type ServerPrivacy } from '@/lib/privacy/contracts'
@@ -625,6 +616,23 @@ interface ErkamaState {
    *  settings row, or the idle auto-lock timer. */
   lockNow: () => Promise<void>
   logout: () => Promise<void>
+  /** Local-only vault upgrade (e.g. adding the PQ halves after a recovery
+   *  kit save) — persists the vault and refreshes the in-memory copy. */
+  setVaultLocal: (vault: Vault) => void
+  /** ZERO-KNOWLEDGE RESET step 1 — client-side proof from the phrase. */
+  recoveryProof: (username: string, phrase: string) => Promise<{ verifierSalt: string } | null>
+  /** ZERO-KNOWLEDGE RESET step 2 — mint the single-use token + earn the wrap. */
+  resetRequest: (username: string, phrase: string) => Promise<{ token: string; wrapBlob: string; wrapSalt: string }>
+  /** ZERO-KNOWLEDGE RESET step 3 — new password + re-sealed vault + sign in. */
+  resetConfirm: (
+    username: string,
+    token: string,
+    phrase: string,
+    newPassword: string,
+    wrapBlob: string,
+    wrapSalt: string,
+    rememberMe: boolean,
+  ) => Promise<boolean>
   panicWipe: () => Promise<void>
   /** Password-confirmed cryptographic account deletion (server wipes DB rows
    * + disk tiers + uploads; ban records survive). Returns success. */
@@ -1189,6 +1197,85 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       phase: 'app',
     })
     void postAuthInit(set, get)
+  },
+
+  setVaultLocal(vault) {
+    const remember = get().rememberMe
+    saveVault(vault, remember)
+    set({ vault })
+  },
+
+  async recoveryProof(username, phrase) {
+    try {
+      const uname = username.trim().toLowerCase().replace(/^@/, '')
+      const st = await api.recoveryStatus(uname)
+      if (!st.hasRecovery || !st.verifierSalt) return null
+      return { verifierSalt: st.verifierSalt }
+    } catch {
+      return null
+    }
+  },
+
+  async resetRequest(username, phrase) {
+    const uname = username.trim().toLowerCase().replace(/^@/, '')
+    const st = await api.recoveryStatus(uname)
+    if (!st.hasRecovery || !st.verifierSalt || !st.wrapSalt) throw new ApiError(404, 'NO RECOVERY KIT')
+    const proof = await recoveryVerifier(normalizePhrase(phrase), st.verifierSalt)
+    const res = await api.resetRequest({ username: uname, proof })
+    // AUD-010: the wrap is EARNED with the proof — it rides the token now.
+    if (!res.wrapBlob || !res.wrapSalt) throw new ApiError(502, 'RECOVERY WRAP MISSING FROM RESET RESPONSE')
+    return { token: res.token, wrapBlob: res.wrapBlob, wrapSalt: res.wrapSalt }
+  },
+
+  async resetConfirm(username, token, phrase, newPassword, wrapBlob, wrapSalt, rememberMe) {
+    try {
+      const uname = username.trim().toLowerCase().replace(/^@/, '')
+      // Unseal the phrase-sealed key bundle — full possession restored.
+      const kit = await unpackRecoveryKit(normalizePhrase(phrase), wrapBlob, wrapSalt)
+      // Re-seal the vault under the NEW password (the server installs this
+      // blob atomically with the rotated credential).
+      const packed = await packVault(
+        kit.identityPrivJwk,
+        kit.signingPrivJwk,
+        newPassword,
+        { pub: kit.pqPub ?? null, priv: kit.pqPriv ?? null },
+      )
+      const payload = assertAuthPayload(
+        await api.resetConfirm(
+          {
+            username: uname,
+            token,
+            password: newPassword,
+            vaultBlob: packed.blob,
+            vaultSalt: packed.salt,
+            pqPublicKey: kit.pqPub ? JSON.stringify(kit.pqPub) : undefined,
+          },
+          rememberMe,
+        ),
+        'RESET CONFIRMED BUT SERVER RESPONSE WAS INVALID',
+      )
+      const vault: Vault = {
+        identityPrivJwk: kit.identityPrivJwk,
+        signingPrivJwk: kit.signingPrivJwk,
+        pqPub: kit.pqPub ?? null,
+        pqPriv: kit.pqPriv ?? null,
+        userId: payload.user.id,
+        savedAt: Date.now(),
+      }
+      saveVault(vault, rememberMe)
+      adoptSessionToken(payload.sessionToken)
+      set((s) => ({
+        me: payload.user,
+        vault,
+        sessionToken: payload.sessionToken ?? null,
+        rememberMe,
+        users: { ...s.users, [payload.user.id]: payload.user },
+        phase: 'app',
+      }))
+      return true
+    } catch {
+      return false
+    }
   },
 
   async logout() {
@@ -1910,6 +1997,12 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       const stripped = isImageMime(sourceMime)
         ? await stripImageMetadata(file, sourceMime)
         : { bytes: await file.arrayBuffer(), mime: sourceMime, stripped: false }
+      // AUDIT FIX (AUD-011): never strip-fail SILENTLY — the user gets told
+      // their image could not be re-encoded (original metadata rides the
+      // encrypted payload).
+      if (!stripped.stripped && isImageMime(sourceMime)) {
+        get().pushToast('error', 'COULD NOT STRIP IMAGE METADATA — SENDING ORIGINAL BYTES')
+      }
       const bytes = stripped.bytes
       const sealedMedia = await e2ee.encryptBytes(mediaKey, bytes)
       const up = await api.uploadMedia({
@@ -2367,9 +2460,16 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       const armed = await api.pairApprove({ code })
       // The vault payload: exactly the private halves the joining device
       // needs — sealed to ITS ephemeral key, unreadable to the relay.
+      // AUDIT FIX (AUD-003): the PQ halves ride the link too — a linked
+      // device must be able to decapsulate hybrid ML-KEM wraps.
       const sealed = await eciesSealToLink(
         linkPub,
-        JSON.stringify({ identityPrivJwk: vault.identityPrivJwk, signingPrivJwk: vault.signingPrivJwk }),
+        JSON.stringify({
+          identityPrivJwk: vault.identityPrivJwk,
+          signingPrivJwk: vault.signingPrivJwk,
+          pqPub: vault.pqPub ?? null,
+          pqPriv: vault.pqPriv ?? null,
+        }),
       )
       await api.pairDeliver({
         approveToken: armed.approveToken,
@@ -2391,7 +2491,12 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   // ── QR LINK — joining-device consume + login ──
   async linkFinish(poll, linkPriv) {
     const vaultJson = await eciesOpenWithLink(linkPriv, poll.wrapped)
-    const parsed = JSON.parse(vaultJson) as { identityPrivJwk?: ErJWK; signingPrivJwk?: ErJWK }
+    const parsed = JSON.parse(vaultJson) as {
+      identityPrivJwk?: ErJWK
+      signingPrivJwk?: ErJWK
+      pqPub?: { k: string; pk: string } | null
+      pqPriv?: { k: string; sk: string } | null
+    }
     if (!parsed.identityPrivJwk || !parsed.signingPrivJwk) {
       throw new Error('LINK VAULT PAYLOAD MALFORMED')
     }
@@ -2402,6 +2507,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     const vault: Vault = {
       identityPrivJwk: parsed.identityPrivJwk,
       signingPrivJwk: parsed.signingPrivJwk,
+      pqPub: parsed.pqPub ?? null,
+      pqPriv: parsed.pqPriv ?? null,
       userId: poll.user.id,
       savedAt: Date.now(),
     }
@@ -3845,16 +3952,22 @@ async function directRekey(
     const maxRow = keys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
     const version = Math.max(maxRow, floorVersion, 0) + 1
     const seed = e2ee.generateGroupKey()
-    const rows: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+    // AUDIT FIX (AUD-007): hybrid wraps here too — this re-key path used to
+    // publish classical-only wraps (silent PQ downgrade for the session).
+    const rows: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string }> = []
     for (const target of [peer, me]) {
       // Use the freshest public key — a re-provisioned peer must be wrapped
       // to their NEW identity, not a stale conversation roster copy.
       let pubKey = target.publicIdentityKey
+      let pqPub = target.pqPublicKey ?? null
       const cached = get().users[target.id]
       if (cached?.publicIdentityKey) pubKey = cached.publicIdentityKey
+      if (cached?.pqPublicKey !== undefined) pqPub = cached.pqPublicKey ?? null
+      // For MYSELF the live vault's PQ public half is authoritative.
+      if (target.id === me.id && vault.pqPub) pqPub = vault.pqPub
       try {
-        const sealed = await e2ee.wrapKeyFor(seed, vault.identityPrivJwk, pubKey, conv.id)
-        rows.push({ forUserId: target.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: version })
+        const sealed = await e2ee.wrapKeyFor(seed, vault.identityPrivJwk, pubKey, conv.id, pqPub)
+        rows.push({ forUserId: target.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: version, pqCt: sealed.pqCt })
       } catch {
         /* unreachable member — they re-key via their own deadlock path */
       }
@@ -4410,11 +4523,13 @@ async function resolveSealState(
         const { keys } = await api.keys(conv.id)
         const maxRow = keys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
         const version = Math.max(maxRow, conv.keyVersion, 1) + 1
-        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number }> = []
+        // AUDIT FIX (AUD-007): hybrid wraps on the ceiling rotation too.
+        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string }> = []
         for (const member of conv.members) {
           try {
-            const sealedKey = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, member.publicIdentityKey, conv.id)
-            wrapped.push({ forUserId: member.id, wrappedKey: sealedKey.wrappedKey, iv: sealedKey.iv, keyVersion: version })
+            const pqPub = member.id === me.id ? (vault.pqPub ?? null) : (member.pqPublicKey ?? null)
+            const sealedKey = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, member.publicIdentityKey, conv.id, pqPub)
+            wrapped.push({ forUserId: member.id, wrappedKey: sealedKey.wrappedKey, iv: sealedKey.iv, keyVersion: version, pqCt: sealedKey.pqCt })
           } catch {
             /* member key unreachable — the deadlock path re-keys them */
           }

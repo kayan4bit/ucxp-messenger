@@ -333,14 +333,15 @@ export interface LoginBody {
 
 // ── ZERO-KNOWLEDGE RECOVERY / RESET ──────────────────────────
 
-/** GET /api/auth/recovery?username=… — the public reset surface. */
+/** GET /api/auth/recovery?username=… — the public reset surface.
+ *  AUDIT FIX (AUD-010): the sealed wrap is released only AFTER a valid
+ *  proof — this public lookup returns salts only. */
 export interface RecoveryStatusPayload {
   hasRecovery: boolean
-  /** Sealed key-bundle wrap the client unseals WITH the phrase. */
-  wrapBlob?: string
-  wrapSalt?: string
   /** Salt for the verifier derivation the client recomputes. */
   verifierSalt?: string
+  /** Salt of the phrase-sealed wrap (needed to open it once earned). */
+  wrapSalt?: string
 }
 
 /** POST /api/auth/reset {action:'request'} body + response. */
@@ -352,6 +353,9 @@ export interface ResetRequestBody {
 export interface ResetRequestResponse {
   token: string
   expiresInSec: number
+  /** Released with the token (valid proof earned it — AUD-010). */
+  wrapBlob?: string
+  wrapSalt?: string
 }
 
 /** POST /api/auth/reset {action:'confirm'} — completes the reset. */

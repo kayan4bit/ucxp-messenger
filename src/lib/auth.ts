@@ -584,8 +584,10 @@ export function sanitizePQPublicKey(raw: unknown): string | null {
     const v = JSON.parse(raw) as { k?: unknown; pk?: unknown }
     if (v.k !== 'ml-kem-1024' || typeof v.pk !== 'string') return null
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(v.pk)) return null
-    // ML-KEM-1024 pk = 1568 bytes → base64 ceil(1568/3)*4 = 2088 chars.
-    if (v.pk.length !== 2088) return null
+    // ML-KEM-1024 pk = 1568 bytes → base64 ceil(1568/3)*4 = 2092 chars.
+    // AUDIT FIX (AUD-001): the previous constant (2088) rejected EVERY
+    // authentic key — ceil(1568/3)=523, 523*4=2092.
+    if (v.pk.length !== 2092) return null
     return JSON.stringify({ k: 'ml-kem-1024', pk: v.pk })
   } catch {
     return null
@@ -689,6 +691,10 @@ export async function appendKeyTransparency(
   userId: string,
   identityCanonical: string,
   signingCanonical: string,
+  /** AUDIT FIX (AUD-008): the PQ public key joins the hash chain — a
+   *  malicious server can no longer silently swap/null a user's ML-KEM
+   *  key and downgrade peers to classical-only wraps. Absent key = 'none'. */
+  pqCanonical: string = 'none',
 ): Promise<void> {
   try {
     await serializedAppend(`kt:${userId}`, async () => {
@@ -699,10 +705,10 @@ export async function appendKeyTransparency(
       const prevHash = last?.hash ?? 'GENESIS'
       const seq = (last?.seq ?? 0) + 1
       const hash = createHash('sha256')
-        .update(`${prevHash}|${identityCanonical}|${signingCanonical}`)
+        .update(`${prevHash}|${identityCanonical}|${signingCanonical}|${pqCanonical}`)
         .digest('hex')
       await db.keyTransparencyEntry.create({
-        data: { userId, seq, identityKey: identityCanonical, signingKey: signingCanonical, prevHash, hash },
+        data: { userId, seq, identityKey: identityCanonical, signingKey: signingCanonical, pqKey: pqCanonical, prevHash, hash },
       })
     })
   } catch (err) {

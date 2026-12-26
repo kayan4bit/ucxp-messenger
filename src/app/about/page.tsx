@@ -54,9 +54,18 @@ export default function AboutPage() {
           with a key derived from your password.
         </p>
         <p>
-          Because the password is the only way to open that vault, a forgotten password means the
-          encryption identity is re-provisioned; older ciphertexts then legitimately can no longer be
-          decrypted. See <code>docs/ENCRYPTION.md</code> in the source repository for the design.
+          Key distribution is hybrid post-quantum: room and session key wraps combine ECDH P-256 with
+          ML-KEM-1024 (NIST FIPS 203), so recorded traffic stays sealed unless both a classical and a
+          lattice assumption break. Every envelope is padded to fixed size buckets, and images are
+          canvas re-encoded before encryption — EXIF/GPS metadata never leaves your device.
+        </p>
+        <p>
+          A forgotten password has two outcomes, and you pick one in advance: without a recovery kit,
+          the encryption identity is re-provisioned and older ciphertexts legitimately can no longer
+          be decrypted. With a zero-knowledge recovery kit — a 24-word BIP-39 phrase whose
+          PBKDF2-derived fingerprint is all the server ever stores — the password can be reset
+          without the server learning the phrase, the old password or the new one. See
+          <code>docs/ENCRYPTION.md</code> in the source repository for the design.
         </p>
       </LegalSection>
 

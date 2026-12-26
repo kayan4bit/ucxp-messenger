@@ -38,9 +38,12 @@ export async function stripImageMetadata(
   }
 }
 
-/** True when a send should run through the metadata stripper. */
+/** True when a send should run through the metadata stripper.
+ *  AUDIT FIX (AUD-011): HEIC/HEIF and TIFF are classic GPS-bearing iPhone
+ *  formats — they enter the strip path too (canvas may or may not decode
+ *  them; the fail-open fallback still applies). */
 export function isImageMime(mime: string): boolean {
-  return /^image\/(png|jpeg|jpg|webp|gif|bmp)$/i.test(mime)
+  return /^image\/(png|jpeg|jpg|webp|gif|bmp|heic|heif|tiff|tif)$/i.test(mime)
 }
 
 /** Reduce a filename to a neutral, non-fingerprinting form:

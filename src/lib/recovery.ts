@@ -87,11 +87,18 @@ export function isValidRecoveryPhrase(phrase: string): boolean {
   }
 }
 
+/** AUDIT FIX (AUD-015): the domain label is mixed INTO the PBKDF2 salt —
+ *  previously the parameter was dead and the wrap/verifier separation relied
+ *  solely on the salts being independently random (a future caller reusing
+ *  one salt for both purposes would have silently derived identical keys). */
 async function pbkdf2Bits(phrase: string, saltB64: string, domain: string): Promise<Uint8Array> {
   const base = await subtle().importKey('raw', bs(utf8ToBytes(phrase)), 'PBKDF2', false, ['deriveBits'])
+  const salted = new Uint8Array(fromB64(saltB64).length + domain.length)
+  salted.set(fromB64(saltB64), 0)
+  salted.set(utf8ToBytes(domain), fromB64(saltB64).length)
   return new Uint8Array(
     await subtle().deriveBits(
-      { name: 'PBKDF2', hash: 'SHA-256', salt: bs(fromB64(saltB64)), iterations: PBKDF2_ITERATIONS },
+      { name: 'PBKDF2', hash: 'SHA-256', salt: bs(salted), iterations: PBKDF2_ITERATIONS },
       base,
       256,
     ),

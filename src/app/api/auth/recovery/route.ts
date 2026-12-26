@@ -30,6 +30,11 @@ export async function GET(req: NextRequest) {
     if (!USERNAME_RE.test(username)) {
       return NextResponse.json({ hasRecovery: false })
     }
+    // AUDIT FIX (AUD-010): the SEALED WRAP is no longer handed out before a
+    // valid proof — this public endpoint now returns only the salts needed
+    // to COMPUTE the proof (verifierSalt) and to open the wrap AFTER it is
+    // earned (wrapSalt). The blob itself rides the token response of
+    // /api/auth/reset {action:'request'}.
     const user = await db.user.findUnique({
       where: { username },
       select: { recoveryWrapBlob: true, recoveryWrapSalt: true, recoveryVerifierSalt: true },
@@ -40,7 +45,6 @@ export async function GET(req: NextRequest) {
     }
     return NextResponse.json({
       hasRecovery: true,
-      wrapBlob: user.recoveryWrapBlob,
       wrapSalt: user.recoveryWrapSalt,
       verifierSalt: user.recoveryVerifierSalt,
     })

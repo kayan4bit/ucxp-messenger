@@ -175,14 +175,30 @@ export default function WhyPage() {
           ))}
         </ul>
 
+        {/* ── post-quantum + zero-knowledge upgrades ── */}
+        <div className="mt-14 rounded-2xl border border-[#0078fc]/20 bg-[#f2f7ff] p-5">
+          <h2 className="text-lg font-extrabold tracking-tight text-[#18232f]">Beyond the usual protocol: post-quantum hybrid + zero-knowledge recovery</h2>
+          <ul className="mt-3 space-y-2 text-[13.5px] leading-relaxed text-[#3c445e]">
+            <li>• <strong>Hybrid PQXDH-style key agreement</strong> — room and session key wraps combine ECDH P-256 with ML-KEM-1024 (NIST FIPS 203). An adversary who records traffic today must break BOTH a classical and a lattice assumption tomorrow.</li>
+            <li>• <strong>Per-message ratchet with fixed-bucket padding</strong> — every message gets an ephemeral key from a one-way hash chain, and every envelope is padded to a fixed size (256B → 16KB buckets) so packet-size analysis sees noise, not conversation shape.</li>
+            <li>• <strong>Client-side EXIF stripping</strong> — images are canvas re-encoded before encryption: GPS, camera model, timestamps and device fingerprints never leave your device. Filenames are neutralized too.</li>
+            <li>• <strong>Zero-knowledge recovery kit</strong> — a 24-word BIP-39 phrase that resets your password while the server holds only a PBKDF2 fingerprint it can verify but never invert.</li>
+            <li>• <strong>Duress PIN</strong> — arm a panic PIN; entering it on any sign-in screen revokes every session instantly, everywhere.</li>
+          </ul>
+          <p className="mt-3 text-[13px] leading-relaxed text-[#667284]">
+            The full technical comparison against Signal, WhatsApp and Telegram — measured on the deployed protocols —
+            is on the <Link className="font-semibold text-[#0078fc] underline decoration-[#0078fc]/30 underline-offset-2" href="/security">security page</Link>.
+          </p>
+        </div>
+
         {/* ── honesty block ── */}
         <div className="mt-14 rounded-2xl border border-[#d71921]/20 bg-[#fff6f6] p-5">
           <h2 className="text-lg font-extrabold tracking-tight text-[#18232f]">What UCXP is not</h2>
           <ul className="mt-3 space-y-2 text-[13.5px] leading-relaxed text-[#3c445e]">
-            <li>• It has not received an independent security audit, and it does not claim Signal-equivalent guarantees.</li>
-            <li>• Metadata is visible to the server: who talks to whom, when, and how much. Anonymity of the social graph is not a feature.</li>
-            <li>• Team channels are manager-governed rather than end-to-end encrypted: the manager can enforce retention limits and removals directly, so governance is real instead of promised.</li>
-            <li>• A forgotten password means the vault cannot be reopened — recovery means re-provisioning the identity, and old ciphertexts legitimately no longer decrypt.</li>
+            <li>• Two independent zero-context security audits exist (published verbatim in docs/audit/), but this is not a formal certification, and the protocol has not been formally verified.</li>
+            <li>• Metadata is visible to the server: who talks to whom, when, and how much. Envelope sizes are padded to fixed buckets (256B–16KB) to blunt traffic analysis, but the social graph itself remains visible to the host.</li>
+            <li>• Team channels are end-to-end encrypted with manager-governed key epochs — the manager provisions members and controls rotation, but never reads message content.</li>
+            <li>• Without a recovery kit, a forgotten password means the vault cannot be reopened — the zero-knowledge BIP-39 kit (24 words, server sees only a PBKDF2 fingerprint) is the only reset path.</li>
           </ul>
         </div>
 

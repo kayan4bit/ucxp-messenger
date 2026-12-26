@@ -23,6 +23,7 @@
 
 import type { ErJWK } from '@/lib/contracts'
 import { toB64, fromB64, utf8ToBytes, bytesToUtf8 } from './core'
+import { isValidPQPub, isValidPQPriv } from './pq'
 
 /** Device-local representation of the unsealed vault. */
 export interface Vault {
@@ -449,6 +450,11 @@ export async function loadVault(): Promise<Vault | null> {
         return {
           identityPrivJwk: unsealed.identityPrivJwk,
           signingPrivJwk: unsealed.signingPrivJwk,
+          // AUDIT FIX (AUD-002): the PQ halves MUST ride the restore path —
+          // dropping them made every hybrid-wrapped room key undecryptable
+          // after a reload (silent classical downgrade + GCM failures).
+          pqPub: isValidPQPub((unsealed as { pqPub?: unknown }).pqPub) ? (unsealed as { pqPub: { k: string; pk: string } }).pqPub : null,
+          pqPriv: isValidPQPriv((unsealed as { pqPriv?: unknown }).pqPriv) ? (unsealed as { pqPriv: { k: string; sk: string } }).pqPriv : null,
           userId: unsealed.userId,
           savedAt: unsealed.savedAt,
         }
@@ -485,6 +491,8 @@ export async function loadVault(): Promise<Vault | null> {
           return {
             identityPrivJwk: parsed.identityPrivJwk,
             signingPrivJwk: parsed.signingPrivJwk,
+            pqPub: isValidPQPub((parsed as { pqPub?: unknown }).pqPub) ? (parsed as { pqPub: { k: string; pk: string } }).pqPub : null,
+            pqPriv: isValidPQPriv((parsed as { pqPriv?: unknown }).pqPriv) ? (parsed as { pqPriv: { k: string; sk: string } }).pqPriv : null,
             userId: parsed.userId,
             savedAt: parsed.savedAt,
           }

@@ -1001,10 +1001,14 @@ function padToBucket(plaintext: string): Uint8Array {
   // 5 magic + 4 len + payload
   const headerLen = 5 + 4
   const raw = headerLen + payload.length
-  let target = PAD_BUCKETS[PAD_BUCKETS.length - 1] + 4096
+  let target = PAD_BUCKETS[PAD_BUCKETS.length - 1]
   for (const b of PAD_BUCKETS) {
     if (raw <= b) { target = b; break }
   }
+  // AUDIT FIX (AUD-014): payloads beyond the largest fixed bucket grow in
+  // +4KB STEPS (the old fixed-20480 target made out.set() throw for
+  // anything larger — a latent seal crash).
+  while (target < raw) target += 4096
   const out = new Uint8Array(target)
   out.set(utf8ToBytes(PAD_MAGIC), 0)
   new DataView(out.buffer).setUint32(5, payload.length, false)
@@ -1020,15 +1024,16 @@ function randomFill(region: Uint8Array): void {
 
 function unpad(plaintext: string): string {
   if (!plaintext.startsWith(PAD_MAGIC)) return plaintext // legacy envelope
-  try {
-    const bytes = utf8ToBytes(plaintext)
-    if (bytes.length < 9) return plaintext
-    const len = new DataView(bytes.buffer, bytes.byteOffset).getUint32(5, false)
-    if (len > bytes.length - 9 || len > 262_144) return plaintext // corrupt → raw
-    return bytesToUtf8(bytes.subarray(9, 9 + len))
-  } catch {
-    return plaintext
+  // AUDIT FIX (AUD-014): a corrupt/truncated frame now fails CLOSED —
+  // returning the raw string surfaced the PAD1 magic + binary garbage as
+  // message text instead of an authentic GCM-level integrity failure.
+  const bytes = utf8ToBytes(plaintext)
+  if (bytes.length < 9) throw new Error('[e2ee] truncated padded frame')
+  const len = new DataView(bytes.buffer, bytes.byteOffset).getUint32(5, false)
+  if (len > bytes.length - 9 || len > 8_388_608) {
+    throw new Error('[e2ee] corrupt padded frame length')
   }
+  return bytesToUtf8(bytes.subarray(9, 9 + len))
 }
 
 /**

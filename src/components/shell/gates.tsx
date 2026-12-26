@@ -11,6 +11,7 @@
 import * as React from 'react'
 import { AlertTriangle, ArrowRight, Lock, ShieldCheck, Sparkles } from 'lucide-react'
 import { useErkama } from '@/lib/store'
+import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { Avatar, Wallpaper, Slider, Toggle } from './chrome'
 import LinkQrPanel from './link-qr'
@@ -105,11 +106,89 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
   const [error, setError] = React.useState<string | null>(null)
   const [noticeDismissed, setNoticeDismissed] = React.useState(false)
   const greeting = useGreeting()
+  // ── ZERO-KNOWLEDGE RESET state ──
+  const resetRequest = useErkama((s) => s.resetRequest)
+  const resetConfirm = useErkama((s) => s.resetConfirm)
+  const [resetOpen, setResetOpen] = React.useState(false)
+  const [resetStep, setResetStep] = React.useState<'identify' | 'prove' | 'set'>('identify')
+  const [resetPhrase, setResetPhrase] = React.useState('')
+  const [resetToken, setResetToken] = React.useState('')
+  const [resetWrap, setResetWrap] = React.useState<{ blob: string; salt: string } | null>(null)
+  const [resetPw, setResetPw] = React.useState('')
 
   function switchMode(next: Mode) {
     if (busy) return
     setMode(next)
     setError(null)
+  }
+
+  function closeReset() {
+    if (busy) return
+    setResetOpen(false)
+    setResetStep('identify')
+    setResetPhrase('')
+    setResetToken('')
+    setResetWrap(null)
+    setResetPw('')
+    setError(null)
+  }
+
+  async function beginReset() {
+    if (!handle.trim() || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const uname = handle.trim().toLowerCase().replace(/^@/, '')
+      const st = await api.recoveryStatus(uname)
+      if (!st.hasRecovery || !st.verifierSalt || !st.wrapSalt) {
+        setError(t('auth.resetNoKit'))
+        return
+      }
+      setResetOpen(true)
+      setResetStep('prove')
+    } catch {
+      setError(t('auth.resetNoKit'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function proveReset() {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await resetRequest(handle, resetPhrase)
+      setResetToken(res.token)
+      setResetWrap({ blob: res.wrapBlob, salt: res.wrapSalt })
+      setResetStep('set')
+    } catch {
+      setError(t('auth.resetTokenFail'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function finishReset() {
+    if (busy || !resetWrap || !resetToken) return
+    if (resetPw.length < 10) {
+      setError(t('auth.errorPasswordShort'))
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const ok = await resetConfirm(handle, resetToken, resetPhrase, resetPw, resetWrap.blob, resetWrap.salt, rememberMe)
+      if (ok) {
+        pushToast('ok', t('settings.passwordChanged'))
+        setPassword('')
+        closeReset()
+      } else {
+        setError(t('auth.resetConfirmFail'))
+      }
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -323,7 +402,77 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
               </div>
             </div>
 
-            {error ? <AuthAlert>{error}</AuthAlert> : null}
+            {mode === 'signin' && !resetOpen ? (
+              <button
+                type="button"
+                onClick={() => void beginReset()}
+                disabled={busy || !handle.trim()}
+                className="ucxp-gate-foot"
+                style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, textDecoration: 'underline', textUnderlineOffset: 2 }}
+              >
+                {t('auth.forgot')}
+              </button>
+            ) : null}
+
+            {resetOpen ? (
+              <AuthAlert>
+                <div className="ucxp-gate-form" style={{ gap: 10 }}>
+                  <p style={{ fontSize: 13, fontWeight: 700 }}>{t('auth.resetTitle')}</p>
+                  <p style={{ fontSize: 12.5 }}>{t('auth.resetIntro')}</p>
+                  {resetStep === 'prove' ? (
+                    <>
+                      <textarea
+                        className={authInput}
+                        rows={4}
+                        style={{ resize: 'vertical' }}
+                        value={resetPhrase}
+                        onChange={(e) => setResetPhrase(e.target.value)}
+                        placeholder={t('auth.resetPhrase')}
+                        aria-label={t('auth.resetPhrase')}
+                        spellCheck={false}
+                        disabled={busy}
+                      />
+                      <button
+                        type="button"
+                        className="ucxp-chip is-active"
+                        disabled={busy || resetPhrase.trim().split(/\s+/).length < 12}
+                        onClick={() => void proveReset()}
+                      >
+                        {t('auth.resetStep').toUpperCase()}
+                      </button>
+                    </>
+                  ) : resetStep === 'set' ? (
+                    <>
+                      <input
+                        className={authInput}
+                        type="password"
+                        value={resetPw}
+                        onChange={(e) => setResetPw(e.target.value)}
+                        placeholder={t('settings.recoveryNewPassword')}
+                        aria-label={t('settings.recoveryNewPassword')}
+                        autoComplete="new-password"
+                        minLength={10}
+                        maxLength={128}
+                        disabled={busy}
+                      />
+                      <button
+                        type="button"
+                        className="ucxp-chip is-active"
+                        disabled={busy || resetPw.length < 10}
+                        onClick={() => void finishReset()}
+                      >
+                        {t('auth.resetSet').toUpperCase()}
+                      </button>
+                    </>
+                  ) : null}
+                  <button type="button" onClick={closeReset} disabled={busy} className="ucxp-gate-foot" style={{ background: 'none', border: 0, cursor: 'pointer' }}>
+                    {t('common.back')}
+                  </button>
+                </div>
+              </AuthAlert>
+            ) : null}
+
+            {error && !resetOpen ? <AuthAlert>{error}</AuthAlert> : null}
 
             <AuthSubmit busy={busy}>
               {busy

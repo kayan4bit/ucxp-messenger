@@ -70,12 +70,15 @@ const features: readonly FeatureDef[] = [
     index: '02',
     title: 'End-to-end encryption',
     icon: ShieldCheck,
-    body: 'Direct conversations derive an X3DH-style prekey session root and step a hash ratchet per message (see src/lib/e2ee/). Message content is AES-256-GCM ciphertext end to end, and the server NEVER sees plaintext message content — it relays opaque envelopes only. Your private key vault is sealed client-side with a key derived from your password (scrypt); unsealing happens on your device.',
-    paths: ['src/lib/e2ee/core.ts', 'src/lib/e2ee/vault.ts', 'src/lib/e2ee/file-crypto.ts'],
+    body: 'Direct conversations derive an X3DH-style prekey session root and step a hash ratchet per message (see src/lib/e2ee/). Message content is AES-256-GCM ciphertext end to end, and the server NEVER sees plaintext message content — it relays opaque envelopes only. Room and session key wraps are HYBRID post-quantum: ECDH P-256 combined with ML-KEM-1024 (NIST FIPS 203), so harvest-now-decrypt-later fails unless BOTH a classical and a lattice assumption break. Your private key vault is sealed client-side with a key derived from your password (scrypt) and carries the ML-KEM private half (vault v2).',
+    paths: ['src/lib/e2ee/core.ts', 'src/lib/e2ee/vault.ts', 'src/lib/e2ee/pq.ts', 'src/lib/recovery.ts', 'src/lib/e2ee/media.ts'],
     points: [
       'Fresh random 12-byte IV per message; AAD binds every ciphertext to its conversation',
+      'Fixed-bucket envelope padding (256B to 16KB) — packet-size traffic analysis sees noise, not conversation shape',
+      'Client-side EXIF/GPS stripping: images are canvas re-encoded before encryption; filenames are neutralized',
       'The server stores ciphertext, IVs and signatures — never plaintext, never private keys',
-      'A forgotten password means the vault cannot be reopened — the identity is re-provisioned, and older ciphertexts legitimately no longer decrypt',
+      'Zero-knowledge recovery kit: a 24-word BIP-39 phrase resets your password while the server holds only a PBKDF2 fingerprint it can verify but never invert',
+      'Duress PIN: arming a panic PIN means entering it on any sign-in screen revokes every session instantly',
     ],
   },
   {

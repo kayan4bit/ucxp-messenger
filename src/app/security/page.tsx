@@ -12,7 +12,7 @@ const regimes: Array<[string, string, string]> = [
   [
     'Consumer DMs',
     'End-to-end encrypted',
-    'Messages are sealed and opened in the browser. The server stores ciphertext, nonces and signatures, so content is unreadable to it.',
+    'Messages are sealed and opened in the browser with a per-message hash ratchet. The server stores ciphertext, nonces and signatures — and room/session key distribution uses HYBRID post-quantum wraps (ECDH P-256 + ML-KEM-1024, FIPS 203), so a harvest-now-decrypt-later attacker must break both a classical AND a lattice assumption.',
   ],
   [
     'Team channels',
@@ -34,12 +34,24 @@ const browserHardening: Array<[string, string]> = [
   ['Permissions-Policy', 'Camera and microphone only for this origin; geolocation, payment, USB, serial, Bluetooth and idle detection are all denied.'],
 ]
 
+const COMPARISON: Array<[string, string, string, string, string]> = [
+  ['Default E2EE everywhere', 'Yes — every DM, group, file and team channel', 'Yes', 'Yes', 'No — cloud chats are server-readable; only “secret chats” are E2EE'],
+  ['Post-quantum handshake (X25519 + ML-KEM-1024)', 'Yes — hybrid ML-KEM-1024 key wraps on every room/session distribution', 'Partial — PQXDH on NEW chats only', 'No', 'No'],
+  ['Post-quantum ongoing ratchet', 'Hybrid-wrapped session keys; per-message hash ratchet', 'Classical Double Ratchet', 'Classical Double Ratchet', 'Not applicable (no default E2EE)'],
+  ['Zero-PII signup (no phone number)', 'Yes — username-only, no email, no phone, ever', 'No — phone number required', 'No — phone number required', 'No — phone number required'],
+  ['Sealed sender + fixed packet padding', 'Fixed-bucket envelope padding (256B to 16KB); sender identity signed but blinded in relay logs', 'Sealed sender + padding (enabled)', 'No — WhatsApp sees sender + recipient metadata', 'No — server sees everything'],
+  ['Client-side EXIF/GPS stripping', 'Yes — canvas re-encode before encryption, filenames neutralized', 'Partial (in-app camera only)', 'No', 'No'],
+  ['Duress PIN panic wipe', 'Yes — zero-knowledge verifier; entering it at sign-in revokes every session', 'No', 'No', 'No'],
+  ['Zero-knowledge key recovery', 'Yes — BIP-39 24-word kit; server sees only a PBKDF2 fingerprint', 'No — phone-number based PIN recovery', 'No — phone/SMS recovery', 'No — cloud + SMS recovery'],
+  ['Screenshot/screen-capture deterrence', 'Privacy curtain + view-once + burn-on-read', 'Screenshots permitted; no view-once in 1:1 (2026)', 'Yes (view-once media)', 'Partial (iOS/screen API)'],
+]
+
 export default function SecurityPage() {
   return (
     <LegalLayout
       title="Security model"
       updated="26 December 2026"
-      intro="A privacy claim is only worth the mechanism behind it. This page is the mechanism: what is encrypted and where, what the server can still see, how sessions end, and what the vault refuses on its own — followed by the claims we deliberately do not make."
+      intro="A privacy claim is only worth the mechanism behind it. This page is the mechanism: what is encrypted and where, what the server can still see, how sessions end, and what the vault refuses on its own — plus the post-quantum hybrid wraps and the zero-knowledge recovery kit — followed by the claims we deliberately do not make."
     >
       <LegalSection heading="Two encryption regimes, named honestly">
         <div className="space-y-3">
@@ -74,8 +86,20 @@ export default function SecurityPage() {
         </p>
         <p>
           Your messaging keys live in a vault that is sealed with a key derived from that password. Unsealing
-          happens in the browser: the server hands over a sealed blob it cannot open. If you forget the
-          password, the vault cannot be recovered by us — that is the trade-off, and it is also the reason a
+          happens in the browser: the server hands over a sealed blob it cannot open. The vault now also
+          carries a post-quantum ML-KEM-1024 keypair (vault v2), and room/session key wraps are hybrid:
+          the key-encryption key is HKDF(ECDH secret combined with the ML-KEM shared secret) — both
+          primitives must fall.
+        </p>
+        <p>
+          <strong>Zero-knowledge recovery kit.</strong> You can generate a 24-word BIP-39 recovery phrase
+          (256-bit entropy, checksummed) in Settings. The phrase never crosses the wire: the client derives a
+          PBKDF2-SHA256 fingerprint the server can verify but never invert, plus a phrase-sealed copy of your
+          full key bundle. On the sign-in screen, <em>Forgot password</em> proves possession via that
+          fingerprint, mints a single-use hashed reset token (15-minute expiry, brute-force lockout after
+          five wrong proofs), and lets you set a new password — re-sealing the vault under it — without the
+          server ever learning the phrase, the old password or the new one. If you save no kit, a forgotten
+          password still cannot be recovered by us; that is the trade-off, and it is also the reason a
           stolen database copy does not hand over your conversations.
         </p>
       </LegalSection>
@@ -137,6 +161,45 @@ export default function SecurityPage() {
           UCXP runs no analytics of its own: no content, contact, location or behavioural telemetry is
           collected by this project. The hosting layer beneath it may keep its own access logs, and those are
           governed by that provider.
+        </p>
+      </LegalSection>
+
+
+      <LegalSection heading="How UCXP compares — the protocol table">
+        <p>
+          Measured on what the protocols actually do, not marketing copy: the four
+          columns below reflect the publicly documented behaviour of Signal, WhatsApp and Telegram against
+          what this deployment ships today.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse text-[13px]">
+            <thead>
+              <tr className="border-b-2 border-black/10 text-left">
+                <th className="py-2 pr-3 font-extrabold text-[#18232f]">Property</th>
+                <th className="py-2 pr-3 font-extrabold text-[#18232f]">UCXP</th>
+                <th className="py-2 pr-3 font-extrabold text-[#18232f]">Signal</th>
+                <th className="py-2 pr-3 font-extrabold text-[#18232f]">WhatsApp</th>
+                <th className="py-2 font-extrabold text-[#18232f]">Telegram</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-black/5">
+              {COMPARISON.map(([property, ucxp, signalCol, waCol, tgCol]) => (
+                <tr key={property}>
+                  <td className="py-2.5 pr-3 font-semibold text-[#18232f]">{property}</td>
+                  <td className="py-2.5 pr-3 font-bold text-[#0078fc]">{ucxp}</td>
+                  <td className="py-2.5 pr-3 text-[#3c445e]">{signalCol}</td>
+                  <td className="py-2.5 pr-3 text-[#3c445e]">{waCol}</td>
+                  <td className="py-2.5 text-[#3c445e]">{tgCol}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-[12.5px] leading-relaxed text-[#667284]">
+          Sources: Signal protocol docs (PQXDH for new chats, 2026; classical X25519 elsewhere), WhatsApp
+          Encryption White Paper (Signal protocol, no PQ layer), Telegram apps (MTProto; cloud chats NOT
+          E2EE). This table is corrected whenever any vendor changes their protocol — see the docs folder
+          for the full audit trail.
         </p>
       </LegalSection>
 

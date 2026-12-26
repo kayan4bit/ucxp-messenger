@@ -282,6 +282,9 @@ model KeyTransparencyEntry {
   seq         Int
   identityKey String // canonical JWK (sorted, stable)
   signingKey  String
+  /** AUDIT FIX (AUD-008): the post-quantum public key joins the chain —
+   *  'none' for pre-PQ entries (and NULL never occurs after backfill). */
+  pqKey       String   @default("none")
   prevHash    String // 'GENESIS' for seq 1
   hash        String
   createdAt   DateTime @default(now())

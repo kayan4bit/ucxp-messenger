@@ -103,6 +103,18 @@ async function planFor(u: { id: string; username: string | null; isTest: boolean
 }
 
 async function removeAccount(u: { id: string; username: string | null; isTest: boolean }): Promise<void> {
+  // AUDIT FIX (AUD-009): the ENTIRE relational purge runs in ONE
+  // transaction, the tombstone is appended only AFTER the user row is
+  // gone, and file removals are LOUD (a surviving snapshot is exactly
+  // what the boot reconcile resurrects accounts from — swallowing the
+  // error defeats the script's whole purpose).
+  await db.$transaction(async (tx) => {
+    await removeAccountRows(tx as typeof db, u)
+  })
+  await tombstoneAndPurgeFiles(u)
+}
+
+async function removeAccountRows(db: typeof import('@prisma/client').PrismaClient.prototype, u: { id: string; username: string | null; isTest: boolean }): Promise<void> {
   // DIRECT conversations die with the account (messages/keys cascade);
   // GROUP conversations survive for remaining members, epoch bumps.
   const memberships = await db.conversationMember.findMany({
@@ -131,8 +143,9 @@ async function removeAccount(u: { id: string; username: string | null; isTest: b
   for (const model of ['privacySetting', 'webAuthnCredential', 'matrixLink', 'statusKey'] as const) {
     await (db as any)[model].deleteMany({ where: { userId: u.id } }).catch(() => {})
   }
-  // GDPR erase + GENESIS-anchored tombstone (mirrors signalAccount 'DELETED').
-  await db.accountLedger.deleteMany({ where: { userId: u.id } })
+
+  // Tombstone AFTER the row is gone — a failed delete above aborts before
+  // any death marker exists, so a live account can never carry one.
   await db.accountLedger.create({
     data: {
       userId: u.id,
@@ -143,16 +156,22 @@ async function removeAccount(u: { id: string; username: string | null; isTest: b
       hash: chainHash('GENESIS', 'DELETED', u.id, 'null'),
     },
   })
-  // Disk snapshots + external vault mirror + entity-store folder.
+
+  // Disk artifacts — loud: a survivor resurrects the account on boot.
   for (const p of [
     path.join(ACCOUNTS_DIR, `${u.id}.snap`),
     path.join(ACCOUNTS_DIR, `${u.id}.json`),
     path.join(EXTERNAL_VAULT, `${u.id}.snap`),
     path.join(EXTERNAL_VAULT, `${u.id}.json`),
-  ]) await rm(p, { force: true }).catch(() => {})
-  if (u.username) await rm(path.join(USERS_DIR, u.username), { recursive: true, force: true }).catch(() => {})
-  // The row itself.
-  await db.user.delete({ where: { id: u.id } })
+  ]) {
+    await rm(p, { force: true })
+    if (existsSync(p)) throw new Error(`snapshot survived removal: ${path.relative(ROOT, p)}`)
+  }
+  if (u.username) {
+    const folder = path.join(USERS_DIR, u.username)
+    await rm(folder, { recursive: true, force: true })
+    if (existsSync(folder)) throw new Error(`vault folder survived removal: data/users/${u.username}`)
+  }
 }
 
 async function main(): Promise<void> {
@@ -211,12 +230,12 @@ async function main(): Promise<void> {
   // Disband test-only teams.
   for (const t of doomedTeams) {
     const convs = await db.teamConversation.findMany({ where: { teamId: t.id }, select: { id: true } })
-    for (const c of convs) await (db as any).teamConversationMember.deleteMany({ where: { conversationId: c.id } }).catch(() => {})
+    for (const c of convs) await (db as any).teamConversationMember.deleteMany({ where: { conversationId: c.id } })
     for (const model of ['teamKeyWrap', 'teamMessage', 'teamConversation', 'teamAudit', 'teamSession', 'teamMember'] as const) {
-      await (db as any)[model].deleteMany({ where: { teamId: t.id } }).catch(() => {})
+      await (db as any)[model].deleteMany({ where: { teamId: t.id } })
     }
-    await db.team.delete({ where: { id: t.id } }).catch(() => {})
-    await rm(path.join(TEAMS_DIR, t.slug), { recursive: true, force: true }).catch(() => {})
+    await db.team.delete({ where: { id: t.id } })
+    await rm(path.join(TEAMS_DIR, t.slug), { recursive: true, force: true })
     console.log(`  disbanded team "${t.name}" (${t.slug})`)
   }
 

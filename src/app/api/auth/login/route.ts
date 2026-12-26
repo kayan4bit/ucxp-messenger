@@ -22,7 +22,7 @@ import { LoginBody, AuthPayload } from '@/lib/contracts'
 import { signalAccount } from '@/lib/account-durability'
 import { db, assertDatabaseConfigured } from '@/lib/db'
 import { ensureUserSpace } from '@/lib/entity-store'
-import { scryptSync, pbkdf2Sync, createHash } from 'crypto'
+import { scryptSync, pbkdf2Sync, createHash, timingSafeEqual } from 'crypto'
 import { issueTotpLoginToken } from '@/lib/totp'
 import { pushSecurityAlert } from '@/lib/push'
 import { ensureProfile } from '@/lib/profile'
@@ -48,6 +48,17 @@ const DUMMY_HASH = `scrypt2$32768$8$1$ucxpdummy$${scryptSync('ucxp-anti-enum', '
 function duressFingerprint(pin: string, saltB64: string): string {
   const bits = pbkdf2Sync(pin, Buffer.from(saltB64, 'base64'), 600_000, 32, 'sha256')
   return createHash('sha256').update(bits).digest('hex')
+}
+
+/** Fixed salt for the constant-work dummy duress probe (AUDIT FIX AUD-006). */
+const DUMMY_DURESS_SALT = Buffer.from('ucxp-duress-dummy-salt-v1').toString('base64')
+
+/** AUDIT FIX (AUD-013): timing-safe hex compare (login-parity with the
+ *  reset route's hexEq). */
+function timingSafeHexEq(a: string, b: string): boolean {
+  const ha = Buffer.from(a, 'hex')
+  const hb = Buffer.from(b, 'hex')
+  return ha.length === hb.length && timingSafeEqual(ha, hb)
 }
 
 export async function POST(req: NextRequest) {
@@ -115,9 +126,14 @@ export async function POST(req: NextRequest) {
       // with an armed verifier; verification uses the SAME zero-knowledge
       // construction as arming (PBKDF2-SHA256 600k → SHA-256 fingerprint)
       // so the server never stores or learns the PIN itself.
-      if (user?.duressVerifier && user.duressSalt && /^\d{4,12}$/.test(password)) {
-        const pinProof = duressFingerprint(password, user.duressSalt)
-        if (pinProof === user.duressVerifier) {
+      // AUDIT FIX (AUD-006): constant-work duress probing — unarmed and
+      // unknown accounts now run the SAME PBKDF2(600k) fingerprint on every
+      // digit-only input, so wall-clock can no longer reveal which accounts
+      // have a panic PIN armed (knowledge that defeats the coercer model).
+      if (/^\d{4,12}$/.test(password)) {
+        const salt = user?.duressSalt ?? DUMMY_DURESS_SALT
+        const pinProof = duressFingerprint(password, salt)
+        if (user?.duressVerifier && timingSafeHexEq(pinProof, user.duressVerifier)) {
           await db.session.deleteMany({ where: { userId: user.id } }).catch(() => undefined)
           logSecurityEvent(user.id, 'DURESS_WIPE', 'PANIC WIPE TRIGGERED — EVERY SESSION REVOKED (DURESS PIN ENTERED AT SIGN-IN)')
           return NextResponse.json({ duress: true, wiped: true }, { status: 401 })

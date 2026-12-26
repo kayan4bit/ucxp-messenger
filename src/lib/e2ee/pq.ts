@@ -54,7 +54,7 @@ export interface PQPriv {
 export type PQRawPub = Uint8Array // 1568 bytes
 export type PQRawPriv = Uint8Array // 3168 bytes
 
-const PQ_PUB_B64_LEN = 2088 // ceil(1568/3)*4
+const PQ_PUB_B64_LEN = 2092 // ceil(1568/3)*4 = 2092 (AUDIT FIX: was 2088)
 const PQ_SK_B64_LEN = 4224 // ceil(3168/3)*4
 const PQ_CT_B64_LEN = 2092 // ceil(1568/3)*4
 
@@ -105,30 +105,28 @@ export function generatePQKeyPair(): { pub: PQPub; priv: PQPriv } {
   }
 }
 
-// ── hybrid KEK (the heart of the upgrade) ────────────────────
+// (hybrid KEK construction moved to core.ts's hybridKekFrom — single
+// live construction; AUDIT FIX AUD-012 removed a divergent-salt dead copy)
 
-/**
- * Concat-KDF style hybrid expansion: HKDF-SHA256 over
- * `ECDH_ss || ML-KEM_ss` with the same domain info the classical wrap
- * used — a break of EITHER primitive alone yields only half the IKM,
- * so the room key stays sealed.
- */
-async function hybridKEK(
-  ecdhBits: Uint8Array,
-  kemSS: Uint8Array,
-  info: string,
-): Promise<CryptoKey> {
+// ── hybrid wrap/unwrap (drop-in companions to core.ts) ───────
+
+/** Hybrid KEK shared construction — exported for core.ts's wrap paths.
+ *  HKDF-SHA256(ECDH_ss || ML-KEM_ss) with a fixed domain label. */
+export async function hybridKEKBits(ecdhBits: Uint8Array, kemSS: Uint8Array, info: string): Promise<Uint8Array> {
   const ikm = new Uint8Array(ecdhBits.length + kemSS.length)
   ikm.set(ecdhBits, 0)
   ikm.set(kemSS, ecdhBits.length)
   const base = await subtle().importKey('raw', bs(ikm), 'HKDF', false, ['deriveBits'])
-  const okm = await subtle().deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt: bs(new Uint8Array(32)), info: bs(new TextEncoder().encode(info)) },
-    base,
-    256,
+  return new Uint8Array(
+    await subtle().deriveBits(
+      { name: 'HKDF', hash: 'SHA-256', salt: bs(new Uint8Array(0)), info: bs(new TextEncoder().encode(info)) },
+      base,
+      256,
+    ),
   )
-  return subtle().importKey('raw', new Uint8Array(okm), 'AES-GCM', false, ['encrypt', 'decrypt'])
 }
+
+export { PQ_PUB_B64_LEN, PQ_SK_B64_LEN, PQ_CT_B64_LEN }
 
 /**
  * Encapsulate to the recipient's PQ public key → (kemCiphertext b64, ss).
@@ -150,64 +148,3 @@ export function pqDecapsulate(priv: PQPriv, ctB64: string): Uint8Array {
   return ml_kem1024.decapsulate(ct, sk)
 }
 
-// ── hybrid wrap/unwrap (drop-in companions to core.ts) ───────
-
-/**
- * HYBRID wrap: classical ECDH bits + ML-KEM shared secret → AES-256-GCM
- * over the payload. Returns the wrapped blob, IV, and the KEM ciphertext
- * to persist alongside (pqCt). Throws when the classical ECDH fails or
- * the KEM rejects the public key.
- */
-export async function hybridWrapBytesFor(
-  plaintext: Uint8Array,
-  ecdhBits: Uint8Array,
-  recipientPQPub: PQPub,
-  info: string,
-): Promise<{ wrappedKey: string; iv: string; pqCt: string }> {
-  const { ct, ss } = pqEncapsulate(recipientPQPub)
-  const kek = await hybridKEK(ecdhBits, ss, info)
-  const iv = new Uint8Array(12)
-  globalThis.crypto.getRandomValues(iv)
-  const enc = await subtle().encrypt({ name: 'AES-GCM', iv: bs(iv) }, kek, bs(plaintext))
-  return { wrappedKey: toB64(new Uint8Array(enc)), iv: toB64(iv), pqCt: ct }
-}
-
-/**
- * HYBRID unwrap: classical ECDH bits + decapsulated ML-KEM secret → the
- * KEK that unseals the wrap. Inverse of {@link hybridWrapBytesFor}.
- */
-export async function hybridUnwrapBytes(
-  wrappedKey: string,
-  iv: string,
-  ecdhBits: Uint8Array,
-  myPQPriv: PQPriv,
-  pqCt: string,
-  info: string,
-): Promise<Uint8Array> {
-  const ss = pqDecapsulate(myPQPriv, pqCt)
-  const kek = await hybridKEK(ecdhBits, ss, info)
-  const raw = await subtle().decrypt(
-    { name: 'AES-GCM', iv: bs(fromB64(iv)) },
-    kek,
-    bs(fromB64(wrappedKey)),
-  )
-  return new Uint8Array(raw)
-}
-
-/** Hybrid KEK shared construction — exported for core.ts's wrap paths.
- *  HKDF-SHA256(ECDH_ss || ML-KEM_ss) with a fixed domain label. */
-export async function hybridKEKBits(ecdhBits: Uint8Array, kemSS: Uint8Array, info: string): Promise<Uint8Array> {
-  const ikm = new Uint8Array(ecdhBits.length + kemSS.length)
-  ikm.set(ecdhBits, 0)
-  ikm.set(kemSS, ecdhBits.length)
-  const base = await subtle().importKey('raw', bs(ikm), 'HKDF', false, ['deriveBits'])
-  return new Uint8Array(
-    await subtle().deriveBits(
-      { name: 'HKDF', hash: 'SHA-256', salt: bs(new Uint8Array(0)), info: bs(new TextEncoder().encode(info)) },
-      base,
-      256,
-    ),
-  )
-}
-
-export { PQ_PUB_B64_LEN, PQ_SK_B64_LEN, PQ_CT_B64_LEN }

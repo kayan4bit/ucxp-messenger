@@ -6522,3 +6522,638 @@ html[data-theme='bloodmoon'] {
   margin-top: 4px;
   margin-bottom: 4px;
 }
+
+
+/* ═══════════════════════════════════════════════════════════════
+   LIQUID GLASS SYSTEM — UCXP next-generation visual language.
+   Apple Liquid Glass × visionOS: translucent materials with real
+   light refraction, cursor-reactive specular highlights, elastic
+   spring physics, ambient depth lighting.
+
+   Every token derives from the live --erk-* theme set via
+   color-mix, so all 40 theme skins recolor the glass correctly
+   in both dark and light bases. Purely additive: no existing
+   class is redefined.
+   ═══════════════════════════════════════════════════════════════ */
+
+:root {
+  /* glass material strength */
+  --lg-blur: 26px;
+  --lg-blur-soft: 16px;
+  --lg-sheen: 0.24;            /* specular highlight opacity */
+  --lg-edge-top: rgba(255, 255, 255, 0.75);
+  --lg-edge-bottom: rgba(0, 0, 0, 0.28);
+  --lg-shadow: 0 18px 50px -14px rgba(0, 0, 0, 0.6);
+  --lg-shadow-lift: 0 24px 64px -16px rgba(0, 0, 0, 0.7);
+  /* internal illumination — the ambient hues carried INSIDE the glass
+     (what makes glass read as glass on a true-black canvas: the panel
+     itself glows faintly blue top-left / violet bottom-right) */
+  --lg-lume-a: rgba(122, 152, 255, 0.2);
+  --lg-lume-b: rgba(172, 134, 255, 0.16);
+  --lg-tint-1: 22%;
+  --lg-tint-2: 11%;
+  --lg-tint-3: 15%;
+}
+
+html.light {
+  --lg-sheen: 0.55;
+  --lg-edge-top: rgba(255, 255, 255, 0.9);
+  --lg-edge-bottom: rgba(10, 10, 30, 0.07);
+  --lg-lume-a: rgba(122, 152, 255, 0.18);
+  --lg-lume-b: rgba(172, 134, 255, 0.14);
+  --lg-tint-1: 12%;
+  --lg-tint-2: 6%;
+  --lg-tint-3: 8%;
+  --lg-shadow: 0 18px 44px -18px rgba(24, 24, 46, 0.28);
+  --lg-shadow-lift: 0 26px 60px -20px rgba(24, 24, 46, 0.36);
+}
+
+/* ── HERO MATERIAL — floating translucent glass panel ────────── */
+.lg-panel {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(130% 95% at 16% -4%, var(--lg-lume-a), transparent 56%),
+    radial-gradient(120% 105% at 90% 104%, var(--lg-lume-b), transparent 58%),
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--erk-fg) var(--lg-tint-1), transparent),
+      color-mix(in srgb, var(--erk-fg) var(--lg-tint-2), transparent) 55%,
+      color-mix(in srgb, var(--erk-fg) var(--lg-tint-3), transparent)
+    );
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(175%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(175%);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-edge-top),
+    inset 2px 2px 8px -2px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 0 var(--lg-edge-bottom),
+    inset 0 0 28px -10px color-mix(in srgb, var(--erk-fg) 8%, transparent),
+    var(--lg-shadow);
+}
+
+/* gradient refraction border — crisp lit rim, light travels top-left */
+.lg-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.95),
+    rgba(255, 255, 255, 0.22) 26%,
+    rgba(255, 255, 255, 0.04) 52%,
+    rgba(255, 255, 255, 0.12) 74%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ── CURSOR-REACTIVE SPECULAR LAYER ───────────────────────────
+   useSpecular() (components/glass/glass.tsx) writes --mx/--my
+   (0..1) and --sheen-on on pointer move — GPU compositor only,
+   zero React re-renders. The highlight physically follows the
+   cursor like light on real glass. */
+.lg-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+.lg-sheen::before {
+  content: '';
+  position: absolute;
+  left: -60%;
+  top: -60%;
+  width: 220%;
+  height: 220%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, var(--lg-sheen)) 0%,
+    rgba(255, 255, 255, calc(var(--lg-sheen) * 0.32)) 32%,
+    transparent 64%
+  );
+  transform: translate3d(calc(var(--mx, 0.5) * 33.3%), calc(var(--my, 0.5) * 33.3%), 0);
+  opacity: var(--sheen-on, 0);
+  transition: opacity 0.5s ease;
+  will-change: transform;
+}
+
+/* faint diagonal reflection streak — shifts with the cursor */
+.lg-sheen::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    115deg,
+    transparent 32%,
+    rgba(255, 255, 255, calc(var(--lg-sheen) * 0.34)) 46%,
+    rgba(255, 255, 255, calc(var(--lg-sheen) * 0.07)) 52%,
+    transparent 66%
+  );
+  background-size: 260% 260%;
+  background-position: calc(50% - var(--mx, 0.5) * 60%) calc(50% - var(--my, 0.5) * 30%);
+  opacity: calc(var(--sheen-on, 0) * 0.7);
+  transition: opacity 0.5s ease;
+}
+
+/* ── GLASS BUTTON SURFACE ───────────────────────────────────── */
+.lg-glass-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(140% 120% at 18% -10%, var(--lg-lume-a), transparent 58%),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--erk-fg) 13%, transparent),
+      color-mix(in srgb, var(--erk-fg) 6%, transparent)
+    );
+  -webkit-backdrop-filter: blur(var(--lg-blur-soft)) saturate(160%);
+  backdrop-filter: blur(var(--lg-blur-soft)) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-edge-top),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 14%, transparent),
+    0 8px 22px -10px rgba(0, 0, 0, 0.45);
+  transition:
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.35s ease,
+    transform 0.45s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+.lg-glass-btn:hover:not(:disabled) {
+  background:
+    radial-gradient(140% 120% at 18% -10%, var(--lg-lume-a), transparent 58%),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--erk-fg) 18%, transparent),
+      color-mix(in srgb, var(--erk-fg) 9%, transparent)
+    );
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-edge-top),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 20%, transparent),
+    0 14px 34px -12px rgba(0, 0, 0, 0.55);
+}
+.lg-glass-btn:active:not(:disabled) {
+  transform: scale(0.94);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-edge-top),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 16%, transparent),
+    0 4px 12px -6px rgba(0, 0, 0, 0.4);
+}
+
+/* filled primary glass — frosted white with inner light */
+.lg-glass-solid {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--erk-invert-bg) 96%, #fff 4%),
+    var(--erk-invert-bg)
+  );
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.18),
+    0 10px 30px -10px rgba(0, 0, 0, 0.5);
+}
+
+/* danger glass — UCXP red with specular top edge */
+.lg-glass-danger {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--erk-red) 88%, #fff 12%),
+    var(--erk-red)
+  );
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.24),
+    0 10px 30px -10px rgba(0, 0, 0, 0.55);
+}
+
+/* ── GLASS INPUT FIELD ──────────────────────────────────────── */
+.lg-field {
+  position: relative;
+  background:
+    radial-gradient(150% 130% at 20% -12%, var(--lg-lume-a), transparent 60%),
+    color-mix(in srgb, var(--erk-fg) 7%, transparent);
+  -webkit-backdrop-filter: blur(var(--lg-blur-soft)) saturate(150%);
+  backdrop-filter: blur(var(--lg-blur-soft)) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--lg-edge-top) 70%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 14%, transparent);
+  transition: box-shadow 0.35s ease, background 0.35s ease;
+}
+.lg-field:focus-within,
+input.lg-field:focus,
+textarea.lg-field:focus {
+  background:
+    radial-gradient(150% 130% at 20% -12%, var(--lg-lume-a), transparent 60%),
+    color-mix(in srgb, var(--erk-fg) 10%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--lg-edge-top) 90%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 28%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--erk-fg) 10%, transparent),
+    0 8px 30px -10px rgba(0, 0, 0, 0.4);
+}
+
+/* ── ELASTIC SPRING ENTRANCE ────────────────────────────────── */
+@keyframes lg-pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.955);
+    filter: blur(7px);
+  }
+  60% {
+    filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+.lg-pop {
+  animation: lg-pop 0.55s cubic-bezier(0.215, 0.9, 0.24, 1.12) both;
+}
+
+/* ── AMBIENT BACKGROUND — dynamic depth lighting ──────────────
+   Fixed decorative layer: slowly drifting blue/violet light orbs
+   + film grain. Everything above it is translucent glass, so the
+   whole interface gains living depth. */
+.lg-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.lg-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(76px);
+  will-change: transform;
+}
+.lg-orb-a {
+  width: 56vw;
+  height: 56vw;
+  min-width: 420px;
+  min-height: 420px;
+  left: -4vw;
+  top: -14vh;
+  background: radial-gradient(circle, rgba(86, 128, 248, 0.5), transparent 66%);
+  animation: lg-drift-a 27s ease-in-out infinite alternate;
+}
+.lg-orb-b {
+  width: 46vw;
+  height: 46vw;
+  min-width: 340px;
+  min-height: 340px;
+  right: -8vw;
+  top: 14vh;
+  background: radial-gradient(circle, rgba(148, 102, 246, 0.4), transparent 66%);
+  animation: lg-drift-b 33s ease-in-out infinite alternate;
+}
+.lg-orb-c {
+  width: 40vw;
+  height: 40vw;
+  min-width: 300px;
+  min-height: 300px;
+  left: 26vw;
+  bottom: -14vh;
+  background: radial-gradient(circle, rgba(120, 150, 255, 0.2), transparent 62%);
+  animation: lg-drift-c 39s ease-in-out infinite alternate;
+}
+.lg-orb-d {
+  width: 30vw;
+  height: 30vw;
+  min-width: 220px;
+  min-height: 220px;
+  left: 46vw;
+  top: 34vh;
+  background: radial-gradient(circle, rgba(190, 160, 255, 0.17), transparent 60%);
+  animation: lg-drift-b 45s ease-in-out infinite alternate-reverse;
+}
+html.light .lg-orb-a {
+  background: radial-gradient(circle, rgba(118, 148, 255, 0.4), transparent 66%);
+}
+html.light .lg-orb-b {
+  background: radial-gradient(circle, rgba(168, 122, 255, 0.34), transparent 66%);
+}
+html.light .lg-orb-c {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.5), transparent 62%);
+}
+@keyframes lg-drift-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(7vw, 6vh, 0) scale(1.1); }
+}
+@keyframes lg-drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.05); }
+  to { transform: translate3d(-6vw, 8vh, 0) scale(0.95); }
+}
+@keyframes lg-drift-c {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(5vw, -7vh, 0) scale(1.12); }
+}
+
+/* fine glass grain — makes refraction read as material, not blur */
+.lg-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.045;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ── SILK LAYER — the owner's design: flowing satin waves ─────
+   Huge, heavily blurred accent-tinted ribbons drifting behind the
+   glass. The accent comes from --erk-accent-override, so every
+   theme paints its own silk (blue for SILK, red for UCXP BLACK…). */
+.lg-silk {
+  position: absolute;
+  inset: -12%;
+  filter: blur(64px) saturate(150%);
+  opacity: 0.5;
+  will-change: transform;
+}
+.lg-silk-ribbon {
+  position: absolute;
+  border-radius: 999px;
+  mix-blend-mode: soft-light;
+}
+.lg-silk-1 {
+  width: 90vw;
+  height: 30vh;
+  left: -18vw;
+  top: 6vh;
+  transform: rotate(-16deg);
+  background: linear-gradient(
+    100deg,
+    transparent 4%,
+    color-mix(in srgb, var(--erk-accent-override) 46%, transparent) 30%,
+    color-mix(in srgb, var(--erk-fg) 14%, transparent) 52%,
+    color-mix(in srgb, var(--erk-accent-override) 30%, transparent) 74%,
+    transparent 96%
+  );
+  animation: lg-silk-a 26s ease-in-out infinite alternate;
+}
+.lg-silk-2 {
+  width: 110vw;
+  height: 34vh;
+  right: -30vw;
+  top: 34vh;
+  transform: rotate(-11deg);
+  background: linear-gradient(
+    80deg,
+    transparent 6%,
+    color-mix(in srgb, var(--erk-fg) 16%, transparent) 34%,
+    color-mix(in srgb, var(--erk-accent-override) 34%, transparent) 60%,
+    transparent 94%
+  );
+  animation: lg-silk-b 34s ease-in-out infinite alternate;
+}
+.lg-silk-3 {
+  width: 80vw;
+  height: 26vh;
+  left: 8vw;
+  bottom: -6vh;
+  transform: rotate(9deg);
+  background: linear-gradient(
+    95deg,
+    transparent 8%,
+    color-mix(in srgb, var(--erk-accent-override) 26%, transparent) 38%,
+    color-mix(in srgb, var(--erk-fg) 10%, transparent) 66%,
+    transparent 92%
+  );
+  animation: lg-silk-a 41s ease-in-out infinite alternate-reverse;
+}
+html.light .lg-silk {
+  opacity: 0.62;
+  filter: blur(70px) saturate(130%);
+}
+@keyframes lg-silk-a {
+  from { transform: rotate(-16deg) translate3d(0, 0, 0) scaleX(1); }
+  to { transform: rotate(-13deg) translate3d(4vw, 3vh, 0) scaleX(1.12); }
+}
+@keyframes lg-silk-b {
+  from { transform: rotate(-11deg) translate3d(0, 0, 0) scaleX(1.05); }
+  to { transform: rotate(-14deg) translate3d(-5vw, -4vh, 0) scaleX(0.94); }
+}
+
+/* ── HERO TYPE — editorial headlines (owner's Figma) ────────── */
+.lg-hero-eyebrow {
+  color: var(--erk-accent-override);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 11px;
+}
+.lg-hero-title {
+  font-weight: 700;
+  letter-spacing: -0.032em;
+  line-height: 1.03;
+  color: var(--erk-fg-bright);
+  font-size: clamp(2.2rem, 5.4vw, 3.7rem);
+}
+/* compact variant — auth screens / narrow columns */
+.lg-hero-title-sm {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.06;
+  color: var(--erk-fg-bright);
+  font-size: clamp(1.9rem, 4.4vw, 2.6rem);
+}
+.lg-hero-sub {
+  color: var(--erk-dim);
+  line-height: 1.55;
+  font-size: clamp(0.92rem, 1.6vw, 1.05rem);
+}
+
+/* ── ACCENT CTA — the colored pill (Figma blue buttons) ───────
+   Any theme's accent becomes the filled pill; text is computed
+   light. Hover: slight lift + deepened glow. Disabled: quiet. */
+.lg-cta {
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--erk-accent-override) 92%, #fff 8%),
+    var(--erk-accent-override)
+  );
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.14),
+    0 12px 30px -10px color-mix(in srgb, var(--erk-accent-override) 65%, transparent);
+  transition:
+    transform 0.4s cubic-bezier(0.22, 1.4, 0.36, 1),
+    box-shadow 0.35s ease,
+    filter 0.3s ease;
+}
+.lg-cta:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.14),
+    0 16px 40px -12px color-mix(in srgb, var(--erk-accent-override) 75%, transparent);
+}
+.lg-cta:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.lg-cta:disabled {
+  filter: saturate(0.35) brightness(0.9);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.2);
+}
+
+/* ── DRAG STRETCH PHYSICS ─────────────────────────────────────
+   Applied by useGlassDrag(): the element deforms while dragged
+   and springs back elastically. --sx/--sy are stretch factors. */
+.lg-stretch {
+  transform: scale(var(--sx, 1), var(--sy, 1));
+  transition: transform 0.55s cubic-bezier(0.22, 1.6, 0.36, 1);
+  will-change: transform;
+}
+
+/* ── GLASS CHIP (badges, TTL pills) ─────────────────────────── */
+.lg-chip {
+  background: color-mix(in srgb, var(--erk-fg) 7%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--lg-edge-top) 50%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 10%, transparent);
+}
+
+/* ── CONVERSATION ROW GLASS ─────────────────────────────────── */
+.lg-row {
+  position: relative;
+  overflow: hidden;
+  transition:
+    background 0.3s ease,
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+.lg-row:hover {
+  background: color-mix(in srgb, var(--erk-fg) 6%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--lg-edge-top) 40%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 8%, transparent);
+}
+.lg-row:active {
+  transform: scale(0.985);
+}
+.lg-row-active {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--erk-fg) 11%, transparent),
+    color-mix(in srgb, var(--erk-fg) 6%, transparent)
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-edge-top),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 14%, transparent),
+    0 10px 30px -14px rgba(0, 0, 0, 0.45);
+}
+
+/* ── MESSAGE BUBBLE GLASS ───────────────────────────────────── */
+.lg-bubble-in {
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--erk-fg) 8.5%, transparent),
+    color-mix(in srgb, var(--erk-fg) 4.5%, transparent)
+  );
+  -webkit-backdrop-filter: blur(var(--lg-blur-soft)) saturate(165%);
+  backdrop-filter: blur(var(--lg-blur-soft)) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--lg-edge-top) 65%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 11%, transparent),
+    0 8px 24px -12px rgba(0, 0, 0, 0.4);
+}
+.lg-bubble-out {
+  -webkit-backdrop-filter: blur(var(--lg-blur-soft)) saturate(165%);
+  backdrop-filter: blur(var(--lg-blur-soft)) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.2),
+    0 10px 28px -12px rgba(0, 0, 0, 0.5);
+}
+
+/* ── GLASS FOOTER / HEADER BARS ─────────────────────────────── */
+.lg-bar {
+  background: color-mix(in srgb, var(--erk-bg) 55%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: inset 0 1px 0 0 color-mix(in srgb, var(--lg-edge-top) 35%, transparent);
+}
+
+/* ── SEGMENTED CONTROL GLASS ────────────────────────────────── */
+.lg-segment {
+  background: color-mix(in srgb, var(--erk-fg) 5%, transparent);
+  -webkit-backdrop-filter: blur(var(--lg-blur-soft)) saturate(150%);
+  backdrop-filter: blur(var(--lg-blur-soft)) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--lg-edge-top) 45%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 9%, transparent);
+}
+.lg-segment-pill {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--erk-fg) 13%, transparent),
+    color-mix(in srgb, var(--erk-fg) 7%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-edge-top),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 12%, transparent),
+    0 6px 18px -8px rgba(0, 0, 0, 0.4);
+}
+
+/* ── GLASS CONTEXT MENU ─────────────────────────────────────── */
+.lg-menu {
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--erk-fg) 10%, transparent),
+    color-mix(in srgb, var(--erk-fg) 5%, transparent)
+  );
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-edge-top),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 14%, transparent),
+    var(--lg-shadow-lift);
+}
+
+/* ── READ-RECEIPT SPRING POP ────────────────────────────────── */
+@keyframes lg-receipt {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.25); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.lg-receipt { animation: lg-receipt 0.4s cubic-bezier(0.22, 1.4, 0.36, 1) both; }
+
+/* ── TEXTAREA FIELD (recovery phrase entry) ───────────────────── */
+textarea.lg-input {
+  background:
+    radial-gradient(150% 130% at 20% -12%, var(--lg-lume-a), transparent 60%),
+    color-mix(in srgb, var(--erk-fg) 7%, transparent);
+  -webkit-backdrop-filter: blur(var(--lg-blur-soft)) saturate(150%);
+  backdrop-filter: blur(var(--lg-blur-soft)) saturate(150%);
+  color: var(--erk-fg);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--lg-edge-top) 70%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 14%, transparent);
+  transition: box-shadow 0.35s ease, background 0.35s ease;
+}
+textarea.lg-input:focus {
+  outline: none;
+  background:
+    radial-gradient(150% 130% at 20% -12%, var(--lg-lume-a), transparent 60%),
+    color-mix(in srgb, var(--erk-fg) 10%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--lg-edge-top) 90%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 28%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--erk-fg) 10%, transparent);
+}

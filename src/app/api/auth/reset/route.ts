@@ -144,6 +144,8 @@ export async function POST(req: NextRequest) {
 
       // Proof valid: clear the failure budget, mint the single-use token.
       const raw = randomBytes(32).toString('hex')
+      const wrapBlob = user.recoveryWrapBlob
+      const wrapSalt = user.recoveryWrapSalt
       await db.user.update({ where: { id: user.id }, data: { resetFailedCount: 0 } })
       await db.passwordResetToken.create({
         data: {
@@ -157,7 +159,9 @@ export async function POST(req: NextRequest) {
         where: { userId: user.id, expiresAt: { lt: new Date() } },
       })
       logSecurityEvent(user.id, 'RESET_TOKEN_MINTED', 'RECOVERY PHRASE PROOF VERIFIED — SINGLE-USE RESET TOKEN ISSUED (15 MIN)')
-      return NextResponse.json({ token: raw, expiresInSec: TOKEN_TTL_MS / 1000 })
+      // AUDIT FIX (AUD-010): the sealed wrap is released ONLY with a valid
+      // proof — the public lookup endpoint no longer ships it.
+      return NextResponse.json({ token: raw, expiresInSec: TOKEN_TTL_MS / 1000, wrapBlob, wrapSalt })
     }
 
     // ── STEP 2 — consume the token, rotate the credential ─────
@@ -175,10 +179,12 @@ export async function POST(req: NextRequest) {
       if (body.pqPublicKey !== undefined && !pqPub) throw new HttpError(400, 'INVALID PQ PUBLIC KEY')
 
       const user = await findUser(identifier)
-      if (!user) throw new HttpError(404, 'ACCOUNT NOT FOUND')
+      // AUDIT FIX (AUD-005): uniform 401 — a distinct 404 for unknown
+      // usernames was an account-existence oracle on this route (the
+      // request path is deliberately constant-shape).
       const tokenHash = createHash('sha256').update(token).digest('hex')
-      const row = await db.passwordResetToken.findUnique({ where: { tokenHash } })
-      if (!row || row.userId !== user.id) throw new HttpError(401, 'RESET TOKEN NOT RECOGNIZED')
+      const row = user ? await db.passwordResetToken.findUnique({ where: { tokenHash } }) : null
+      if (!user || !row || row.userId !== user.id) throw new HttpError(401, 'RESET TOKEN NOT RECOGNIZED')
       if (row.usedAt) throw new HttpError(409, 'RESET TOKEN ALREADY USED')
       if (row.expiresAt.getTime() < Date.now()) throw new HttpError(410, 'RESET TOKEN EXPIRED')
 
