@@ -17,7 +17,7 @@
 --     only through SECURITY DEFINER RPCs that re-check the caller.
 --
 -- Requires: roles `anon` / `authenticated` and `auth.uid()`
--- (native on Supabase; run scripts/local-supabase-shim.sql on a
+-- (native on Supabase; run scripts/supabase-shim.sql on a
 -- plain PostgreSQL instance first).
 -- ─────────────────────────────────────────────────────────────
 

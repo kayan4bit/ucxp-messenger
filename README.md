@@ -88,7 +88,7 @@ npm run test:e2e           # 75 HTTP assertions against a running server
 ```
 
 `test:rls` needs `DATABASE_URL` pointing at a migrated database; on plain
-PostgreSQL apply `scripts/local-supabase-shim.sql` first (it creates the `anon` /
+PostgreSQL apply `scripts/supabase-shim.sql` first (it creates the `anon` /
 `authenticated` roles, `auth.uid()`, and the Supabase-style table grants so RLS —
 not a missing GRANT — decides every row). `test:e2e` needs `BASE_URL`.
 

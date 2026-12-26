@@ -202,7 +202,7 @@ Current migrations:
 | `20261220180000_teams_and_profiles` | `Profile` (Supabase identity bridge) + teams tables |
 | `20261220181000_rls_least_privilege` | RLS on every table, least-privilege grants, manager RPCs, guard triggers |
 
-On plain PostgreSQL, apply `scripts/local-supabase-shim.sql` first — it creates the
+On plain PostgreSQL, apply `scripts/supabase-shim.sql` first — it creates the
 `anon` / `authenticated` roles, `auth.uid()` / `auth.role()` stubs, and the
 Supabase-style table grants, so local RLS tests fail for the same reasons they
 would on Supabase.

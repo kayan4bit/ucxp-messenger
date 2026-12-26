@@ -57,11 +57,10 @@ function hotp(secret: Buffer, counter: number): string {
   return (code % 1_000_000).toString().padStart(6, '0')
 }
 
-/** Verify a 6-digit code with a ±1 step (±30 s) drift window. */
-export function verifyTotp(secretB32: string, code: string, window = 1): boolean {
-  if (!/^\d{6}$/.test(code)) return false
+function matchedTotpStep(secretB32: string, code: string, window = 1): number | null {
+  if (!/^\d{6}$/.test(code)) return null
   const secret = b32Decode(secretB32)
-  if (secret.length === 0) return false
+  if (secret.length === 0) return null
   const step = Math.floor(Date.now() / 30_000)
   for (let i = -window; i <= window; i++) {
     const expected = hotp(secret, step + i)
@@ -69,10 +68,36 @@ export function verifyTotp(secretB32: string, code: string, window = 1): boolean
     if (expected.length === code.length) {
       let diff = 0
       for (let k = 0; k < expected.length; k++) diff |= expected.charCodeAt(k) ^ code.charCodeAt(k)
-      if (diff === 0) return true
+      if (diff === 0) return step + i
     }
   }
-  return false
+  return null
+}
+
+/** Verify a 6-digit code with a ±1 step (±30 s) drift window. */
+export function verifyTotp(secretB32: string, code: string, window = 1): boolean {
+  return matchedTotpStep(secretB32, code, window) !== null
+}
+
+// ── replay guard ────────────────────────────────────────────
+// RFC 6238 §5.2: a verifier must not accept the same code twice. Without
+// this a code observed once stayed valid for the whole ±1 window (up to
+// 90 s of reuse). In-memory per process: a restart re-opens at most one
+// 90 s window, so this is strictly better, not a cross-instance guarantee.
+const lastAcceptedStep = new Map<string, number>()
+const REPLAY_MAP_CAP = 10_000
+
+export function verifyTotpOnce(userId: string, secretB32: string, code: string): boolean {
+  const step = matchedTotpStep(secretB32, code)
+  if (step === null) return false
+  const last = lastAcceptedStep.get(userId)
+  if (last !== undefined && step <= last) return false
+  lastAcceptedStep.set(userId, step)
+  if (lastAcceptedStep.size > REPLAY_MAP_CAP) {
+    const oldest = lastAcceptedStep.keys().next().value
+    if (oldest !== undefined) lastAcceptedStep.delete(oldest)
+  }
+  return true
 }
 
 export function otpauthUrl(secret: string, account: string, issuer = 'UCXP'): string {
