@@ -220,8 +220,26 @@ async function main(): Promise<void> {
   }
   const ktRows = await db.keyTransparencyEntry.findMany({ select: { userId: true } })
   const orphanKt = [...new Set(ktRows.map((r) => r.userId))].filter((id) => !liveIds.has(id))
+  // GROUP vault orphans (2026-12-27 purge battery finding): data/groups/<id>.jsonc
+  // files whose Conversation row is gone hydrate the group back on boot
+  // (hydration is create-only from the vault — the file IS the authority).
+  // A GROUP conversation whose every member was purged keeps a file with no
+  // live row: it must be swept with the rest, or the removed test accounts'
+  // ghosts resurrect on the next deploy.
+  const GROUPS_DIR = path.join(ROOT, 'data', 'groups')
+  const orphanGroups: string[] = []
+  if (existsSync(GROUPS_DIR)) {
+    const liveConvIds = new Set(
+      (await db.conversation.findMany({ where: { type: 'GROUP' }, select: { id: true } })).map((c) => c.id),
+    )
+    for (const f of await readdir(GROUPS_DIR)) {
+      const m = /^([a-z0-9]+)\.jsonc$/.exec(f)
+      if (m && !liveConvIds.has(m[1])) orphanGroups.push(f)
+    }
+  }
   if (orphanSnaps.length) console.log(`  orphan snapshots: ${orphanSnaps.join(', ')}`)
   if (orphanKt.length) console.log(`  orphan key-transparency users: ${orphanKt.join(', ')}`)
+  if (orphanGroups.length) console.log(`  orphan group vault files: ${orphanGroups.join(', ')}`)
   // Test-only teams.
   const teams = await db.team.findMany({ include: { members: true } })
   const doomedTeams = teams.filter((t) => {
@@ -243,6 +261,7 @@ async function main(): Promise<void> {
   // Orphan cleanup.
   for (const rel of orphanSnaps) await rm(path.join(ROOT, rel), { force: true }).catch(() => {})
   for (const id of orphanKt) await db.keyTransparencyEntry.deleteMany({ where: { userId: id } })
+  for (const f of orphanGroups) await rm(path.join(GROUPS_DIR, f), { force: true }).catch(() => {})
   // Disband test-only teams.
   for (const t of doomedTeams) {
     const convs = await db.teamConversation.findMany({ where: { teamId: t.id }, select: { id: true } })
