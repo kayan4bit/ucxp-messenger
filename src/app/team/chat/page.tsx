@@ -11,6 +11,7 @@ import {
   openFromChannel,
   recalledTeamPassword,
   rememberTeamPassword,
+  resealPrivateKey,
   sealForChannel,
   unlockTeamWorkspace,
 } from '@/lib/team-crypto-client'
@@ -54,6 +55,11 @@ export default function TeamChatPage() {
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [newChannel, setNewChannel] = useState('')
+  // ── change password (with E2EE key re-seal) ──
+  const [curPw, setCurPw] = useState('')
+  const [newPw, setNewPw] = useState('')
+  const [pwBusy, setPwBusy] = useState(false)
+  const [pwDone, setPwDone] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const activeIdRef = useRef<string | null>(null)
   // ── END-TO-END ENCRYPTION ──
@@ -289,6 +295,35 @@ export default function TeamChatPage() {
     }
   }
 
+  const changePassword = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const current = curPw
+    const next = newPw.trim()
+    if (!current || next.length < 10) return
+    setPwBusy(true)
+    setError(null)
+    setPwDone(null)
+    try {
+      // E2EE: re-seal the private key under the NEW password first — the
+      // server refuses the rotation without it, so the key can never end up
+      // sealed under a password nobody knows.
+      const resealed = epoch > 0 ? await resealPrivateKey(next) : undefined
+      await teamApi.changePassword({
+        currentPassword: current,
+        newPassword: next,
+        ...(resealed ?? {}),
+      })
+      rememberTeamPassword(next)
+      setCurPw('')
+      setNewPw('')
+      setPwDone('Password changed. Your encryption key is now sealed under the new one.')
+    } catch (err) {
+      setError(err instanceof TeamApiError ? err.message : err instanceof Error ? err.message : 'COULD NOT CHANGE THE PASSWORD')
+    } finally {
+      setPwBusy(false)
+    }
+  }
+
   const createChannel = async (event: React.FormEvent) => {
     event.preventDefault()
     const name = newChannel.trim()
@@ -397,6 +432,49 @@ export default function TeamChatPage() {
                 </button>
               </form>
             )}
+          </Card>
+
+          <Card
+            title="Your account"
+            subtitle={
+              me.mustChangePassword
+                ? 'You are signing in with a manager-issued temporary password — change it now.'
+                : 'Change your sign-in password. Your encryption key is re-sealed under the new one.'
+            }
+          >
+            <form className="space-y-3" onSubmit={changePassword}>
+              <input
+                className={inputClass}
+                type="password"
+                value={curPw}
+                onChange={(e) => setCurPw(e.target.value)}
+                placeholder="Current password"
+                autoComplete="current-password"
+                required
+                aria-label="Current password"
+              />
+              <input
+                className={inputClass}
+                type="password"
+                value={newPw}
+                onChange={(e) => setNewPw(e.target.value)}
+                placeholder="New password (min 10 chars)"
+                minLength={10}
+                maxLength={128}
+                autoComplete="new-password"
+                required
+                aria-label="New password"
+              />
+              <button type="submit" className={buttonGhost} disabled={pwBusy || !curPw || newPw.trim().length < 10}>
+                {pwBusy ? 'Changing…' : 'Change password'}
+              </button>
+              {pwDone && <p className="text-[12px] font-semibold text-[#2fc98d]">{pwDone}</p>}
+              {me.mustChangePassword && (
+                <p className="text-[11.5px] text-[#ffcf5c]">
+                  Until you change it, the temporary password also opens your encryption key.
+                </p>
+              )}
+            </form>
           </Card>
 
           {me.role === 'MANAGER' && activeConversation && roster.length > 0 && (

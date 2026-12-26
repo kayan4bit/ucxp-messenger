@@ -138,7 +138,10 @@ export async function unwrapTeamPrivateKey(
     fromB64(ctB64) as BufferSource,
   )
   const jwk = JSON.parse(td.decode(pt)) as JsonWebKey
-  return s.importKey('jwk', jwk, ALG, false, ['deriveBits'])
+  // Extractable: the private key must be re-exportable so a password change
+  // can re-seal it under the new password (wrapTeamPrivateKey). The key is
+  // browser memory either way — the sealed blob + password were both here.
+  return s.importKey('jwk', jwk, ALG, true, ['deriveBits'])
 }
 
 // ── channel key + ECIES wraps ────────────────────────────────
