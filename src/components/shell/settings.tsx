@@ -34,7 +34,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { useErkama } from '@/lib/store'
 import { packVault, type Vault } from '@/lib/e2ee/vault'
 import { E2eeSelfTest } from '@/components/ucxp/e2ee-self-test'
@@ -989,8 +989,28 @@ function SettingsBody({
     try {
       const { data } = await api.myData()
       setMyData(data)
-    } catch {
-      pushToast('error', 'Failed to pull your data')
+    } catch (err) {
+      // BUG FIX (user report: "failed to pull data"): a momentary rate limit
+      // used to surface as a scary generic failure. Distinguish the causes —
+      // and for a 429, retry once silently after a short backoff before
+      // ever showing anything.
+      const status = err instanceof ApiError ? err.status : 0
+      if (status === 429) {
+        await new Promise((r) => setTimeout(r, 1500))
+        try {
+          const { data } = await api.myData()
+          setMyData(data)
+          return
+        } catch {
+          /* fall through to the specific toast */
+        }
+      }
+      const detail = status === 401
+        ? 'Session expired — sign in again to pull your data.'
+        : status === 429
+          ? 'Data pull rate-limited — try again in a few seconds.'
+          : 'Could not reach the vault right now — try again.'
+      pushToast('error', detail)
     } finally {
       setMyDataLoading(false)
     }

@@ -890,7 +890,6 @@ export const tr: Dict = {
   'status.realtimeReconnecting': 'Yeniden bağlanıyor…',
   'time.today': 'Bugün',
   'time.yesterday': 'Dün',
-  'shell.interactiveDemo': 'Etkileşimli demo',
   'shell.searchConversations': 'Sohbetlerde ara',
   'shell.filters': 'Sohbet filtreleri',
   'shell.noConversations': 'Henüz sohbet yok. Kalem düğmesiyle bir sohbet başlat.',

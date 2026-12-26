@@ -266,10 +266,6 @@ function ChatApp({ initialSettingsOpen = false }: { initialSettingsOpen?: boolea
         onView={setView}
         me={me}
         onAvatar={() => setSettingsOpen(true)}
-        onDemo={() => {
-          setSearchSeed('')
-          setSearchOpen(true)
-        }}
       />
 
       <main className="ucxp-panel">

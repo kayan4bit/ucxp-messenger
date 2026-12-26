@@ -891,7 +891,6 @@ export const nl: Dict = {
   'status.realtimeReconnecting': 'Opnieuw verbinden…',
   'time.today': 'Vandaag',
   'time.yesterday': 'Gisteren',
-  'shell.interactiveDemo': 'Interactieve demo',
   'shell.searchConversations': 'Gesprekken zoeken',
   'shell.filters': 'Gespreksfilters',
   'shell.noConversations': 'Nog geen gesprekken. Start er een met de potloodknop.',

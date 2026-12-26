@@ -12,14 +12,15 @@ export default function PrivacyPage() {
   return (
     <LegalLayout
       title="Privacy Policy"
-      updated="22 December 2026"
+      updated="27 December 2026"
       intro="This policy describes exactly what UCXP Messenger stores, where it is stored, and what it deliberately does not collect. It reflects the code in this repository rather than an aspiration."
     >
       <LegalSection heading="1. What we store for a personal account">
         <ul className="list-disc space-y-1.5 pl-5">
           <li>Your username, display name, optional bio, optional avatar image and accent colour.</li>
           <li>A scrypt password hash. The plaintext password is never stored or transmitted to us.</li>
-          <li>Your public identity and signing keys, plus a sealed (password-encrypted) private key vault.</li>
+          <li>Your public identity and signing keys, your public post-quantum key (ML-KEM-1024), plus a sealed (password-encrypted) private key vault that also contains the private PQ key.</li>
+          <li>A one-way recovery fingerprint (a salted, 600k-iteration hash of your 24-word recovery phrase) and a sealed recovery wrap of your key bundle. We can verify the phrase without being able to reconstruct it.</li>
           <li>Session rows containing a hashed session token, a coarse device class (for example FIREFOX/LINUX) and timestamps.</li>
           <li>Conversation membership, message ciphertext, IVs, signatures, timestamps and expiry times.</li>
           <li>Privacy settings, block lists, and an internal security-event log (no IP addresses).</li>
@@ -57,9 +58,10 @@ export default function PrivacyPage() {
       <LegalSection heading="4. Where data lives">
         <p>
           Application records are stored in the operator's deployment vault (E2EE JSONC files mirrored
-          to git) with an embedded SQLite query engine. Hosting providers process requests and may keep
-          standard access logs under their own policies. Large file uploads are disabled on hosts
-          without a persistent volume; small encrypted media is stored inside the embedded database.
+          to git) with an embedded SQLite query engine, and mirrored to a hosted Postgres instance for
+          redeploy survival. Hosting providers process requests and may keep standard access logs under
+          their own policies. Large file uploads are disabled on hosts without a persistent volume;
+          small encrypted media is stored inside the embedded database.
         </p>
       </LegalSection>
 

@@ -21,16 +21,19 @@ export async function GET(req: NextRequest) {
     const me = await requireUser(req)
 
     // AUDIT C6-L5: this export pulls EVERY inline ciphertext just to measure
-    // sizes — heavy on the DB. Rate-limit it.
-    if (!checkRate(`data-export:${me.id}`, 5, 60_000)) throw new HttpError(429, 'RATE LIMITED')
-    const [memberships, msgCount, mediaAssets, contactCount, sessionCount, ledgerRows] =
+    // sizes — heavy on the DB. Rate-limit it. BUG FIX (user report: "failed to
+    // pull data"): the settings panel re-pulls this on every open, and the old
+    // 5/60s ceiling turned normal navigation into RATE LIMITED → "Failed to
+    // pull your data". Read-only stats for the signed-in user; 30/min is ample
+    // headroom while still bounding the DB cost.
+    if (!checkRate(`data-export:${me.id}`, 30, 60_000)) throw new HttpError(429, 'RATE LIMITED')
+    const [memberships, msgCount, contactCount, sessionCount, ledgerRows, inlineAgg, diskPaths] =
       await Promise.all([
         db.conversationMember.findMany({
           where: { userId: me.id },
           include: { conversation: { select: { type: true } } },
         }),
         db.message.count({ where: { senderId: me.id } }),
-        db.mediaAsset.findMany({ where: { ownerId: me.id }, select: { size: true, storagePath: true, ciphertext: true } }),
         db.contact.count({ where: { ownerId: me.id } }),
         db.session.count({ where: { userId: me.id } }),
         db.accountLedger.findMany({
@@ -38,15 +41,29 @@ export async function GET(req: NextRequest) {
           orderBy: { createdAt: 'asc' },
           select: { createdAt: true },
         }),
+        // PERF (faster pull): SUM(LENGTH(ciphertext)) in SQL instead of
+        // shipping every inline base64 blob to the app layer just to
+        // measure it — the old path moved megabytes per request.
+        db.$queryRaw<{ files: number | bigint; bytes: number | bigint }[]>`
+          SELECT COUNT(*) AS files, COALESCE(SUM(LENGTH(ciphertext)), 0) AS bytes
+          FROM MediaAsset WHERE ownerId = ${me.id} AND storagePath IS NULL`,
+        db.mediaAsset.findMany({
+          where: { ownerId: me.id, storagePath: { not: null } },
+          select: { storagePath: true },
+        }),
       ])
+
+    const mediaAssets = inlineAgg[0]?.files
+      ? Number(inlineAgg[0].files) + diskPaths.length
+      : diskPaths.length
 
     const direct = memberships.filter((m) => m.conversation.type === 'DIRECT').length
     const groups = memberships.filter((m) => m.conversation.type === 'GROUP').length
 
-    let inlineBytes = 0
+    const inlineBytes = Number(inlineAgg[0]?.bytes ?? 0)
     let diskFiles = 0
     let diskBytes = 0
-    for (const a of mediaAssets) {
+    for (const a of diskPaths) {
       if (a.storagePath && existsSync(a.storagePath)) {
         diskFiles += 1
         try {
@@ -54,8 +71,6 @@ export async function GET(req: NextRequest) {
         } catch {
           /* file vanished — skip */
         }
-      } else {
-        inlineBytes += a.ciphertext.length
       }
     }
 
@@ -75,7 +90,7 @@ export async function GET(req: NextRequest) {
         direct,
         groups,
         messagesSent: msgCount,
-        mediaAssets: mediaAssets.length,
+        mediaAssets,
         contacts: contactCount,
         sessions: sessionCount,
         ledgerEntries: ledgerRows.length,

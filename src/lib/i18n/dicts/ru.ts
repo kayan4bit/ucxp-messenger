@@ -891,7 +891,6 @@ export const ru: Dict = {
   'status.realtimeReconnecting': 'Переподключение…',
   'time.today': 'Сегодня',
   'time.yesterday': 'Вчера',
-  'shell.interactiveDemo': 'Интерактивное демо',
   'shell.searchConversations': 'Поиск по чатам',
   'shell.filters': 'Фильтры чатов',
   'shell.noConversations': 'Чатов пока нет. Начните первый кнопкой с карандашом.',

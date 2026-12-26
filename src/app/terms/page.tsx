@@ -12,13 +12,14 @@ export default function TermsPage() {
   return (
     <LegalLayout
       title="Terms of Service"
-      updated="22 December 2026"
+      updated="27 December 2026"
       intro="By creating an account or using a team workspace you agree to these terms. If you do not agree, do not use the service."
     >
       <LegalSection heading="1. Accounts">
         <ul className="list-disc space-y-1.5 pl-5">
-          <li>Personal accounts are identified by a username. You are responsible for keeping your password and devices secure.</li>
-          <li>Passwords cannot be recovered: the encryption vault is sealed with a key derived from your password. A lost password means the encryption identity is re-provisioned and older ciphertexts are unreadable.</li>
+          <li>Personal accounts are identified by a username. You are responsible for keeping your password, recovery phrase and devices secure.</li>
+          <li>Your key vault is sealed with a key derived from your password. You can create a 24-word recovery phrase from Settings at any time; it seals a backup of your key bundle, and presenting it later lets you rotate your password and keep your keys. If you never create one — or lose BOTH the password and the phrase — the encryption identity is re-provisioned and older ciphertexts are unreadable.</li>
+          <li>Keep the recovery phrase offline and private — anyone who obtains it can take over your account. We can never reset a password for you by email: accounts have none.</li>
           <li>One person should not impersonate another, and handles may not be registered to deceive.</li>
         </ul>
       </LegalSection>
@@ -68,7 +69,8 @@ export default function TermsPage() {
 
       <LegalSection heading="5. Security limitations">
         <p>
-          This software has not received an independent security audit and does not claim
+          The code has been through zero-context security reviews (findings are triaged publicly in the
+          repository), but it has not received a formal third-party audit and does not claim
           Signal-equivalent security. Do not rely on it for emergencies or life-critical
           communication. You are responsible for your own device security.
         </p>

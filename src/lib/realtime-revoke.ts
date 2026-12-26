@@ -21,6 +21,22 @@ const CONTROL_URL =
 // revocation battery: a removed member kept the room until the relay TTL).
 const REVOKE_TOKEN = process.env.UCXP_REVOKE_TOKEN || resolveSyncToken()
 
+// OPERATOR VISIBILITY (relay-revoke regression finding 2026-12-27): when the
+// control plane is disabled the membership write still succeeds and the relay
+// TTL eventually closes the gap — but the operator saw NOTHING about the gap.
+// Warn once per process so a missing db/sync/sync-token is diagnosable from
+// the logs instead of surfacing as "removed member kept receiving".
+let warnedNoToken = false
+export function revokeControlEnabled(): boolean {
+  return !!REVOKE_TOKEN
+}
+if (!REVOKE_TOKEN && !warnedNoToken) {
+  warnedNoToken = true
+  console.warn(
+    '[REALTIME-REVOKE] control plane DISABLED — no UCXP_SYNC_TOKEN (env/.env/db/sync/sync-token). Removed members keep relay rooms until the relay TTL. Create db/sync/sync-token and restart.',
+  )
+}
+
 export async function revokeRealtimeMembership(
   userId: string,
   conversationId: string,

@@ -868,7 +868,6 @@ export const en = {
   'status.realtimeReconnecting': 'Reconnecting…',
   'time.today': 'Today',
   'time.yesterday': 'Yesterday',
-  'shell.interactiveDemo': 'Interactive demo',
   'shell.searchConversations': 'Search conversations',
   'shell.filters': 'Conversation filters',
   'shell.noConversations': 'No conversations yet. Start one with the pencil button.',

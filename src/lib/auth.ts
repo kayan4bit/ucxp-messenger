@@ -303,8 +303,9 @@ export class HttpError extends Error {
 //   · the Owner Console exposes an explicit unban control for anyone else
 // Lockdown from failed login attempts (lockedUntil) is a lock, not a ban —
 // it stays available and clears on the next successful login as usual.
-// OWNER ROSTER: 'ucxpofficial' is the active deployment owner (Kayan Erkama);
-// 'ucxp' is kept as a legacy alias for pre-reprovision compatibility.
+// OWNER ROSTER: 'ucxpproject' is the active deployment owner (the official
+// account); 'ucxpofficial' + 'ucxp' are kept as aliases for pre-reprovision
+// compatibility with earlier deployments.
 // UCXP_OWNER_OVERRIDES (comma-separated, operator env var) grants owner
 // powers to extra handles WITHOUT shipping them in source — e.g. promoting
 // a demo/staging account so the vault explorer / owner console can be
@@ -314,7 +315,7 @@ const OWNER_OVERRIDES = (process.env.UCXP_OWNER_OVERRIDES ?? '')
   .split(',')
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean)
-export const OWNER_USERNAMES = new Set(['ucxpofficial', 'ucxp', ...OWNER_OVERRIDES])
+export const OWNER_USERNAMES = new Set(['ucxpproject', 'ucxpofficial', 'ucxp', ...OWNER_OVERRIDES])
 
 export function isOwnerUsername(username: string | null | undefined): boolean {
   return !!username && OWNER_USERNAMES.has(username)

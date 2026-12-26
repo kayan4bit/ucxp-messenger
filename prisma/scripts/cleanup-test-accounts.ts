@@ -152,6 +152,14 @@ async function removeAccountRows(db: typeof import('@prisma/client').PrismaClien
     await (db as any)[model].deleteMany({ where: { userId: u.id } }).catch(() => {})
   }
 
+  // BUGFIX (2026-12-27, purge battery finding): the AUD-009 refactor dropped
+  // the user-row deletion itself — every relation was purged, the tombstone
+  // ledger was appended, and the User row SURVIVED. The verification pass
+  // then failed with UNEXPECTED SURVIVORS and exit 1 on every --execute run,
+  // and the boot reconcile kept the accounts live. Delete the row the
+  // tombstone comment always promised: "AFTER the row is gone".
+  await db.user.delete({ where: { id: u.id } })
+
   // Tombstone AFTER the row is gone — a failed delete above aborts before
   // any death marker exists, so a live account can never carry one.
   await db.accountLedger.create({

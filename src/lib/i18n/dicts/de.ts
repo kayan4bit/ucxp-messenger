@@ -891,7 +891,6 @@ export const de: Dict = {
   'status.realtimeReconnecting': 'Neu verbinden…',
   'time.today': 'Heute',
   'time.yesterday': 'Gestern',
-  'shell.interactiveDemo': 'Interaktive Demo',
   'shell.searchConversations': 'Unterhaltungen suchen',
   'shell.filters': 'Unterhaltungsfilter',
   'shell.noConversations': 'Noch keine Unterhaltungen. Starte eine mit dem Stift-Button.',

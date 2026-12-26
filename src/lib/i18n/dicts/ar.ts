@@ -892,7 +892,6 @@ export const ar: Dict = {
   'status.realtimeReconnecting': 'إعادة الاتصال…',
   'time.today': 'اليوم',
   'time.yesterday': 'أمس',
-  'shell.interactiveDemo': 'عرض تفاعلي',
   'shell.searchConversations': 'ابحث في المحادثات',
   'shell.filters': 'فلاتر المحادثات',
   'shell.noConversations': 'لا محادثات بعد. ابدأ واحدة بزر القلم.',

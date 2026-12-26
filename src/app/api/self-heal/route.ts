@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
     // H6 — owner structural immunity
     try {
       const owner = await db.user.findFirst({
-        where: { username: { in: ['ucxpofficial', 'ucxp'] } },
+        where: { username: { in: ['ucxpproject', 'ucxpofficial', 'ucxp'] } },
       })
       if (owner && owner.status === 'BANNED') {
         await ensureOwnerActive(owner)

@@ -15,7 +15,6 @@ import {
   MessageCircle,
   Phone,
   ShieldCheck,
-  Sparkles,
   Diamond,
   Users,
 } from 'lucide-react'
@@ -42,13 +41,11 @@ export function TopBar({
   onView,
   me,
   onAvatar,
-  onDemo,
 }: {
   view: ShellView
   onView: (v: ShellView) => void
   me: (PublicUser & { accent?: string }) | null
   onAvatar: () => void
-  onDemo: () => void
 }) {
   const { t } = useI18n()
   const items: Array<{ id: ShellView; label: string; icon: React.ReactNode }> = [
@@ -84,10 +81,6 @@ export function TopBar({
       </nav>
 
       <div className="ucxp-bar-right">
-        <button type="button" className="ucxp-demo-pill" onClick={onDemo}>
-          <Sparkles strokeWidth={2} />
-          {t('shell.interactiveDemo')}
-        </button>
         <button
           type="button"
           onClick={onAvatar}

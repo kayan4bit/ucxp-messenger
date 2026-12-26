@@ -11,7 +11,6 @@
 // ─────────────────────────────────────────────────────────────
 
 import Link from 'next/link'
-import { DemoSection } from '@/components/marketing/demo-section'
 import { GallerySection } from '@/components/marketing/gallery-section'
 import { useEffect, useRef, useState } from 'react'
 import ThemesShowcase from '@/components/marketing/themes-showcase'
@@ -214,7 +213,7 @@ export default function Landing() {
             <div>
               <p className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#0078fc] ring-1 ring-[#0078fc]/20 sm:text-[11px] sm:tracking-[0.16em]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#0078fc]" aria-hidden="true" />
-                File-first vault · zero-trust messaging
+                Post-quantum E2EE · file-first vault · zero-trust messaging
               </p>
               <h1 className="mt-5 text-[40px] font-black leading-[1.03] tracking-[-0.03em] text-[#18232f] sm:text-[56px]">
                 Private chats.
@@ -247,7 +246,7 @@ export default function Landing() {
 
               <dl className="mt-9 grid max-w-lg grid-cols-3 gap-4">
                 {[
-                  ['E2EE', 'consumer DMs'],
+                  ['PQ + E2EE', 'every direct chat'],
                   ['1 manager', 'per workspace'],
                   ['0 disk', 'dependencies'],
                 ].map(([big, small]) => (
@@ -334,7 +333,9 @@ export default function Landing() {
           </div>
         </section>
 
-        <DemoSection />
+        {/* PRODUCTION: the demo-video section is retired — the live product
+            at /signup is the demo. Removing it also drops a 3.7 MB asset from
+            the marketing page's critical path. */}
 
         <GallerySection />
 
@@ -349,6 +350,11 @@ export default function Landing() {
 
           <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {[
+              {
+                title: 'Post-quantum sessions (PQXDH)',
+                body: 'Every direct chat now opens with a hybrid ML-KEM-1024 + ECDH handshake — a future quantum computer would have to break BOTH the lattice and the curve to unlock a recorded session. Downgrade-stripping is rejected by signed transcripts.',
+                icon: 'shield' as const,
+              },
               {
                 title: 'Disappearing messages',
                 body: 'Per-message TTL from 5 seconds to 24 hours. The server stores the expiry and purges it — the timer cannot be extended by the client.',
@@ -377,6 +383,11 @@ export default function Landing() {
               {
                 title: 'Encrypted export',
                 body: 'Download your own chat backup as a client-encrypted archive. Only your password opens it — the server never holds the key.',
+                icon: 'box' as const,
+              },
+              {
+                title: 'Recovery phrase, not reset email',
+                body: 'Create a 24-word BIP-39 phrase in Settings; it seals your key bundle in the browser. Zero-knowledge proof-of-possession later rotates your password without the server ever seeing the phrase, your keys, or your plaintext.',
                 icon: 'box' as const,
               },
             ].map((feature, index) => (
@@ -600,7 +611,11 @@ export default function Landing() {
               ],
               [
                 'What happens if I forget my password?',
-                'Your key vault is sealed with a key derived from your password, so there is no reset that could hand you your old keys. You can re-provision the identity, and your old ciphertexts legitimately no longer decrypt. That is the cost of a system with no plaintext copies.',
+                'Your key vault is sealed with a key derived from your password — but Settings lets you seal a backup with an independent 24-word BIP-39 recovery phrase at any time. Enter the phrase on the reset screen and the server verifies a one-way fingerprint (never the phrase itself), rotates your password, and re-seals your vault — your keys and history stay yours. Lose both the password and the phrase and the old ciphertexts legitimately no longer decrypt: that is the cost of a system with no plaintext copies.',
+              ],
+              [
+                'Are messages safe from future quantum computers?',
+                'Direct sessions are opened with PQXDH — a hybrid handshake that mixes a classical ECDH secret with an ML-KEM-1024 (NIST FIPS 203) lattice secret, then ratchets forward from that root. An adversary recording traffic today must break BOTH assumptions to decrypt later; stripping the quantum half is rejected by signed transcripts. Post-quantum does not make you untraceable — it makes recorded ciphertext useless to a machine that does not exist yet.',
               ],
               [
                 'Is a team workspace end-to-end encrypted?',
