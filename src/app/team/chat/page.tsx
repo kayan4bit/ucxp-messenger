@@ -7,6 +7,8 @@ import { Download, Phone, Search, Video } from 'lucide-react'
 import { Alert, Card, TeamShell, buttonGhost, buttonPrimary, inputClass } from '@/components/team/team-shell'
 import { teamApi, TeamApiError } from '@/lib/team-api'
 import { useI18n } from '@/lib/i18n'
+import { registerSW } from '@/lib/pwa'
+import { ensureTeamPushSubscription, listenForNotifyOpen } from '@/lib/notify'
 import { useTeamCall } from '@/lib/team-calls'
 import TeamCallOverlay from '@/components/team/team-call'
 import {
@@ -139,6 +141,46 @@ export default function TeamChatPage() {
     activeIdRef.current = activeId
   }, [activeId])
 
+  // ── WEB PUSH (lock-screen / closed-tab notifications) ──
+  // SW registration at mount + a ONE-TIME first-gesture flow: every
+  // engine only honors the permission prompt from a real user gesture,
+  // so the ask (and the subscribe that follows it) piggybacks on the
+  // first pointer/key event. Best-effort — failures degrade to the
+  // in-app banners and sounds, never to an error.
+  useEffect(() => {
+    registerSW()
+    const onGesture = () => {
+      void (async () => {
+        try {
+          if (typeof Notification !== 'undefined' && typeof Notification.requestPermission === 'function') {
+            await Notification.requestPermission()
+          }
+        } catch {
+          /* prompt unavailable — degrade silently */
+        }
+        await ensureTeamPushSubscription()
+      })()
+    }
+    window.addEventListener('pointerdown', onGesture, { once: true })
+    window.addEventListener('keydown', onGesture, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', onGesture)
+      window.removeEventListener('keydown', onGesture)
+    }
+  }, [])
+
+  // Notification tap routing (SW postMessage 'ucxp:notify-open' → open
+  // that team channel). Only channels this member actually belongs to are
+  // selectable; unknown ids (personal-universe taps) are ignored.
+  useEffect(() => {
+    const off = listenForNotifyOpen((conversationId) => {
+      if (!conversationId) return
+      if (!conversations.some((c) => c.id === conversationId)) return
+      setActiveId(conversationId)
+    })
+    return off
+  }, [conversations])
+
   // Keep the team-call engine's channel-name map fresh for the device-local
   // call log titles (initial load + the periodic 4th-tick list refresh).
   useEffect(() => {
@@ -162,7 +204,28 @@ export default function TeamChatPage() {
         const list = await teamApi.conversations()
         if (!alive) return
         setConversations(list.conversations)
-        setActiveId((current) => current ?? list.conversations[0]?.id ?? null)
+
+        // Push deep link `?conv=<id>` (notification tap opened this page):
+        // consume it once the channel list resolves — select the target
+        // when it exists, then strip the param so reloads stay clean.
+        let deepTarget: string | null = null
+        try {
+          deepTarget = new URLSearchParams(window.location.search).get('conv')
+        } catch {
+          deepTarget = null
+        }
+        if (deepTarget && list.conversations.some((c) => c.id === deepTarget)) {
+          setActiveId(deepTarget)
+          try {
+            const url = new URL(window.location.href)
+            url.searchParams.delete('conv')
+            window.history.replaceState(null, '', url.pathname + url.search)
+          } catch {
+            /* URL unavailable — the channel still opens */
+          }
+        } else {
+          setActiveId((current) => current ?? list.conversations[0]?.id ?? null)
+        }
 
         // TEAM CALLS boot: HMAC relay token (cookie → token exchange) + the
         // member directory for ring/overlay display names. Best-effort: a

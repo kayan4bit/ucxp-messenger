@@ -33,6 +33,7 @@ import {
   LogOut,
   Mic,
   Plus,
+  RefreshCw,
   Reply,
   Search,
   Send,
@@ -793,6 +794,17 @@ export default function ChatPane({
 
   // ── message retraction (delete for me / for everyone) ──
 
+  /** OPTIMISTIC-ECHO WAVE — retry a FAILED send (glass-menu item or a
+   *  direct tap on the red-bordered failed bubble). Re-runs the full
+   *  seal + POST pipeline with the kept plaintext. */
+  const retryEcho = React.useCallback(
+    (messageId: string) => {
+      if (!activeId) return
+      void useErkama.getState().retryEchoSend(activeId, messageId)
+    },
+    [activeId],
+  )
+
   const hideForMe = (messageId: string) => {
     setHiddenForMe((prev) => {
       const next = new Set(prev)
@@ -921,7 +933,17 @@ export default function ChatPane({
       // Await the result: on an encryption failure the draft is KEPT so the
       // user can retry instead of losing the message silently.
       const sent = await sendText(text, selectedTtl, replyTo?.id ?? undefined)
-      if (!sent) return
+      if (!sent) {
+        // OPTIMISTIC-ECHO WAVE: a network/server failure leaves the message
+        // in the thread as a tappable RETRY bubble — the draft is cleared so
+        // the text is not duplicated (bubble owns the retry now).
+        const th = activeId ? threads[activeId] : undefined
+        const last = th?.messages[th.messages.length - 1]
+        if (last?.failed && th?.plaintext[last.id] === text) {
+          clearDraftAfterSend()
+        }
+        return
+      }
       clearDraftAfterSend()
     } finally {
       sendingRef.current = false
@@ -1696,8 +1718,9 @@ export default function ChatPane({
                   peerReadAt={peerReadAt}
                   convType={conv.type}
                   replyQuote={quoted}
+                  onRetryMessage={retryEcho}
                   onDeleteEveryone={
-                    m.senderId === me?.id ? () => requestDeleteForEveryone(m) : undefined
+                    m.senderId === me?.id && !m.failed ? () => requestDeleteForEveryone(m) : undefined
                   }
                   onDeleteMe={() => hideForMe(m.id)}
                   deleteBusy={deletingId === m.id}
@@ -1743,12 +1766,18 @@ export default function ChatPane({
               danger: true,
               onSelect: () => hideForMe(m.id),
             })
-            if (m.senderId === me?.id)
+            if (m.senderId === me?.id && !m.failed)
               items.push({
                 label: armedDeleteId === m.id ? t('bubble.tapAgain') : t('bubble.deleteEveryone'),
                 icon: <Trash2 size={15} />,
                 danger: true,
                 onSelect: () => requestDeleteForEveryone(m),
+              })
+            if (m.failed && m.senderId === me?.id)
+              items.push({
+                label: 'RETRY SEND',
+                icon: <RefreshCw size={15} />,
+                onSelect: () => retryEcho(m.id),
               })
             return items
           })()}

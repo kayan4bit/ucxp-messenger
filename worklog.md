@@ -1207,3 +1207,32 @@ stage .vault-at-rest.key so sealed data stays readable).
   .sync-token at the workspace root (it copies all three into the stage).
 - The sandbox kills backgrounded processes when the invoking command exits;
   keep probes and the actions they must observe in one command.
+
+## 2026-12-27 — RELIABILITY WAVE (push-when-closed, optimistic echo, team push, ICE fleet)
+
+**Fixed (user-reported):**
+- WEB PUSH WAS DEAD — no VAPID keys anywhere: `/api/push/config` 204'd, browsers
+  never subscribed, zero notifications with the site closed. Generated VAPID
+  (db/sync/vapid.json + .env) — messages AND incoming-call popups now reach
+  closed/locked browsers.
+- TEAM PUSH DID NOT EXIST — team members (separate auth universe) could never
+  subscribe: new TeamPushSubscription model + /api/team/push/subscribe +
+  /api/team/push/call-ring routes, push fanout on team message POST, team
+  call rings fire a push, SW routes team payloads with /team/chat deep links
+  and context-aware suppression (personal window ≠ team suppression).
+- MESSAGING FELT SLOW — the thread only updated AFTER the server round-trip.
+  sendText now appends an OPTIMISTIC ECHO instantly (real ciphertext, pending
+  clock icon), swaps in the canonical DTO on ack, flips to a tappable RETRY
+  bubble on failure (retryEchoSend re-runs the full seal pipeline).
+- CALLS (cross-network): wider STUN fleet (4 servers). Verified every free
+  public TURN is dead in 2026-12 (openrelay blackholes DNS 100::1;
+  anyangle/viagenie/sipgate unreachable; Cloudflare TURN needs generated
+  creds; Twilio needs an account) — TURN stays env-opt-in, documented.
+- ws-upgrade probe through the deployed domain: websocket transport lands in
+  72ms — gateway WS path is healthy (not the bottleneck).
+
+**Security:** .persistence.conf / .vault-at-rest.key (stable = db/.machine-key)
+  / db/sync/sync-token restored so redeploys keep persistence + revoke plane.
+
+**Probes added:** scripts/ws-upgrade-probe.mjs, turn-alloc-probe.mjs,
+  turn-tcp-probe.mjs.

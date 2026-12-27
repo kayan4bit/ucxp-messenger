@@ -34,6 +34,7 @@ import {
   assertConversationMembership,
   requireTeamMember,
 } from '@/lib/teams'
+import { pushTeamNewMessage } from '@/lib/push'
 import type { TeamMessageDTO, TeamTypingDTO } from '@/lib/team-contracts'
 
 const MAX_BODY_CHARS = 8_000
@@ -245,6 +246,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .update({ where: { id }, data: { updatedAt: new Date() } })
       .catch(() => undefined)
     await syncTeamConversationFiles(id)
+
+    // WEB PUSH FANOUT (fire-and-forget) — lock-screen popups for every
+    // OTHER member of this channel. Metadata only (sender + channel name
+    // + ids — never plaintext, never ciphertext); never awaited by this
+    // request (latency stays flat) and never throws.
+    void pushTeamNewMessage({
+      conversationId: id,
+      teamId: team.id,
+      senderMemberId: member.id,
+      senderName: created.sender.displayName,
+      messageKind: 'TEXT',
+    })
 
     return NextResponse.json({ message: toDTO(created, team.slug) })
   } catch (err) {

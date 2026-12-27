@@ -649,8 +649,18 @@ interface ErkamaState {
   ) => void
   openConversation: (id: string) => Promise<void>
   closeConversation: () => void
-  /** Returns false when encryption failed (draft is kept for retry). */
-  sendText: (text: string, ttlSeconds: number, replyToId?: string | null) => Promise<boolean>
+  /** Returns false when encryption failed (draft is kept for retry).
+   *  `conversationIdOverride` lets retry/forward paths target a thread that
+   *  is not the active one (optimistic-echo wave). */
+  sendText: (
+    text: string,
+    ttlSeconds: number,
+    replyToId?: string | null,
+    conversationIdOverride?: string,
+  ) => Promise<boolean>
+  /** Retry a FAILED optimistic echo: drops the dead bubble and re-seals +
+   *  re-sends its plaintext through the full sendText pipeline. */
+  retryEchoSend: (conversationId: string, echoId: string) => Promise<boolean>
   /** EDIT a sent message (sender-only, 15-min window) — re-seals the new
    *  text under the conversation session and PATCHes the row; the local
    *  thread updates instantly, other clients pick it up on next open. */
@@ -1905,11 +1915,15 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     }
   },
 
-  async sendText(text, ttlSeconds, replyToId) {
-    const { activeId, vault, me } = get()
-    if (!activeId || !vault || !me) return false
-    const conv = get().conversations.find((c) => c.id === activeId)
+  async sendText(text, ttlSeconds, replyToId, conversationIdOverride) {
+    const { vault, me } = get()
+    // OPTIMISTIC-ECHO WAVE: the override targets a thread that may not be
+    // the active one (retry of a failed echo, forward-to flow).
+    const convId = conversationIdOverride ?? get().activeId
+    if (!convId || !vault || !me) return false
+    const conv = get().conversations.find((c) => c.id === convId)
     if (!conv) return false
+    const activeId = convId
 
     try {
       // ── ON-DEVICE SAFETY GUARD ── runs BEFORE encryption and BEFORE any
@@ -1931,19 +1945,64 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
       persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
       const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
-      const { message } = await api.sendMessage(activeId, {
+
+      // ── OPTIMISTIC ECHO (SPEED WAVE) ──────────────────────────
+      // The sealed message appears in the thread INSTANTLY — before the
+      // server round-trip. UX: typing feels local-fast even on a
+      // high-RTT deployment. The echo carries the REAL ciphertext/iv
+      // (it is exactly what is being POSTed), a client-only `pending`
+      // flag, and a `echo-` id that can never collide with server cuids.
+      // When the server ack lands the echo is REPLACED by the canonical
+      // MessageDTO (same ciphertext — zero visual jump); on failure the
+      // echo flips to `failed` and a tap retries the send.
+      const echoId = `echo-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`
+      const optimistic: MessageDTO = {
+        id: echoId,
+        conversationId: activeId,
+        senderId: me.id,
         kind: 'TEXT',
+        replyToId: replyToId ?? null,
         ciphertext: sealed.ciphertext,
         iv: sealed.iv,
         signature,
-        ttlSeconds: ttlSeconds > 0 ? ttlSeconds : undefined,
-        replyToId: replyToId ?? undefined,
-      })
-      appendMessage(set, get, activeId, message, text)
-      rtMessage(activeId, message)
-      logEnvelope(set, get, message, text.length)
-      scheduleSelfDestruct(set, get, message)
-      return true
+        mediaId: null,
+        media: null,
+        ttlSeconds: ttlSeconds > 0 ? ttlSeconds : null,
+        expiresAt: null,
+        createdAt: new Date().toISOString(),
+        sender: {
+          id: me.id,
+          displayName: me.displayName,
+          accent: me.accent,
+          avatar: me.avatar ?? null,
+          publicIdentityKey: me.publicIdentityKey,
+          signingPublicKey: me.signingPublicKey,
+        },
+        pending: true,
+      }
+      appendMessage(set, get, activeId, optimistic, text)
+
+      try {
+        const { message } = await api.sendMessage(activeId, {
+          kind: 'TEXT',
+          ciphertext: sealed.ciphertext,
+          iv: sealed.iv,
+          signature,
+          ttlSeconds: ttlSeconds > 0 ? ttlSeconds : undefined,
+          replyToId: replyToId ?? undefined,
+        })
+        // Server ack — swap the pending echo for the canonical DTO.
+        replaceMessage(set, activeId, echoId, message)
+        rtMessage(activeId, message)
+        logEnvelope(set, get, message, text.length)
+        scheduleSelfDestruct(set, get, message)
+        return true
+      } catch (sendErr) {
+        // The POST failed — the echo stays in the thread, flagged failed,
+        // plaintext kept so retryEchoSend can re-seal it later.
+        markEchoFailed(set, activeId, echoId)
+        throw sendErr
+      }
     } catch (err) {
       // HONEST ERROR REPORTING (audit C3-F38): the old catch-all labelled
       // every failure "ENCRYPTION FAILED", which misled users — most send
@@ -1964,6 +2023,23 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       }
       return false
     }
+  },
+
+  async retryEchoSend(conversationId, echoId) {
+    const thread = get().threads[conversationId]
+    const echo = thread?.messages.find((m) => m.id === echoId)
+    const text = thread?.plaintext[echoId]
+    // Only failed echoes are retryable; the plaintext must be held locally.
+    if (!echo || !echo.failed || typeof text !== 'string' || text.length === 0) return false
+    dropLocalMessage(set, conversationId, echoId)
+    // Full pipeline re-run: fresh seal (ratchet advanced), fresh optimistic
+    // echo, fresh POST. TTL/reply context ride along from the original.
+    return get().sendText(
+      text,
+      echo.ttlSeconds ?? 0,
+      echo.replyToId,
+      conversationId,
+    )
   },
 
   async sendImage(file, caption, ttlSeconds, replyToId, viewOnce = false) {
@@ -5035,6 +5111,62 @@ function appendMessage(
   if (knownPlaintext === undefined) {
     void decryptThread(set, get, conversationId, [message])
   }
+}
+
+// ── OPTIMISTIC-ECHO WAVE helpers ──────────────────────────────
+
+/**
+ * Replace a pending optimistic echo with the server's canonical DTO.
+ * Carries the echo's local plaintext over to the real id so the bubble
+ * never flashes un-decrypted; also fixes any conversation lastMessage
+ * that still points at the echo.
+ */
+function replaceMessage(
+  set: SetState,
+  conversationId: string,
+  echoId: string,
+  real: MessageDTO,
+): void {
+  set((s) => {
+    const thread = s.threads[conversationId]
+    if (!thread) return {}
+    if (!thread.messages.some((m) => m.id === echoId)) return {}
+    const plaintext = { ...thread.plaintext }
+    const local = plaintext[echoId]
+    delete plaintext[echoId]
+    if (local !== undefined) plaintext[real.id] = local
+    const messages = thread.messages.map((m) => (m.id === echoId ? real : m))
+    return {
+      threads: { ...s.threads, [conversationId]: { ...thread, messages, plaintext } },
+      conversations: s.conversations.map((c) =>
+        c.lastMessage?.id === echoId ? { ...c, lastMessage: real } : c,
+      ),
+    }
+  })
+}
+
+/** Flip a pending echo to the failed state (POST rejected / network died). */
+function markEchoFailed(set: SetState, conversationId: string, echoId: string): void {
+  set((s) => {
+    const thread = s.threads[conversationId]
+    if (!thread) return {}
+    const messages = thread.messages.map((m) =>
+      m.id === echoId ? { ...m, pending: false, failed: true } : m,
+    )
+    return { threads: { ...s.threads, [conversationId]: { ...thread, messages } } }
+  })
+}
+
+/** Remove a local (echo) message + its plaintext — used by the retry path. */
+function dropLocalMessage(set: SetState, conversationId: string, echoId: string): void {
+  set((s) => {
+    const thread = s.threads[conversationId]
+    if (!thread) return {}
+    const plaintext = { ...thread.plaintext }
+    delete plaintext[echoId]
+    const messages = thread.messages.filter((m) => m.id !== echoId)
+    return { threads: { ...s.threads, [conversationId]: { ...thread, messages, plaintext } } }
+  })
 }
 
 function logEnvelope(set: SetState, get: GetState, message: MessageDTO, bytes: number) {

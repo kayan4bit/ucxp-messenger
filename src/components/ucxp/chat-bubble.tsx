@@ -11,9 +11,11 @@
 import * as React from 'react'
 import { format } from 'date-fns'
 import {
+  AlertCircle,
   BarChart3,
   Check,
   CheckCheck,
+  Clock,
   Coins,
   Dices,
   Download,
@@ -457,6 +459,7 @@ function ChatBubbleInner({
   onDeleteMe,
   deleteBusy,
   senderVerified = true,
+  onRetryMessage,
   onContextMenu,
 }: {
   message: MessageDTO
@@ -484,6 +487,9 @@ function ChatBubbleInner({
    *  message (legacy) — rendered with an UNVERIFIED SENDER chip so the
    *  recipient never silently trusts unattributed content. */
   senderVerified?: boolean
+  /** OPTIMISTIC-ECHO WAVE — tap handler for a FAILED own message: the pane
+   *  passes a stable callback that re-runs the full send pipeline. */
+  onRetryMessage?: (messageId: string) => void
   /** LIQUID GLASS — right-click / long-press opens the floating glass
    *  message menu (Reply / Copy / Delete). The pane owns the menu state;
    *  the bubble only forwards the pointer event. */
@@ -1066,14 +1072,25 @@ function ChatBubbleInner({
           </div>
         ) : null}
         <div
+          onClick={
+            message.failed && onRetryMessage
+              ? () => onRetryMessage(message.id)
+              : undefined
+          }
+          role={message.failed && onRetryMessage ? 'button' : undefined}
+          title={message.failed ? 'NOT DELIVERED — TAP TO RETRY' : undefined}
           className={`relative overflow-hidden break-words px-3.5 py-2.5 ${
-            plaintext === null
+            message.failed
+              ? 'lg-bubble-in rounded-2xl rounded-br-md border border-erk-red/60 text-erk-fg'
+              : plaintext === null
               ? 'lg-bubble-in rounded-2xl border border-erk-red/50'
               : isOwn
                 ? message.kind === 'TEXT'
                   ? 'lg-bubble-out rounded-2xl rounded-br-md text-erk-fg'
                   : 'lg-bubble-out rounded-2xl rounded-br-md text-white'
                 : 'lg-bubble-in rounded-2xl rounded-bl-md text-erk-fg'
+          } ${message.pending ? 'opacity-60' : ''} ${
+            message.failed && onRetryMessage ? 'cursor-pointer' : ''
           }`}
           style={solidFill ? { background: senderAccent, color: textOnAccent(senderAccent) } : undefined}
         >
@@ -1092,8 +1109,26 @@ function ChatBubbleInner({
               </span>
             ) : null}
             <span>{format(new Date(message.createdAt), 'HH:mm')}</span>
+            {/* OPTIMISTIC-ECHO WAVE — delivery ticks:
+                pending → clock (server ack in flight)
+                failed  → alert (tap bubble to retry)
+                else    → single check (delivered) / double check (read) */}
             {isOwn ? (
-              isRead ? (
+              message.failed ? (
+                <AlertCircle
+                  key="failed"
+                  size={13}
+                  aria-label="not delivered"
+                  className="text-erk-red"
+                />
+              ) : message.pending ? (
+                <Clock
+                  key="pending"
+                  size={13}
+                  aria-label="sending"
+                  className="animate-pulse"
+                />
+              ) : isRead ? (
                 <CheckCheck
                   key="read"
                   size={13}
@@ -1104,6 +1139,9 @@ function ChatBubbleInner({
               ) : (
                 <Check key="sent" size={13} aria-label={t('bubble.sent')} />
               )
+            ) : null}
+            {message.failed ? (
+              <span className="font-ndot tracking-[0.14em] text-erk-red">NOT DELIVERED</span>
             ) : null}
           </div>
 
@@ -1764,6 +1802,8 @@ const ChatBubble = React.memo(
   (prev, next) =>
     prev.message.id === next.message.id &&
     prev.message.ciphertext === next.message.ciphertext &&
+    prev.message.pending === next.message.pending &&
+    prev.message.failed === next.message.failed &&
     prev.plaintext === next.plaintext &&
     prev.isOwn === next.isOwn &&
     prev.senderName === next.senderName &&

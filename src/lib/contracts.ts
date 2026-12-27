@@ -197,6 +197,14 @@ export interface MessageDTO {
   /** Set when the sender re-sealed (edited) this message — "edited" marker.
    *  Optional so older cached clients keep parsing; null = never edited. */
   editedAt?: string | null
+  /**
+   * CLIENT-ONLY delivery state (optimistic-echo wave). Never leaves the
+   * sender's device — the server and the wire never see these fields.
+   *   pending → awaiting the server ack; bubble renders dimmed + clock
+   *   failed  → server rejected / network died; bubble offers RETRY
+   */
+  pending?: boolean
+  failed?: boolean
   sender: Pick<PublicUser, 'id' | 'displayName' | 'accent' | 'avatar' | 'publicIdentityKey' | 'signingPublicKey'>
 }
 

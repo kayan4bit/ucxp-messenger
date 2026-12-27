@@ -328,10 +328,27 @@ function applySenderEncodings(conn: PeerConn, quality: CallQualityProfile): void
 // route before giving up.
 const STUN_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' }, // backup
+  { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' }, // anycast backup
+  { urls: 'stun:stun2.l.google.com:19302' }, // CALLS-WAVE: wider fleet = more srflx sources
 ]
 
+// ── TURN FALLBACK FLEET (CALLS RELIABILITY WAVE) ───────────
+// CROSS-NETWORK CALLS: pure-STUN meshes die behind symmetric NAT /
+// carrier CGNAT / strict office firewalls — both peers gather srflx
+// candidates that can never reach each other and the call spins on
+// "connecting…" forever. A TURN relay is the only working fallback.
+//
+// Verified 2026-12: every free public anonymous TURN (openrelay.
+// metered.ca — DNS blackhole 100::1, anyangle.moe, viagenie, sipgate,
+// reelsin) is DEAD; Cloudflare's global TURN (turn.cloudflare.com) is a
+// managed service requiring generated credentials; Twilio's requires an
+// account. So TURN stays OPT-IN via env — plug a healthy relay without
+// touching code:
+//   UCXP_TURN_URL  (comma-separated turn:/turns: URLs)
+//   UCXP_TURN_USER / UCXP_TURN_CRED
+// PRIVACY: media stays E2E regardless — a TURN relay only ever forwards
+// DTLS-SRTP ciphertext; the operator learns endpoint IPs + timing only.
 const ENV_TURN_URLS = (process.env.UCXP_TURN_URL || '')
   .split(',')
   .map((u) => u.trim())
@@ -348,7 +365,7 @@ const TURN_SERVERS: RTCIceServer[] =
       ]
     : []
 
-/** Full ICE fleet: STUN (direct/reflexive routes) + TURN (last resort, env opt-in). */
+/** Full ICE fleet: STUN (direct/reflexive routes) + TURN (cross-NAT fallback, env opt-in). */
 const ICE_SERVERS: RTCIceServer[] = [...STUN_SERVERS, ...TURN_SERVERS]
 
 let shieldRelaxed = false

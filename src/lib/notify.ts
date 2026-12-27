@@ -496,6 +496,139 @@ export async function removePushSubscription(token: string | null): Promise<void
   }
 }
 
+// ── TEAM WEB PUSH (the `username@team` workspace universe) ──
+//
+// Team members authenticate via the TEAM cookie (ucxp_team_session), so
+// their subscription POST carries no bearer token — same-origin fetch
+// with credentials is the auth. The browser's push subscription itself
+// is shared with the personal pipeline (same SW, same endpoint); the
+// server keeps two rows (PushSubscription / TeamPushSubscription) and the
+// payload's `context` routes each notification to the right universe.
+
+const TEAM_PUSH_LS_KEY = 'ucxp.team.push.endpoint'
+let teamPushInFlight: Promise<boolean> | null = null
+
+/**
+ * Subscribe this browser's push subscription to the signed-in TEAM
+ * member (cookie auth — no token). Mirrors ensurePushSubscription:
+ * permission + secure-context guarded, idempotent, VAPID-rotation aware
+ * (re-subscribes when the server key changed), deduped in-flight.
+ */
+export async function ensureTeamPushSubscription(): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false
+  if (!notificationsSupported() || Notification.permission !== 'granted') return false
+  // localhost/dev without https has no push service — fail silently.
+  if (!window.isSecureContext) return false
+  if (teamPushInFlight) return teamPushInFlight
+
+  teamPushInFlight = (async () => {
+    try {
+      const reg = await getSwRegistration()
+      if (!reg || !reg.pushManager) return false
+
+      const existing = await reg.pushManager.getSubscription()
+
+      // Public key (VAPID) — same server, same key as the personal pipe.
+      const res = await fetch('/api/push/config', { cache: 'no-store' })
+      if (!res.ok && res.status !== 204) return false
+      const cfg = (await res.json().catch(() => null)) as { publicKey?: string | null } | null
+      if (!cfg?.publicKey) return false
+
+      // VAPID rotation check — identical to the personal pipeline: an
+      // existing subscription bound to a DIFFERENT server key must be
+      // dropped and re-issued (every send would 403 otherwise).
+      const existingKey = (
+        existing?.options as { applicationServerKey?: ArrayBuffer | ArrayBufferView | null } | undefined
+      )?.applicationServerKey
+      let keyMatches = true
+      if (existingKey) {
+        try {
+          const ab =
+            existingKey instanceof ArrayBuffer
+              ? existingKey
+              : existingKey.buffer.slice(
+                  existingKey.byteOffset,
+                  existingKey.byteOffset + existingKey.byteLength,
+                )
+          keyMatches = bufferToUrlBase64(new Uint8Array(ab)) === cfg.publicKey
+        } catch {
+          keyMatches = true
+        }
+      }
+
+      try {
+        if (existing && keyMatches && localStorage.getItem(TEAM_PUSH_LS_KEY) === existing.endpoint) {
+          return true
+        }
+      } catch {
+        /* private mode — fall through and (re)subscribe */
+      }
+
+      if (existing && !keyMatches) {
+        try {
+          await existing.unsubscribe()
+          console.debug('[UCXP NOTIFY] team re-subscribing — server VAPID key rotated')
+        } catch {
+          /* fall through — subscribe below may still work */
+        }
+      }
+
+      const sub =
+        (existing && keyMatches ? existing : null) ??
+        (await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(cfg.publicKey) as BufferSource,
+        }))
+      const json = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } }
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false
+
+      // TEAM cookie auth — credentials:'same-origin' carries the team
+      // session cookie; no bearer header exists for team members.
+      const up = await fetch('/api/team/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+      })
+      if (!up.ok) return false
+      try {
+        localStorage.setItem(TEAM_PUSH_LS_KEY, json.endpoint)
+      } catch {
+        /* private mode — subscription still live for this session */
+      }
+      console.debug('[UCXP NOTIFY] team web push subscribed')
+      return true
+    } catch {
+      return false
+    } finally {
+      setTimeout(() => {
+        teamPushInFlight = null
+      }, 30_000)
+    }
+  })()
+  return teamPushInFlight
+}
+
+/** Best-effort team unsubscribe (team signout housekeeping). */
+export async function removeTeamPushSubscription(): Promise<void> {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration('/')
+    const sub = await reg?.pushManager?.getSubscription()
+    if (sub) {
+      await fetch('/api/team/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ endpoint: sub.endpoint }),
+      }).catch(() => undefined)
+    }
+    localStorage.removeItem(TEAM_PUSH_LS_KEY)
+  } catch {
+    /* best-effort */
+  }
+}
+
 interface SystemNotificationInput {
   title: string
   body: string

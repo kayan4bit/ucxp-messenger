@@ -193,18 +193,38 @@ self.addEventListener('fetch', (event) => {
 const PUSH_ICON = '/icons/icon-192.png'
 const PUSH_BADGE = '/icons/maskable-192.png'
 
-/** True when at least one app window is focused → page handles alerts. */
-async function hasFocusedClient() {
+/** True when at least one focused app window of the matching universe
+ * exists → that page handles the alert itself (banner + ringtone), so
+ * the SW stays silent. TEAM payloads suppress only when a focused
+ * window whose path starts with /team exists; PERSONAL payloads only
+ * when a focused NON-team window exists — one alert per event, never a
+ * double one, and never crossed between the two universes. */
+async function hasFocusedClient(context) {
   try {
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    return list.some((c) => c.focused === true)
+    const teamContext = context === 'team'
+    return list.some((c) => {
+      if (c.focused !== true) return false
+      let path = ''
+      try {
+        path = new URL(c.url).pathname
+      } catch {
+        path = ''
+      }
+      return teamContext ? path.startsWith('/team') : !path.startsWith('/team')
+    })
   } catch {
     return false
   }
 }
 
-/** Relay a tap on a notification into the app (open the conversation). */
-function broadcastOpen(conversationId) {
+/** Relay a tap on a notification into the app (open the conversation).
+ * Team payloads carry `context:'team'` + a `deepLink` route: the focus
+ * target must be a window of the SAME universe (path /team… for team,
+ * anything else for personal) — the other shell cannot open that
+ * conversation. With no matching live window, the exact deep link is
+ * opened instead. Personal behavior (no deepLink) is unchanged. */
+function broadcastOpen(conversationId, context, deepLink) {
   return (async () => {
     let clientList = []
     try {
@@ -212,13 +232,26 @@ function broadcastOpen(conversationId) {
     } catch {
       clientList = []
     }
-    for (const c of clientList) {
+    const isTeam = context === 'team'
+    const candidates = deepLink
+      ? clientList.filter((c) => {
+          let path = ''
+          try {
+            path = new URL(c.url).pathname
+          } catch {
+            path = ''
+          }
+          return isTeam ? path.startsWith('/team') : !path.startsWith('/team')
+        })
+      : clientList
+    for (const c of candidates) {
       if ('focus' in c) {
         try {
           await c.focus()
           c.postMessage({
             type: 'ucxp:notify-open',
             conversationId: conversationId || null,
+            context: context || null,
           })
           return
         } catch {
@@ -226,9 +259,15 @@ function broadcastOpen(conversationId) {
         }
       }
     }
-    // No live window → open a fresh app shell at the conversation.
+    // No live window in this universe → open a fresh app shell. Team
+    // popups carry an exact deep link (/team/chat?conv=…); personal keeps
+    // the legacy ?conv= shape.
     try {
-      const target = conversationId ? `/?conv=${encodeURIComponent(conversationId)}` : '/'
+      const target = deepLink
+        ? deepLink
+        : conversationId
+          ? `/?conv=${encodeURIComponent(conversationId)}`
+          : '/'
       await self.clients.openWindow(target)
     } catch {
       /* popup blocked — nothing else we can do here */
@@ -250,11 +289,17 @@ self.addEventListener('push', (event) => {
   // for the whole ring window. Chromium keeps requireInteraction.
   const IS_FIREFOX = /firefox|seamonkey\//i.test(navigator.userAgent)
 
+  // TEAM vs PERSONAL routing: team payloads carry context 'team' + an
+  // exact deep link into the workspace. Suppression, focus targeting and
+  // the tap route all follow the payload's own universe.
+  const context = data.context === 'team' ? 'team' : null
+  const deepLink = typeof data.deepLink === 'string' && data.deepLink ? data.deepLink : null
+
   // ── INCOMING CALL — persistent popup while ringing ──
   if (data.type === 'call') {
     event.waitUntil(
       (async () => {
-        if (await hasFocusedClient()) return // fullscreen overlay + ringtone already on screen
+        if (await hasFocusedClient(context)) return // fullscreen overlay + ringtone already on screen
         const who = typeof data.fromName === 'string' && data.fromName ? data.fromName : 'UNKNOWN'
         const kind = data.callKind === 'video' ? 'VIDEO CALL' : 'AUDIO CALL'
         const where =
@@ -282,7 +327,7 @@ self.addEventListener('push', (event) => {
               tag: `ucxp-call-${i}`, // fresh tag → fresh alert on Gecko
               icon: PUSH_ICON,
               badge: PUSH_BADGE,
-              data: { callId, conversationId: data.conversationId || null },
+              data: { callId, conversationId: data.conversationId || null, context, deepLink },
             })
             await new Promise((r) => setTimeout(r, 6000))
           }
@@ -304,7 +349,7 @@ self.addEventListener('push', (event) => {
           icon: PUSH_ICON,
           badge: PUSH_BADGE,
           vibrate: [420, 180, 420, 180, 420],
-          data: { callId, conversationId: data.conversationId || null },
+          data: { callId, conversationId: data.conversationId || null, context, deepLink },
         })
         // Auto-close after the ring window (missed call → popup goes away).
         setTimeout(() => {
@@ -332,7 +377,7 @@ self.addEventListener('push', (event) => {
   const isMedia = data.messageKind === 'IMAGE' || data.messageKind === 'FILE'
   event.waitUntil(
     (async () => {
-      if (await hasFocusedClient()) return // in-app banner + sound already fired
+      if (await hasFocusedClient(context)) return // in-app banner + sound already fired
       await self.registration.showNotification(`${senderName}${where}`, {
         body: isMedia
           ? 'ENCRYPTED ATTACHMENT — TAP TO OPEN UCXP'
@@ -341,7 +386,7 @@ self.addEventListener('push', (event) => {
         renotify: !IS_FIREFOX,
         icon: PUSH_ICON,
         badge: PUSH_BADGE,
-        data: { conversationId: data.conversationId || null },
+        data: { conversationId: data.conversationId || null, context, deepLink },
       })
       // Auto-expire so a burst never piles up (8s, same policy as page).
       setTimeout(() => {
@@ -359,7 +404,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   const data = (event.notification && event.notification.data) || {}
   event.notification.close()
-  event.waitUntil(broadcastOpen(data.conversationId))
+  event.waitUntil(broadcastOpen(data.conversationId, data.context, data.deepLink))
 })
 
 // ── SUBSCRIPTION ROTATION — self-healing subscriptions ──────
@@ -401,6 +446,20 @@ self.addEventListener('pushsubscriptionchange', (event) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
         })
+
+        // TEAM members authenticate via the team cookie — re-register the
+        // rotation there too. Exactly one of the two POSTs matches the
+        // signed-in universe (the other 401s and is swallowed); a browser
+        // signed into BOTH gets both pipelines self-healed.
+        try {
+          await fetch('/api/team/push/subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+          })
+        } catch {
+          /* no team session — personal-only browser */
+        }
 
         let clientList = []
         try {

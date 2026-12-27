@@ -977,6 +977,16 @@ export const useTeamCall = create<TeamCallState>()((set, get) => ({
     })
 
     emitInvite(conversationId, callId, kind, quality)
+    // WEB PUSH RING (fire-and-forget) — the server Web-Pushes a real
+    // lock-screen popup to every other channel member whose browser is
+    // LOCKED or CLOSED. Cookie-authenticated (team session), best-effort:
+    // a failed POST never breaks the in-app call flow.
+    void fetch('/api/team/push/call-ring', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ conversationId, callId, callKind: kind, ringSeconds: 75 }),
+    }).catch(() => undefined)
     playSound('glyph', { volume: 0.5 })
     stopRinging = startRingtone('redalert', { volume: 0.45 })
     void primeNotifications()

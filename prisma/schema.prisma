@@ -833,6 +833,7 @@ model TeamMember {
   keyWraps      TeamKeyWrap[]
   conversations TeamConversationMember[]
   messages      TeamMessage[]            @relation("TeamMessageSender")
+  pushSubscriptions TeamPushSubscription[]
 
   @@unique([teamId, username])
   @@index([teamId, status])
@@ -856,6 +857,25 @@ model TeamSession {
   @@index([memberId])
   @@index([teamId])
   @@index([expiresAt])
+}
+
+// ── TEAM WEB PUSH ──
+// Team members authenticate with the team cookie (no consumer User row),
+// so their Web Push subscriptions live in a SEPARATE table keyed to
+// TeamMember — exactly mirroring the personal PushSubscription design
+// (endpoint unique, p256dh+auth keys, coarse device class at rest, ≤8
+// devices per member, pruned on 404/410/403).
+model TeamPushSubscription {
+  id           String   @id @default(cuid())
+  teamMemberId String
+  member       TeamMember @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  endpoint     String   @unique
+  p256dh       String
+  auth         String
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  @@index([teamMemberId])
 }
 
 model TeamConversation {
