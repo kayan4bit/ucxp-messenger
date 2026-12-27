@@ -1,0 +1,23 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/callteamao5cxx/team.jsonc · format v1 · written 2026-12-27T14:56:26.984Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "allowMemberChannelCreate": false,
+  "createdAt": "2026-12-27T14:56:26.517Z",
+  "currentKeyEpoch": 0,
+  "defaultMessageTtlSeconds": 0,
+  "kind": "team",
+  "maxMembers": 50,
+  "messageRetentionDays": 0,
+  "name": "Call Test Team",
+  "requireMemberApproval": true,
+  "rotationRequired": false,
+  "slug": "callteamao5cxx",
+  "status": "ACTIVE",
+  "teamId": "cmy5z19xw0000omz44dhqp1wz",
+  "version": 1,
+  "digest": "4fcb97a6a67e8b37ecade853c8ef5b4ab0c5f181a31e2e1d4e240991d41b267d"
+}
