@@ -1,5 +1,6 @@
 import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
 import nextTypescript from "eslint-config-next/typescript";
+import reactHooksPlugin from "eslint-plugin-react-hooks";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -7,6 +8,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
+  // The advisory react-hooks rules below live in eslint-plugin-react-hooks
+  // v7. The next-* presets register a different plugin instance, so this
+  // config object must register the plugin itself or flat config rejects
+  // every rule reference with "could not find plugin react-hooks".
+  plugins: { "react-hooks": reactHooksPlugin },
   rules: {
     // TypeScript rules
     "@typescript-eslint/no-explicit-any": "off",

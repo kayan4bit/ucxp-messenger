@@ -75,7 +75,16 @@ export function connectRealtime(token: string, handlers: RealtimeHandlers): void
   disconnectRealtime()
 
   const s: Socket<S2CEvents, C2SEvents> = io('/?XTransformPort=3005', {
-    transports: ['websocket', 'polling'],
+    // TRANSPORT ORDER FIX — websocket-first was fine behind the production
+    // gateway (serve.mjs pipes upgrades byte-for-byte), but against `next dev`
+    // the WebSocket upgrade request HANGS (no upgrade handler in the dev
+    // server). A hanging WS means engine.io never fires open/error, so the
+    // client sat in an infinite connect loop and the UI was permanently
+    // "REALTIME OFFLINE" in dev. Polling-first connects everywhere (the
+    // next.config.ts rewrite forwards engine.io polling to the relay), then
+    // upgrades to websocket where the host supports it (production).
+    transports:
+      process.env.NODE_ENV === 'development' ? ['polling', 'websocket'] : ['websocket', 'polling'],
     forceNew: true,
     reconnection: true,
     reconnectionAttempts: Infinity,

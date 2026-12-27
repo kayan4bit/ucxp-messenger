@@ -143,3 +143,8 @@ bun.lock
 .sync-token
 ucxp-source.zip
 .zcode-site-download/
+
+# ── SECURITY (2026-12-27): the Postgres connection string was found
+# PUBLIC on GitHub (raw.githubusercontent 200 OK). It is now untracked,
+# ignored, and scrubbed from history. The credential must be rotated.
+POSTGRES-CONNECTION.txt

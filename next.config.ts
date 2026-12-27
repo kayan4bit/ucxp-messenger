@@ -2,6 +2,31 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // ── DEV REALTIME FIX (local browser bypasses the Caddy gateway) ──
+  // Behind the deployed site, the container gateway routes
+  // /socket.io?XTransformPort=3005 straight to the relay. When a browser
+  // hits `next dev` DIRECTLY (localhost:3000), there is no gateway — the
+  // request used to land on Next.js, which answered with the SPA HTML,
+  // socket.io polling got garbage, and the whole UI went permanently
+  // "REALTIME OFFLINE" (no live messages, no call rings, no takeover).
+  // This rewrite forwards the engine.io traffic to the relay process.
+  // WebSocket upgrades fall back to socket.io polling automatically when
+  // the dev server cannot upgrade, so signaling still flows in dev.
+  async rewrites() {
+    return [
+      {
+        source: "/socket.io/:path*",
+        destination: "http://127.0.0.1:3005/socket.io/:path*",
+      },
+    ];
+  },
+  // Engine.io requests hit `/socket.io/?EIO=4&...` WITH a trailing slash.
+  // Next's default trailing-slash normalization 308-redirects to
+  // `/socket.io?...` — browsers follow it, but node-side engine.io XHR
+  // (the realtime tests) does NOT, so every server-side socket.io client
+  // died on "xhr poll error". Skipping the redirect hands the request to
+  // the rewrite above directly; the relay serves both path spellings.
+  skipTrailingSlashRedirect: true,
   // ── DEV HYDRATION FIX ───────────────────────────────────
   // Next 16 blocks cross-origin dev resources (/_next/hmr, dev fonts) by
   // default. Browsing via 127.0.0.1 while the server advertises localhost
