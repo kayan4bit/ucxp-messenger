@@ -71,7 +71,10 @@ export interface CallPeerMeta {
   mic: boolean
   cam: boolean
   screen: boolean
-  state: 'connecting' | 'live' | 'ended'
+  /** 'failed' = ICE exhausted every restart — the network blocked the media
+   *  route (symmetric NAT / CGNAT with no TURN). Distinct from 'ended'
+   *  (the peer genuinely left) so the UI can explain WHY nothing was heard. */
+  state: 'connecting' | 'live' | 'ended' | 'failed'
 }
 
 export interface CallStoreState {
@@ -552,6 +555,35 @@ function setPeerStream(peer: string, stream: MediaStream): void {
   useCall.setState((s) => ({ peerStreams: { ...s.peerStreams, [peer]: stream } }))
 }
 
+/**
+ * AUTO-END an unreachable call — when EVERY remote peer is stuck at
+ * 'failed' (ICE exhausted) or has left, and we are still 'live', end the
+ * call after a short grace window instead of stranding the caller alone.
+ * The grace lets a late remote answer (their own ICE restart can still
+ * flip the peer back to 'live') win the race. Firing is idempotent: the
+ * hangup guard (phase check inside hangup) makes a second call a no-op.
+ */
+let unreachableEndTimer: ReturnType<typeof setTimeout> | null = null
+function maybeAutoEndUnreachable(reason: string): void {
+  const st = useCall.getState()
+  if (st.phase !== 'live') return
+  const peers = Object.values(st.peers)
+  if (peers.length === 0 || !peers.every((p) => p.state === 'failed' || p.state === 'ended')) return
+  if (unreachableEndTimer) clearTimeout(unreachableEndTimer)
+  unreachableEndTimer = setTimeout(() => {
+    unreachableEndTimer = null
+    const now = useCall.getState()
+    if (now.phase !== 'live') return
+    const remote = Object.values(now.peers)
+    if (remote.length === 0 || !remote.every((p) => p.state === 'failed' || p.state === 'ended')) return
+    useErkama.getState().pushToast(
+      'error',
+      'CALL FAILED — COULD NOT CONNECT MEDIA (network blocked the direct route)',
+    )
+    useCall.getState().hangup(reason)
+  }, 3000)
+}
+
 function dropPeer(peer: string): void {
   useCall.setState((s) => {
     const peers = { ...s.peers }
@@ -901,7 +933,12 @@ function ensurePeer(remoteId: string, displayName: string): PeerConn {
         // Keep the watchdog alive across failures so later ticks retry.
         scheduleConnectivityWatchdog()
       } else {
-        setPeerState(remoteId, 'ended')
+        setPeerState(remoteId, 'failed')
+        // Every remote stuck 'failed'/'ended' = nobody can hear anybody.
+        // End the call ourselves after a short grace (a late answer on the
+        // other side can still flip a peer back to 'live' inside it) so the
+        // caller is not stranded in an empty room with no explanation.
+        maybeAutoEndUnreachable('UNREACHABLE')
       }
     } else if (pc.connectionState === 'disconnected') {
       // STABILITY FIX: 'disconnected' usually self-heals, but when it does

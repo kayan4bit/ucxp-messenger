@@ -142,6 +142,12 @@ function PeerTile({
           <span>left the call</span>
         </div>
       ) : null}
+      {meta.state === 'failed' ? (
+        <div className="ucxp-tk-tile-ended ucxp-tk-tile-failed">
+          <span>couldn't connect</span>
+          <span className="ucxp-tk-tile-failed-note">network blocked the media route — try another network</span>
+        </div>
+      ) : null}
 
       <div className="ucxp-tk-tile-bar">
         <span className="ucxp-tk-tile-name">{meta.displayName}</span>

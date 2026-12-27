@@ -37,7 +37,9 @@ export interface TeamCallPeerMeta {
   mic: boolean
   cam: boolean
   screen: boolean
-  state: 'connecting' | 'live' | 'ended'
+  /** 'failed' = ICE exhausted — network blocked the media route (no TURN
+   *  reachable). Distinct from 'ended' (peer actually left). */
+  state: 'connecting' | 'live' | 'ended' | 'failed'
 }
 
 export interface TeamDirectoryEntry {
@@ -204,6 +206,30 @@ function setPeerState(peer: string, state: TeamCallPeerMeta['state']): void {
     if (!cur) return {}
     return { peers: { ...s.peers, [peer]: { ...cur, state } } }
   })
+}
+
+/**
+ * AUTO-END an unreachable team call — every remote peer stuck 'failed'
+ * (ICE exhausted) or gone while we are still 'live'. A short grace lets a
+ * late remote answer win the race; otherwise surface WHY it died instead
+ * of stranding the caller in an empty silent room.
+ */
+let unreachableEndTimer: ReturnType<typeof setTimeout> | null = null
+function maybeAutoEndUnreachable(): void {
+  const st = useTeamCall.getState()
+  if (st.phase !== 'live') return
+  const peers = Object.values(st.peers)
+  if (peers.length === 0 || !peers.every((p) => p.state === 'failed' || p.state === 'ended')) return
+  if (unreachableEndTimer) clearTimeout(unreachableEndTimer)
+  unreachableEndTimer = setTimeout(() => {
+    unreachableEndTimer = null
+    const now = useTeamCall.getState()
+    if (now.phase !== 'live') return
+    const remote = Object.values(now.peers)
+    if (remote.length === 0 || !remote.every((p) => p.state === 'failed' || p.state === 'ended')) return
+    useTeamCall.setState({ error: 'COULD NOT CONNECT MEDIA — the network blocked the direct route (try another network)' })
+    useTeamCall.getState().hangup()
+  }, 3000)
 }
 
 function setPeerStream(peer: string, stream: MediaStream): void {
@@ -563,7 +589,8 @@ function ensurePeer(remoteId: string): PeerConn {
         setPeerState(remoteId, 'connecting')
         scheduleWatchdog()
       } else {
-        setPeerState(remoteId, 'ended')
+        setPeerState(remoteId, 'failed')
+        maybeAutoEndUnreachable()
       }
     } else if (pc.connectionState === 'disconnected') {
       armDisconnectGrace(conn)

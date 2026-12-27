@@ -111,6 +111,12 @@ function PeerTile({
           <span className="text-[12px] font-semibold text-white/60">left the call</span>
         </div>
       ) : null}
+      {meta.state === 'failed' ? (
+        <div className="absolute inset-0 grid place-items-center gap-1 bg-black/70 px-3 text-center">
+          <span className="text-[12px] font-semibold text-[#ff8a8a]">couldn't connect</span>
+          <span className="text-[10.5px] font-medium text-white/55">network blocked the media route — try another network</span>
+        </div>
+      ) : null}
 
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 py-2">
         <span className="truncate text-[12.5px] font-bold text-white/90">{meta.displayName}</span>
