@@ -1153,3 +1153,57 @@ Operator: re-create .persistence.conf at the workspace root
 `node skills/site-deploy/scripts/zcode-site.mjs deploy .zcode-site/stage`
 (everything else is already in the stage; db/.machine-key was copied to
 stage .vault-at-rest.key so sealed data stays readable).
+
+## 2026-12-27 (2) — PG secret supplied → LIVE DEPLOY + live call verification (session record)
+
+### User supplied the Postgres connection string → unblock executed
+- `.persistence.conf` (mode 600) re-created at the workspace root with the
+  operator-supplied UCXP_PG_URL; also shipped as owner-supplied
+  `POSTGRES-CONNECTION.txt` (release-zip transient, committed at operator's
+  explicit request).
+- KEY FINDING: the supplied string resolves to the SAME Prisma Postgres
+  database the live container was already mirroring to (vault_objects had 29
+  live rows before any local write) — the operator ROTATED the connection
+  credential, not the database. No data migration was needed; continuity was
+  never at risk. The local pg-vault-bridge seeding pass converged the staged
+  snapshot (39 files) with the live mirror (29 files) → 68 objects total.
+- `.sync-token` (random 32B, mode 600) created at root + shipped to the stage:
+  the realtime revoke control now boots ENABLED on the deployment.
+- `.vault-at-rest.key` copied root-ward so finish-deploy.sh's three-file
+  contract is satisfied (stage copy preserved).
+
+### Deployed (function version 48)
+- `scripts/deploy/finish-deploy.sh`: packed 96.3 MB / 3547 files → published
+  → site live. `/api/health` all-ok; persistence daemon alive, connected=true,
+  **objects=68** (every account, team and conversation restored from Postgres
+  before boot hydration — zero account loss).
+- The previous "Calls wave" (team calling over the shared relay, face-blur
+  wasm re-pins, call log + route diagnostics) is now LIVE for the first time.
+  The live site had been running the pre-calls-wave build (deployed Dec 26
+  17:44 +08), which is why the user still saw calling broken + face blur dead.
+
+### Live verification of calling (new deployment)
+- Relay handshake through the gateway marker: engine.io open OK.
+- Personal calls (browser caller + API-registered scripted peer):
+  invite → RING delivered → join → JOINED broadcast → REAL SDP offer + host/
+  srflx ICE candidates relayed both ways. Full-bleed call stage renders live
+  (timer, peer tile, self-view, mute/screen/HD/end controls).
+- Team calls (manager browser + scripted member alice@probeteam77 via
+  ucxp_team_session cookie → /api/team/relay-token HMAC token → relay team
+  fallback): channel call button → RING → join → JOINED → real offer +
+  candidates. Violet team overlay renders with directory-resolved name
+  ("Alice Probe"), #general header, participant count, timer.
+- New live probes committed: scripts/call-probe-live.mjs (peer B),
+  scripts/call-probe-caller.mjs (caller A), scripts/call-probe-team.mjs
+  (team member), scripts/call-probe-dynamic.mjs (local relay smoke).
+  NOTE: background processes die with their Bash session — probes must run
+  inside the SAME command that drives the peer action.
+- Face-blur assets verified served on the live site (tflite + wasm 200s).
+- login API contract note: /api/auth/login is username-only now (`username`
+  field; `email` is legacy) — probes updated.
+
+### Ops learnings for the next deploy
+- finish-deploy.sh requires .persistence.conf + .vault-at-rest.key +
+  .sync-token at the workspace root (it copies all three into the stage).
+- The sandbox kills backgrounded processes when the invoking command exits;
+  keep probes and the actions they must observe in one command.
