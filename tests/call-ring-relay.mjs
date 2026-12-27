@@ -106,13 +106,18 @@ function waitFor(socket, event, ms = TIMEOUT) {
   })
 }
 
-async function authSocket(token, label) {
+async function authSocket(token, label, registerBeforeAuth) {
   const socket = io(RELAY_URL, {
     transports: ['websocket', 'polling'],
     forceNew: true,
     reconnection: false,
     timeout: TIMEOUT,
   })
+  // The relay delivers HELD pending rings BEFORE 'erk:auth:ok'. Callers that
+  // care about those rings must register their listener NOW — registering
+  // after auth resolves misses the delivery by one tick (the test previously
+  // failed spuriously because of exactly that race).
+  if (registerBeforeAuth) registerBeforeAuth(socket)
   const connected = await waitFor(socket, 'connect')
   if (!connected) {
     socket.close()
@@ -211,8 +216,14 @@ try {
   sockA.emit('erk:call:invite', { conversationId: convId, callId: callId2, kind: 'video', quality: '720p' })
   await new Promise((r) => setTimeout(r, 1500)) // invite processed while B is offline
 
-  const sockB2 = await authSocket(B.sessionToken, 'callee-reconnect')
-  const replay = await waitFor(sockB2, 'erk:call:ring', 8000)
+  // Register the ring listener BEFORE auth so the replayed ring (delivered
+  // in the same tick as auth, just before 'erk:auth:ok') cannot be missed.
+  let replayResolve
+  const replayP = new Promise((r) => (replayResolve = r))
+  const sockB2 = await authSocket(B.sessionToken, 'callee-reconnect', (socket) => {
+    socket.once('erk:call:ring', (payload) => replayResolve(payload ?? true))
+  })
+  const replay = await Promise.race([replayP, waitFor(sockB2, 'erk:call:ring', 8000)])
   check(
     'pending ring replays when the callee next authenticates',
     !!replay && (replay.callId ?? replay === true) === callId2,

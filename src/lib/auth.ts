@@ -393,9 +393,15 @@ export function errorResponse(err: unknown): NextResponse {
     return NextResponse.json({ error: 'ALREADY EXISTS' }, { status: 409 })
   }
   // Prisma messages may include bound values or query arguments; keep PII and
-  // credentials out of production logs.
+  // credentials out of production logs. In dev the message is the only clue
+  // for TypeError-class bugs, so it is printed there only.
   const label = err instanceof Error ? err.name : 'UnknownError'
-  console.error('[ERKAMA API]', label)
+  if (process.env.NODE_ENV !== 'production' && err instanceof Error && err.message) {
+    console.error('[ERKAMA API]', label, '—', err.message.slice(0, 300))
+    if (err.stack) console.error(err.stack.split('\n').slice(1, 5).join('\n'))
+  } else {
+    console.error('[ERKAMA API]', label)
+  }
   return NextResponse.json({ error: 'INTERNAL ERROR' }, { status: 500 })
 }
 

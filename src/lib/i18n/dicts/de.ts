@@ -764,6 +764,8 @@ export const de: Dict = {
   'shell.callsSub': 'Eine vertraute Stimme ist nur einen Tipp entfernt.',
   'shell.newCall': 'Neuer Anruf',
   'shell.recent': 'RECENT',
+  'shell.recentCalls': 'LETZTE ANRUFEE',
+  'shell.clearCallLog': 'Anrufliste löschen',
   'shell.noRecent': 'Noch niemand zum Anrufen',
   'shell.noRecentHint': 'Füge einen Kontakt hinzu — die verschlüsselte Anrufzeile erscheint hier.',
   'shell.callRowHint': 'Verschlüsselte Anrufzeile zu {{name}}',

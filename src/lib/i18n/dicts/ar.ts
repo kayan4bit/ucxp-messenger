@@ -765,6 +765,8 @@ export const ar: Dict = {
   'shell.callsSub': 'صوت مألوف على بُعد لمسة واحدة.',
   'shell.newCall': 'مكالمة جديدة',
   'shell.recent': 'RECENT',
+  'shell.recentCalls': 'المكالمات الأخيرة',
+  'shell.clearCallLog': 'مسح سجل المكالمات',
   'shell.noRecent': 'لا يوجد أحد للاتصال به بعد',
   'shell.noRecentHint': 'أضف جهة اتصال وسيظهر سطر الاتصال المشفر هنا.',
   'shell.callRowHint': 'سطر اتصال مشفر إلى {{name}}',

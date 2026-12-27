@@ -3,10 +3,12 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Search } from 'lucide-react'
+import { Download, Phone, Search, Video } from 'lucide-react'
 import { Alert, Card, TeamShell, buttonGhost, buttonPrimary, inputClass } from '@/components/team/team-shell'
 import { teamApi, TeamApiError } from '@/lib/team-api'
 import { useI18n } from '@/lib/i18n'
+import { useTeamCall } from '@/lib/team-calls'
+import TeamCallOverlay from '@/components/team/team-call'
 import {
   clearTeamCrypto,
   currentChannelKey,
@@ -85,6 +87,11 @@ export default function TeamChatPage() {
   const [unlockError, setUnlockError] = useState<string | null>(null)
   const [decrypted, setDecrypted] = useState<Record<string, string>>({})
   const epochRef = useRef(0)
+  // ── TEAM CALLS (WebRTC via the shared relay + HMAC relay token) ──
+  const teamCallPhase = useTeamCall((s) => s.phase)
+  const teamCallBusy = teamCallPhase !== 'idle'
+  const teamCallError = useTeamCall((s) => s.error)
+  const startTeamCall = useTeamCall((s) => s.startCall)
 
   const doUnlock = useCallback(async (password: string) => {
     setUnlocking(true)
@@ -132,6 +139,14 @@ export default function TeamChatPage() {
     activeIdRef.current = activeId
   }, [activeId])
 
+  // Keep the team-call engine's channel-name map fresh for the device-local
+  // call log titles (initial load + the periodic 4th-tick list refresh).
+  useEffect(() => {
+    useTeamCall.getState().setChannelNames(
+      conversations.map((c) => ({ id: c.id, name: c.name })),
+    )
+  }, [conversations])
+
   useEffect(() => {
     let alive = true
     void (async () => {
@@ -148,6 +163,25 @@ export default function TeamChatPage() {
         if (!alive) return
         setConversations(list.conversations)
         setActiveId((current) => current ?? list.conversations[0]?.id ?? null)
+
+        // TEAM CALLS boot: HMAC relay token (cookie → token exchange) + the
+        // member directory for ring/overlay display names. Best-effort: a
+        // failure here only disables calling, never the chat itself.
+        void (async () => {
+          try {
+            const relay = await teamApi.relayToken()
+            if (!alive) return
+            useTeamCall.getState().init({
+              relayToken: relay.token,
+              selfId: session.member.id,
+              selfName: session.member.displayName,
+            })
+            const dir = await teamApi.directory()
+            if (alive) useTeamCall.getState().setDirectory(dir.members)
+          } catch {
+            /* calling unavailable — chat still works */
+          }
+        })()
       } catch (err) {
         if (err instanceof TeamApiError && err.status === 401) {
           router.replace('/team/signin')
@@ -499,6 +533,13 @@ export default function TeamChatPage() {
 
   return (
     <TeamShell team={team} member={me} active="chat">
+      {/* TEAM CALLS — fullscreen overlay (ring / live) above the chat */}
+      <TeamCallOverlay />
+      {teamCallError && teamCallPhase === 'idle' && !error ? (
+        <div className="mb-2">
+          <Alert tone="error">{teamCallError}</Alert>
+        </div>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
         <div className="space-y-3">
           <Card title={t('team.channels')} subtitle={`${team.name} · ${team.slug}`}>
@@ -658,6 +699,35 @@ export default function TeamChatPage() {
                   <Download className="h-[14px] w-[14px]" strokeWidth={2.2} aria-hidden="true" />
                   {t('team.exportTranscript')}
                 </button>
+                {/* TEAM CALLS — encrypted audio/video into this channel */}
+                {activeConversation && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      className="grid h-8 w-8 place-items-center rounded-full text-white/60 ring-1 ring-white/[0.08] transition-all duration-200 hover:bg-white/[0.06] hover:text-white/90 disabled:cursor-not-allowed disabled:opacity-40"
+                      onClick={() =>
+                        void startTeamCall(activeConversation.id, activeConversation.name, 'audio')
+                      }
+                      disabled={teamCallBusy}
+                      title="Start encrypted voice call in this channel"
+                      aria-label="Start encrypted voice call in this channel"
+                    >
+                      <Phone className="h-[14px] w-[14px]" strokeWidth={2.2} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="grid h-8 w-8 place-items-center rounded-full text-white/60 ring-1 ring-white/[0.08] transition-all duration-200 hover:bg-white/[0.06] hover:text-white/90 disabled:cursor-not-allowed disabled:opacity-40"
+                      onClick={() =>
+                        void startTeamCall(activeConversation.id, activeConversation.name, 'video')
+                      }
+                      disabled={teamCallBusy}
+                      title="Start encrypted video call in this channel"
+                      aria-label="Start encrypted video call in this channel"
+                    >
+                      <Video className="h-[14px] w-[14px]" strokeWidth={2.2} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </div>
             )
           }

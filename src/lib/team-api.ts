@@ -58,6 +58,17 @@ export const teamApi = {
 
   signout: () => request<{ ok: boolean }>('/api/team/auth/signout', { method: 'POST' }),
 
+  /** HMAC relay token for the realtime relay's socket handshake — the
+   *  httpOnly session cookie cannot be read by JS, so the team client
+   *  exchanges it for this token once per page load (see /api/team/relay-token). */
+  relayToken: () => request<{ token: string; expiresAt: string }>('/api/team/relay-token'),
+
+  /** Read-only ACTIVE-member directory (display names for the call UI). */
+  directory: () =>
+    request<{ members: Array<{ id: string; username: string; displayName: string; role: string }> }>(
+      '/api/team/directory',
+    ),
+
   changePassword: (body: {
     currentPassword: string
     newPassword: string

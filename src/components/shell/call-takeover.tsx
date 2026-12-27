@@ -275,11 +275,16 @@ function QualityMenu() {
   const quality = useCall((s) => s.quality)
   const setQuality = useCall((s) => s.setQuality)
   const achievedRes = useCall((s) => s.achievedRes)
+  const netRoute = useCall((s) => s.netRoute)
   const wrapRef = React.useRef<HTMLDivElement | null>(null)
   const actualRes = React.useMemo(() => {
     for (const v of Object.values(achievedRes)) if (v) return v
     return null
   }, [achievedRes])
+  const route = React.useMemo(() => {
+    const labels = Object.values(netRoute)
+    return labels.length === 1 ? labels[0] : labels.length > 1 ? `${labels.length} peer routes` : null
+  }, [netRoute])
 
   React.useEffect(() => {
     if (!open) return
@@ -301,7 +306,7 @@ function QualityMenu() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={`ucxp-tk-ctl is-wide ${open ? 'is-on' : ''}`}
-        title={actualRes ? `${t('call.qualityProfile')} — sending ${actualRes.w}×${actualRes.h}` : t('call.qualityProfile')}
+        title={route ? `${t('call.qualityProfile')} — ${route}` : t('call.qualityProfile')}
         aria-label={t('call.qualityProfile')}
         aria-expanded={open}
       >
@@ -332,6 +337,8 @@ function QualityMenu() {
             </button>
           ))}
           <p className="ucxp-tk-menu-note">Switching restarts the camera at the new profile</p>
+          {route ? <p className="ucxp-tk-menu-note">media route: {route}</p> : null}
+          {actualRes ? <p className="ucxp-tk-menu-note">encoder output: {`${actualRes.w}×${actualRes.h}`}</p> : null}
         </div>
       ) : null}
     </div>
@@ -730,7 +737,9 @@ function Live({ onMinimize }: { onMinimize: () => void }) {
             />
           ) : null}
           <QualityMenu />
-          <PrivacyMenu />
+          {/* FACE PRIVACY needs an outgoing camera stream — audio-only calls
+              have nothing to anonymize, so the control is hidden there. */}
+          {kind === 'video' ? <PrivacyMenu /> : null}
           <span className="ucxp-tk-dock-sep" aria-hidden />
           <button
             type="button"

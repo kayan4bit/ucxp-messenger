@@ -243,6 +243,8 @@ export const zh: Partial<Dict> = {
   'shell.emptyChatSub': '在左侧选择一个会话，或开始新会话 — 一切均为端到端加密。',
   'shell.newCall': '新通话',
   'shell.recent': '最近',
+  'shell.recentCalls': '最近通话',
+  'shell.clearCallLog': '清除通话记录',
   'shell.footerRight': '为你的安心而设计。',
   'shell.footerE2ee': '端到端加密',
   'shell.footerPrivacy': '你的隐私，简单而美好。',

@@ -754,6 +754,8 @@ export const en = {
   'shell.callsSub': 'A familiar voice is one tap away.',
   'shell.newCall': 'New call',
   'shell.recent': 'RECENT',
+  'shell.recentCalls': 'RECENT CALLS',
+  'shell.clearCallLog': 'Clear call log',
   'shell.noRecent': 'No one to call yet',
   'shell.noRecentHint': 'Add a contact and their encrypted call line appears here.',
   'shell.callRowHint': 'Encrypted call line to {{name}}',

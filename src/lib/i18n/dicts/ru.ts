@@ -764,6 +764,8 @@ export const ru: Dict = {
   'shell.callsSub': 'Знакомый голос в одном касании.',
   'shell.newCall': 'Новый звонок',
   'shell.recent': 'RECENT',
+  'shell.recentCalls': 'НЕДАВНИЕ ЗВОНКИ',
+  'shell.clearCallLog': 'Очистить журнал',
   'shell.noRecent': 'Пока некому звонить',
   'shell.noRecentHint': 'Добавьте контакт — и строка зашифрованного звонка появится здесь.',
   'shell.callRowHint': 'Линия зашифрованного звонка к {{name}}',

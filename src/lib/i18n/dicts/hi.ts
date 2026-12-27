@@ -243,6 +243,8 @@ export const hi: Partial<Dict> = {
   'shell.emptyChatSub': 'बाईं ओर से कोई बातचीत चुनें या नई शुरू करें — सब कुछ एंड-टू-एंड एन्क्रिप्टेड है।',
   'shell.newCall': 'नई कॉल',
   'shell.recent': 'हाल की',
+  'shell.recentCalls': 'हाल की कॉल',
+  'shell.clearCallLog': 'कॉल लॉग साफ़ करें',
   'shell.footerRight': 'आपके मन की शांति के लिए बनाया गया।',
   'shell.footerE2ee': 'एंड-टू-एंड एन्क्रिप्टेड',
   'shell.footerPrivacy': 'आपकी गोपनीयता, सुंदर और सरल।',

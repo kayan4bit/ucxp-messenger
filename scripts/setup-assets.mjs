@@ -10,8 +10,8 @@
 //                                 icons, screenshots) shipped as
 //                                 base64 text and decoded here.
 //   2. node_modules             — the MediaPipe wasm/js loaders
-//                                 are byte-identical copies of
-//                                 @mediapipe/tasks-vision@1.2.3
+//                                 are byte-identical copies of the
+//                                 installed @mediapipe/tasks-vision
 //                                 (run `bun install` first).
 //   3. Pinned upstream URL      — the BlazeFace model is fetched
 //                                 from Google's storage with a
@@ -46,13 +46,17 @@ const B64_ASSETS = [
 ]
 
 // ── 2) MediaPipe loaders: verified copies from node_modules ──
+// PINS MUST MATCH the installed @mediapipe/tasks-vision version (the
+// FilesetResolver loads THESE files against THAT bundle — a version
+// mismatch makes face detection silently fail). Re-hash after any
+// dependency bump: sha256sum node_modules/@mediapipe/tasks-vision/wasm/*
 const WASM_DIR = 'public/mediapipe/wasm'
 const WASM_PKG = 'node_modules/@mediapipe/tasks-vision/wasm'
 const WASM_FILES = {
-  'vision_wasm_internal.wasm':        '225bc06c0f51a9cf31fea0e9e0b0243e9e01fb5ef332cc1a7fa6656dbdfdaabf',
-  'vision_wasm_module_internal.wasm': 'a269e84b12aefc93c9d6a4d62b01f41e5434a9fa941533bb8e75b1e3d1669e46',
-  'vision_wasm_internal.js':          '2aa5fd3fdd3d8208cd7587df0bb19fb6925c4ea16a76dd025aedc1f64d6a6309',
-  'vision_wasm_module_internal.js':   'd29996249490361715c769c6a49b43ad47e6ac9a28a8e8bce8d02b238e897851',
+  'vision_wasm_internal.wasm':        '19a52123f13011bc106556d5c40f5deda922e01220ebb9acca9b2c7292bd0122',
+  'vision_wasm_module_internal.wasm': '9551169cf8ba633aef26ce709ec4fc9084540b119706440f66ce8f967418cf1a',
+  'vision_wasm_internal.js':          '67b4ad679449712b3711f2979a580f893980e05e6ccec74c89149094387ed8b4',
+  'vision_wasm_module_internal.js':   '359a23ccd39f2f4184bc5938d5788c859eff7f0760c36dc29b5facc3522210c8',
 }
 
 // ── 3) BlazeFace short-range model (pinned upstream) ─────────

@@ -16,6 +16,7 @@
     "test:rls": "node tests/rls-policies.mjs",
     "test:e2e": "node tests/team-e2e.mjs",
     "test": "npm run test:rls && npm run test:e2e && npm run test:messaging && npm run test:realtime",
+    "test:team-call": "node tests/team-call-relay.mjs",
     "test:messaging": "node tests/messaging-behaviour.mjs",
     "test:security": "node tests/api-security-e2e.mjs",
     "assets": "node scripts/setup-assets.mjs",
@@ -30,6 +31,7 @@
     "test:pqxdh": "tsx scripts/verify-pqxdh.mjs",
     "test:relay-revoke": "node tests/relay-revoke.mjs",
     "test:call-ring": "node tests/call-ring-relay.mjs",
+    "probe:call": "node scripts/prod-call-probe.mjs",
     "release:zip": "node scripts/make-release-zip.mjs"
   },
   "dependencies": {

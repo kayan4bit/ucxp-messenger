@@ -243,6 +243,8 @@ export const uk: Partial<Dict> = {
   'shell.emptyChatSub': 'Виберіть розмову ліворуч або почніть нову — усе зашифровано наскрізь.',
   'shell.newCall': 'Новий дзвінок',
   'shell.recent': 'НЕДАВНІ',
+  'shell.recentCalls': 'ОСТАННІ ДЗВІНКИ',
+  'shell.clearCallLog': 'Очистити журнал',
   'shell.footerRight': 'Створено для вашого спокою.',
   'shell.footerE2ee': 'Наскрізне шифрування',
   'shell.footerPrivacy': 'Ваша приватність — просто й красиво.',

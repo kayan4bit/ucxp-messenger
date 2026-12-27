@@ -8,11 +8,122 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
-import { Lock, Phone, ShieldCheck, Video } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Lock, Phone, PhoneMissed, ShieldCheck, Video } from 'lucide-react'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { useCall } from '@/lib/calls'
+import {
+  clearCallLog,
+  getCallLogSnapshot,
+  subscribeCallLog,
+  outcomeTone,
+  type CallLogEntry,
+} from '@/lib/call-log'
 import { Avatar, TileAvatar } from './chrome'
+
+const OUTCOME_LABEL: Record<CallLogEntry['outcome'], string> = {
+  completed: 'ended',
+  missed: 'missed',
+  declined: 'declined',
+  cancelled: 'cancelled',
+  busy: 'busy',
+  'no-answer': 'no answer',
+}
+
+function formatWhen(ts: number): string {
+  const d = new Date(ts)
+  const sameDay = d.toDateString() === new Date().toDateString()
+  return sameDay
+    ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
+
+function formatDuration(sec: number): string {
+  if (sec <= 0) return ''
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+/** Device-local call history (RECENT CALLS) — cleared with one tap. */
+function RecentCalls() {
+  const { t } = useI18n()
+  const snapshot = React.useSyncExternalStore(
+    subscribeCallLog,
+    getCallLogSnapshot,
+    () => [],
+  )
+  const entries = React.useMemo(
+    () => [...snapshot].sort((a, b) => b.startedAt - a.startedAt),
+    [snapshot],
+  )
+
+  if (entries.length === 0) return null
+
+  return (
+    <div className="mt-1">
+      <div className="ucxp-eyebrow is-muted ucxp-recent-label">{t('shell.recentCalls')}</div>
+      <div className="ucxp-call-rows">
+        {entries.slice(0, 10).map((e) => {
+          const tone = outcomeTone(e.outcome)
+          const missed = tone === 'missed'
+          return (
+            <div key={e.id} className="ucxp-call-row" data-scope={e.scope}>
+              <span
+                className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full"
+                style={{
+                  background: missed ? 'rgba(215,25,33,0.12)' : 'rgba(127,127,127,0.12)',
+                  color: missed ? '#D71921' : 'var(--muted, #9a9a9a)',
+                }}
+                aria-hidden
+              >
+                {missed ? (
+                  <PhoneMissed size={16} strokeWidth={2} />
+                ) : e.direction === 'out' ? (
+                  <ArrowUpRight size={16} strokeWidth={2} />
+                ) : (
+                  <ArrowDownLeft size={16} strokeWidth={2} />
+                )}
+              </span>
+              <div className="ucxp-call-row-main">
+                <div className="ucxp-call-row-name">
+                  {e.title || 'CALL'}
+                  <span
+                    style={{
+                      marginLeft: 8,
+                      fontSize: 10,
+                      fontWeight: 800,
+                      letterSpacing: '0.14em',
+                      textTransform: 'uppercase',
+                      opacity: 0.55,
+                    }}
+                  >
+                    {e.scope === 'team' ? 'team' : ''}
+                  </span>
+                </div>
+                <div className="ucxp-call-row-meta">
+                  {e.kind === 'video' ? 'video · ' : 'voice · '}
+                  {OUTCOME_LABEL[e.outcome]}
+                  {formatDuration(e.durationSec) ? ` · ${formatDuration(e.durationSec)}` : ''}
+                </div>
+              </div>
+              <span className="ucxp-call-row-date">{formatWhen(e.startedAt)}</span>
+            </div>
+          )
+        })}
+        <button
+          type="button"
+          onClick={() => clearCallLog()}
+          className="ucxp-ghost-pill"
+          style={{ margin: '8px 6px 0', alignSelf: 'flex-start', fontSize: 12 }}
+          title="Clear the device-local call log"
+        >
+          {t('shell.clearCallLog')}
+        </button>
+      </div>
+    </div>
+  )
+}
 
 export default function CallsView({ onNewChat }: { onNewChat: () => void }) {
   const { t } = useI18n()
@@ -130,6 +241,9 @@ export default function CallsView({ onNewChat }: { onNewChat: () => void }) {
             })
           )}
         </div>
+
+        {/* DEVICE-LOCAL CALL LOG — completed/missed/declined history */}
+        <RecentCalls />
 
         <div className="ucxp-calls-infocard">
           <Lock strokeWidth={2} />

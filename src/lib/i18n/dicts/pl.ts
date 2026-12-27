@@ -243,6 +243,8 @@ export const pl: Partial<Dict> = {
   'shell.emptyChatSub': 'Wybierz rozmowę po lewej albo zacznij nową — wszystko jest szyfrowane od końca do końca.',
   'shell.newCall': 'Nowa rozmowa',
   'shell.recent': 'OSTATNIE',
+  'shell.recentCalls': 'OSTATNIE POŁĄCZENIA',
+  'shell.clearCallLog': 'Wyczyść dziennik',
   'shell.footerRight': 'Zaprojektowane dla twojego spokoju.',
   'shell.footerE2ee': 'Szyfrowanie od końca do końca',
   'shell.footerPrivacy': 'Twoja prywatność — pięknie prosta.',

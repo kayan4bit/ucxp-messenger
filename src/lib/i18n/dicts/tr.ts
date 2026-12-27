@@ -763,6 +763,8 @@ export const tr: Dict = {
   'shell.callsSub': 'Tanıdık bir ses tek dokunuş uzağında.',
   'shell.newCall': 'Yeni arama',
   'shell.recent': 'RECENT',
+  'shell.recentCalls': 'SON ARAMALAR',
+  'shell.clearCallLog': 'Arama kaydını temizle',
   'shell.noRecent': 'Henüz aranacak kimse yok',
   'shell.noRecentHint': 'Bir kişi ekle — şifreli arama satırı burada görünür.',
   'shell.callRowHint': '{{name}} için şifreli arama hattı',

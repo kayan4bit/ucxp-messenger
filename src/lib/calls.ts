@@ -29,6 +29,7 @@ import type {
   SoundId,
 } from '@/lib/contracts'
 import { useErkama } from '@/lib/store'
+import { recordCallLog, type CallLogOutcome } from '@/lib/call-log'
 import { playSound, startRingtone, vibratePattern, primeNotifications } from '@/lib/sound'
 import { notifyIncomingCall, pushCallRing } from '@/lib/notify'
 import {
@@ -86,6 +87,10 @@ export interface CallStoreState {
   peerStreams: Record<string, MediaStream>
   /** LIVE NETWORK QUALITY per peer (getStats RTT) — drives the overlay meter. */
   netQuality: Record<string, 'good' | 'ok' | 'poor'>
+  /** ICE route label per peer ('direct p2p', 'relayed via TURN (udp)', …)
+   *  — the QualityMenu shows it so a "connecting forever" situation is
+   *  diagnosable without devtools. */
+  netRoute: Record<string, string>
   /** AUDIT F10 — ACTUAL encoded send resolution per peer (getStats outbound-rtp
    *  frameWidth/Height). The profile label says what was REQUESTED; this says
    *  what is really leaving the encoder, so "2160p" can never lie when the
@@ -470,6 +475,48 @@ function accentFor(userId: string): string {
   return useErkama.getState().users[userId]?.accent ?? '#D71921'
 }
 
+/** Human title of the call's conversation (device-local directory). */
+function conversationTitle(conversationId: string | null, fallback: string): string {
+  if (!conversationId) return fallback
+  const conv = useErkama.getState().conversations.find((c) => c.id === conversationId)
+  if (!conv) return fallback
+  if (conv.type === 'DIRECT') {
+    const other = conv.members.find((m) => m.id !== myId())
+    return other?.displayName ?? conv.name ?? fallback
+  }
+  return conv.name ?? fallback
+}
+
+// ── DEVICE-LOCAL CALL LOG (never synced — E2EE) ──────────
+// One record per finished/failed call. lastLoggedCallId makes the
+// overlapping paths (peer-leave empty, hangup echo, caller cancel)
+// record EXACTLY once per callId.
+let lastLoggedCallId: string | null = null
+function logCallOnce(
+  callId: string | null,
+  outcome: CallLogOutcome,
+  opts: { direction: 'in' | 'out'; startedAt: number | null; kind: CallKind; conversationId: string | null; fallbackTitle: string },
+): void {
+  if (!callId || callId === lastLoggedCallId) return
+  lastLoggedCallId = callId
+  const durationSec =
+    outcome === 'completed' && opts.startedAt ? Math.max(0, Math.round((Date.now() - opts.startedAt) / 1000)) : 0
+  try {
+    recordCallLog({
+      scope: 'personal',
+      conversationId: opts.conversationId,
+      title: conversationTitle(opts.conversationId, opts.fallbackTitle),
+      kind: opts.kind,
+      direction: opts.direction,
+      outcome,
+      startedAt: opts.startedAt ?? Date.now(),
+      durationSec,
+    })
+  } catch {
+    /* log never breaks a call flow */
+  }
+}
+
 // ── Store sync helpers ──────────────────────────────────────
 
 function setPeer(peer: string, meta: CallPeerMeta): void {
@@ -624,6 +671,7 @@ function resetIdle(): void {
     peers: {},
     peerStreams: {},
     netQuality: {},
+    netRoute: {},
     achievedRes: {},
     local: { mic: false, cam: false, screen: false },
     localStream: null,
@@ -919,6 +967,7 @@ function ensurePeer(remoteId: string, displayName: string): PeerConn {
         let bytesSent: number | null = null
         let frameW: number | null = null
         let frameH: number | null = null
+        let selectedPairIds: [string, string] | null = null
         stats.forEach((r) => {
           const rec = r as {
             type?: string
@@ -928,6 +977,12 @@ function ensurePeer(remoteId: string, displayName: string): PeerConn {
             bytesSent?: number
             frameWidth?: number
             frameHeight?: number
+            // candidate-pair / candidate fields (route diagnostics)
+            selected?: boolean
+            nominated?: boolean
+            state?: string
+            localCandidateId?: string
+            remoteCandidateId?: string
           }
           if (
             rec.type === 'candidate-pair' &&
@@ -935,6 +990,17 @@ function ensurePeer(remoteId: string, displayName: string): PeerConn {
             rec.currentRoundTripTime >= 0
           ) {
             rtt = rec.currentRoundTripTime * 1000
+          }
+          // The ACTIVE pair: Chrome exposes .selected, Firefox .nominated +
+          // state 'succeeded'. First match wins (only one pair is active).
+          if (
+            rec.type === 'candidate-pair' &&
+            !selectedPairIds &&
+            rec.localCandidateId &&
+            rec.remoteCandidateId &&
+            (rec.selected === true || rec.nominated === true || rec.state === 'succeeded')
+          ) {
+            selectedPairIds = [rec.localCandidateId, rec.remoteCandidateId]
           }
           if (rec.type === 'remote-inbound-rtp' && rec.kind === 'video' && typeof rec.fractionLost === 'number') {
             fractionLost = rec.fractionLost
@@ -945,6 +1011,34 @@ function ensurePeer(remoteId: string, displayName: string): PeerConn {
             if (typeof rec.frameHeight === 'number' && rec.frameHeight > 0) frameH = rec.frameHeight
           }
         })
+
+        // ── ROUTE DIAGNOSTICS — what path is the media ACTUALLY taking? ──
+        // 'direct p2p' vs 'relayed via TURN' answers the single most common
+        // support question ("why is my call connecting/poor?") in-app.
+        // (The closure above assigns it — TS CFA can't see that, hence the cast.)
+        const pair = selectedPairIds as [string, string] | null
+        if (pair) {
+          const [localId, remoteId2] = pair
+          const localCand = stats.get(localId) as {
+            candidateType?: string
+            relayProtocol?: string
+            protocol?: string
+          } | null
+          const remoteCand = stats.get(remoteId2) as { candidateType?: string } | null
+          const lt = localCand?.candidateType
+          const rt = remoteCand?.candidateType
+          let label = 'direct p2p'
+          if (lt === 'relay') {
+            label = `relayed via TURN (${localCand?.relayProtocol ?? 'udp'})`
+          } else if (lt === 'host' && rt === 'host') {
+            label = 'direct p2p (LAN)'
+          } else if (localCand?.protocol === 'tcp' || lt === 'tcp') {
+            label = 'direct p2p (tcp)'
+          }
+          if (useCall.getState().netRoute[remoteId] !== label) {
+            useCall.setState((s) => ({ netRoute: { ...s.netRoute, [remoteId]: label } }))
+          }
+        }
 
         // Informational meter (RTT) — unchanged semantics, never moves the ladder.
         if (rtt !== null) {
@@ -1123,6 +1217,7 @@ export const useCall = create<CallStoreState>()((set, get) => ({
   peers: {},
   peerStreams: {},
   netQuality: {},
+  netRoute: {},
   achievedRes: {},
   local: { mic: false, cam: false, screen: false },
   localStream: null,
@@ -1138,6 +1233,18 @@ export const useCall = create<CallStoreState>()((set, get) => ({
   // ── LIVE-CALL FACE PRIVACY actions ──
   async setCallFaceBlur(on) {
     if (on) {
+      // HONEST NO-CAMERA PATH: on an audio-only call (or before the camera
+      // track exists) there is no outgoing video to anonymize. The old
+      // behavior returned silently and toasted "ON" — a lie. Persist the
+      // preference (it applies to the next video call) but say what happened.
+      const hasCamera = !!(rawCamTrack ?? camTrack)
+      if (!hasCamera) {
+        useErkama
+          .getState()
+          .pushToast('info', 'NO CAMERA STREAM — FACE PRIVACY APPLIES TO YOUR NEXT VIDEO CALL')
+        void useErkama.getState().setPrivacyClient({ callFaceBlur: true })
+        return
+      }
       try {
         await attachCallAnonymizer()
         useErkama.getState().pushToast('ok', 'FACE PRIVACY ON — OUTGOING VIDEO ANONYMIZED')
@@ -1258,6 +1365,15 @@ export const useCall = create<CallStoreState>()((set, get) => ({
     noAnswerTimer = setTimeout(() => {
       const st = get()
       if (st.phase === 'ringing-out' && st.callId === callId) {
+        // CALL LOG — the richer 'no-answer' outcome is recorded BEFORE
+        // hangup('NO ANSWER') logs the generic 'cancelled' for this callId.
+        logCallOnce(callId, 'no-answer', {
+          direction: 'out',
+          startedAt: null,
+          kind,
+          conversationId,
+          fallbackTitle: 'CALL',
+        })
         useErkama.getState().pushToast('info', 'NO ANSWER — CALL CANCELLED')
         get().hangup('NO ANSWER')
       }
@@ -1335,6 +1451,13 @@ export const useCall = create<CallStoreState>()((set, get) => ({
     const st = get()
     if (st.phase !== 'ringing-in' || !st.callId) return
     const callId = st.callId
+    logCallOnce(callId, 'declined', {
+      direction: 'in',
+      startedAt: null,
+      kind: st.kind,
+      conversationId: st.conversationId,
+      fallbackTitle: st.fromDisplayName ?? 'CALL',
+    })
     resetIdle()
     rtCallHangup(callId, 'DECLINED')
     playSound('ghost', { volume: 0.4 })
@@ -1350,6 +1473,13 @@ export const useCall = create<CallStoreState>()((set, get) => ({
       resetIdle()
       return
     }
+    logCallOnce(callId, wasInCall ? 'completed' : 'cancelled', {
+      direction: 'out',
+      startedAt: st.startedAt,
+      kind: st.kind,
+      conversationId: st.conversationId,
+      fallbackTitle: st.fromDisplayName ?? 'CALL',
+    })
     if (wasInCall && conns.size > 0) {
       // LIVE EXIT — mesh-scoped 'leave': surviving group participants keep
       // the call; the last peer standing broadcasts the final hangup.
@@ -1747,6 +1877,13 @@ rtOnCallEvent({
     ringTimeoutTimer = setTimeout(() => {
       const s = useCall.getState()
       if (s.phase === 'ringing-in' && s.callId === callId) {
+        logCallOnce(callId, 'missed', {
+          direction: 'in',
+          startedAt: null,
+          kind: s.kind,
+          conversationId: s.conversationId,
+          fallbackTitle: s.fromDisplayName ?? 'CALL',
+        })
         resetIdle()
         rtCallHangup(callId, 'MISSED')
         const who = s.fromDisplayName ? ` — ${s.fromDisplayName}` : ''
@@ -1837,6 +1974,13 @@ rtOnCallEvent({
     if (conns.size === 0) {
       // Last participant left — call over (spec: idle + glyph 'confirm').
       const callId = st.callId
+      logCallOnce(callId, 'completed', {
+        direction: 'out',
+        startedAt: st.startedAt,
+        kind: st.kind,
+        conversationId: st.conversationId,
+        fallbackTitle: 'CALL',
+      })
       resetIdle()
       if (callId) rtCallHangup(callId, 'EMPTY')
       useErkama.getState().triggerGlyph('confirm')
@@ -1852,6 +1996,28 @@ rtOnCallEvent({
     // A busy reply from a callee who NEVER joined (another member declining
     // the same group ring) must not kill OUR live call.
     if (st.phase === 'live' && BUSY_REPLY_REASONS.has(reason)) return
+    if (st.phase === 'ringing-in') {
+      // CALL LOG — the remote end resolved our ring: missed / declined / busy.
+      logCallOnce(
+        p.callId,
+        reason === 'BUSY' ? 'busy' : reason === 'DECLINED' ? 'declined' : 'missed',
+        {
+          direction: 'in',
+          startedAt: null,
+          kind: st.kind,
+          conversationId: st.conversationId,
+          fallbackTitle: st.fromDisplayName ?? 'CALL',
+        },
+      )
+    } else if (st.phase === 'live') {
+      logCallOnce(p.callId, 'completed', {
+        direction: 'out',
+        startedAt: st.startedAt,
+        kind: st.kind,
+        conversationId: st.conversationId,
+        fallbackTitle: 'CALL',
+      })
+    }
     const wasLive = st.phase === 'live'
     resetIdle()
     const erk = useErkama.getState()

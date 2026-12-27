@@ -764,6 +764,8 @@ export const nl: Dict = {
   'shell.callsSub': 'Een vertrouwde stem is één tik verwijderd.',
   'shell.newCall': 'Nieuwe oproep',
   'shell.recent': 'RECENT',
+  'shell.recentCalls': 'RECENTE GESPREKKEN',
+  'shell.clearCallLog': 'Gesprekkenlijst wissen',
   'shell.noRecent': 'Nog niemand om te bellen',
   'shell.noRecentHint': 'Voeg een contact toe en de versleutelde oproepregel verschijnt hier.',
   'shell.callRowHint': 'Versleutelde oproepregel naar {{name}}',

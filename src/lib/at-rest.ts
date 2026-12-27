@@ -1,5 +1,5 @@
 import 'server-only'
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { dbDir, projectRoot } from '@/lib/paths'
@@ -158,4 +158,26 @@ export function openAtRest(value: string | null | undefined): string | null {
 /** True when the stored value is already sealed with the machine key. */
 export function isSealed(value: string | null | undefined): boolean {
   return typeof value === 'string' && value.startsWith(`${PREFIX}:`)
+}
+
+// ── MACHINE-KEY HMAC (short-lived relay tokens) ─────────────
+// The realtime relay authenticates sockets by fetching an API route with a
+// Bearer token. Consumer sessions already carry such tokens, but team
+// sessions live ONLY in an httpOnly cookie the browser JS can never read.
+// Team clients therefore fetch a short-lived HMAC "relay token" (signed
+// with the machine key) that the relay can present on their behalf. It
+// grants NOTHING but membership resolution for socket rooms — message
+// bodies are E2EE and every send still passes the live membership check.
+export const b64url = (buf: Buffer): string =>
+  buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+export function hmacSignAtRest(payload: string): string {
+  return b64url(createHmac('sha256', machineKey()).update(payload, 'utf8').digest())
+}
+
+export function hmacVerifyAtRest(payload: string, mac: string): boolean {
+  const expected = hmacSignAtRest(payload)
+  const a = Buffer.from(expected)
+  const b = Buffer.from(mac)
+  return a.length === b.length && timingSafeEqual(a, b)
 }
