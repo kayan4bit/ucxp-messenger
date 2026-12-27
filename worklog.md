@@ -1103,3 +1103,53 @@ exists only inside the deployed remote stage, and redeploying without it would w
 every live account (the one outcome scripts/deploy/finish-deploy.sh exists to
 prevent). Next deploy: operator re-supplies the URL once from the Prisma Postgres
 console, then finish-deploy.sh ships this whole wave.
+
+## 2026-12-27 — Calls wave: team calling, face-blur fix, call log (session record)
+
+### User report → root causes found
+- "team calling doesnt work" → team calling did not exist at all: the team
+  module had NO call UI, no signaling path (team sessions are httpOnly-cookie
+  only; the relay's socket-auth only knew consumer conversations).
+- "personal calling doesnt work" → signaling verified 9/9 on the LIVE site
+  (scripts/prod-call-probe.mjs: register→direct channel→ring→join→SDP both
+  ways→hangup). Remaining real-world risks: embedded-preview mic/camera
+  permission (UI already explains) + no TURN on restrictive NAT (public TURN
+  endpoints tested from a real browser: ALL dead — openrelay/anyfirewall/eja
+  returned zero relay candidates; STUN healthy. TURN stays env-opt-in).
+  Shipped in-call route diagnostics so users can see direct vs relayed.
+- "face blur doesnt work" → public/mediapipe was NEVER restored in the
+  workspace and the wasm sha256 pins were stale for the installed
+  tasks-vision 1.5.0. Re-pinned, restored (wasm 27MB + tflite 229KB,
+  verified 200s), fixed at the source (setup-assets.mjs).
+
+### Built
+- TEAM CALLING end to end (see commit e6fccc4e): HMAC relay token
+  (/api/team/relay-token) → /api/socket-auth team fallback (relay unchanged)
+  → team-calls.ts engine → violet team-call overlay + channel call buttons →
+  /api/team/directory for names. tests/team-call-relay.mjs 14/14.
+- Device-local call log (both engines) + RECENT CALLS panel + clear button.
+- Honest no-camera face-privacy path; privacy control hidden on audio calls.
+- tests/call-ring-relay pending-ring race fixed (ring arrives before auth:ok)
+  → 6/6. Prod-call probe lint-clean.
+
+### Verified in a real browser (two sessions, gateway :81)
+- Personal: register→chat→call→RING delivered→ACCEPT→LIVE both sides→mesh
+  "direct p2p (LAN)"→route label in quality menu→hangup→log row
+  "video · ended · 0:30". Face privacy ON mid-call: "engine ready · 11fps ·
+  0 face(s)" with badge "0 blurred" (fake canvas stream).
+- Team: workspace signup→provision→channel add→manager call→alice's ring
+  shows "INCOMING VOICE CALL / Team Manager"→ACCEPT→LIVE both sides with
+  resolved names→end→both device logs record team call. Team overlay hidden
+  control on audio, names resolved via directory.
+
+### Deploy status — BLOCKED on one operator secret (same as last wave)
+Stage fully built + packaged (.zcode-site/stage) and boot-verified locally
+(zcode-site check → status live, http 200). NOT deployed: .persistence.conf
+(UCXP_PG_URL) still only exists inside the running remote stage — deploying
+without it skips the Postgres vault restore and the live site would boot from
+the stale packaged snapshot (real accounts invisible until restored).
+Operator: re-create .persistence.conf at the workspace root
+(UCXP_PG_URL='postgres://…' from the Prisma Postgres console, mode 600), then
+`node skills/site-deploy/scripts/zcode-site.mjs deploy .zcode-site/stage`
+(everything else is already in the stage; db/.machine-key was copied to
+stage .vault-at-rest.key so sealed data stays readable).
