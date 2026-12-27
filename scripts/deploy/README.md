@@ -74,3 +74,21 @@ by design; team bodies sealed at rest; account rows carry handle/display
 name/public keys (public by design — needed for login and discovery), never
 message plaintext. The Postgres rows hold the SAME encrypted blobs — no
 plaintext user data ever leaves the host.
+
+## REDEPLOY SAFETY WARNING (added 2026-12-27)
+
+The stage REQUIRES these owner-only files, and the workspace copies were
+lost in the 2026-12-27 session:
+
+- `.persistence.conf`  — RECOVERED (regenerated from POSTGRES-CONNECTION.txt,
+  mode 600). Restores the vault mirror from Postgres pre-boot.
+- `.vault-at-rest.key` — **NOT recoverable from outside the running
+  container.** It exists only at /app/.vault-at-rest.key in the live
+  deployment. Without it, UCXP_AT_REST_KEY is unset, the boot generates a
+  fresh machine key, and every value sealed with the LIVE key (sealed team
+  bodies, TOTP secrets) becomes UNREADABLE after the redeploy.
+- `.sync-token` — regenerable; a fresh token just re-pairs presence revoke.
+
+Before ANY future redeploy: extract `.vault-at-rest.key` from the live
+container first (owner shell access), or consciously accept that sealed
+at-rest data is lost and users must re-enter TOTP/team secrets.
