@@ -1,0 +1,47 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// teams/callteamuw94hz/conversations.jsonc · format v1 · written 2026-12-27T13:54:33.461Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "conversations": [
+    {
+      "id": "cmy5wto9l000onezolftdsi1b",
+      "name": "general",
+      "topic": "Team-wide channel",
+      "kindOf": "CHANNEL",
+      "archived": false,
+      "createdBy": "cmy5wto9l000mnezob5xz870b",
+      "members": [
+        {
+          "memberId": "cmy5wto9l000mnezob5xz870b",
+          "joinedAt": "2026-12-27T13:54:32.603Z",
+          "lastReadAt": "2026-12-27T13:54:32.603Z"
+        }
+      ],
+      "messages": []
+    },
+    {
+      "id": "cmy5wtoxc0012nezo3ji2b1g8",
+      "name": "ops",
+      "topic": null,
+      "kindOf": "CHANNEL",
+      "archived": false,
+      "createdBy": "cmy5wto9l000mnezob5xz870b",
+      "members": [
+        {
+          "memberId": "cmy5wto9l000mnezob5xz870b",
+          "joinedAt": "2026-12-27T13:54:33.457Z",
+          "lastReadAt": "2026-12-27T13:54:33.457Z"
+        }
+      ],
+      "messages": []
+    }
+  ],
+  "kind": "team-conversations",
+  "slug": "callteamuw94hz",
+  "teamId": "cmy5wto9k000knezoa669n8ag",
+  "version": 1,
+  "digest": "63ba7482d2dacfb64112d3e521c2faf39061c25e43cf27c073feafa06bf4fa48"
+}
