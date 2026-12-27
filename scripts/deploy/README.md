@@ -92,3 +92,16 @@ lost in the 2026-12-27 session:
 Before ANY future redeploy: extract `.vault-at-rest.key` from the live
 container first (owner shell access), or consciously accept that sealed
 at-rest data is lost and users must re-enter TOTP/team secrets.
+
+## Status 2026-12-28 (calls/revocation wave)
+
+- `.persistence.conf` — present (mode 600).
+- `.sync-token` — REGENERATED and present (workspace root + durable copy at
+  `db/sync/sync-token`, both git-ignored, 0600). The local relay control
+  port (:3006) is live; `tests/relay-revoke` 13/13 — removed members are
+  evicted instantly and can no longer inject traffic.
+- `.vault-at-rest.key` — STILL MISSING from the workspace (live-container
+  only). Do NOT run finish-deploy.sh until the owner extracts it.
+- Stage rebuilt from commit e0cf41a0 and validated with
+  `zcode-site.mjs check` (status live, HTTP 200, vault hydration OK).
+  Ship it with: `sh scripts/deploy/finish-deploy.sh`.
