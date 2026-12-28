@@ -189,7 +189,15 @@ async function purgeExpired(): Promise<void> {
     const expired = await db.message.deleteMany({ where: { expiresAt: { lt: new Date() } } })
     if (mediaIds.length > 0) {
       const assets = await db.mediaAsset.findMany({ where: { id: { in: mediaIds } }, select: { id: true, storagePath: true } })
-      for (const a of assets) {
+      // ISA-019: never delete an asset that another (live) message still
+      // references — only unreferenced assets are purged.
+      const stillReferenced = await db.message.findMany({
+        where: { mediaId: { in: assets.map((a) => a.id) } },
+        select: { mediaId: true },
+      })
+      const keep = new Set(stillReferenced.map((m) => m.mediaId))
+      const purge = assets.filter((a) => !keep.has(a.id))
+      for (const a of purge) {
         if (a.storagePath) {
           try {
             rmSync(a.storagePath, { force: true })
@@ -198,7 +206,9 @@ async function purgeExpired(): Promise<void> {
           }
         }
       }
-      await db.mediaAsset.deleteMany({ where: { id: { in: assets.map((a) => a.id) } } })
+      if (purge.length > 0) {
+        await db.mediaAsset.deleteMany({ where: { id: { in: purge.map((a) => a.id) } } })
+      }
     }
     if (expired.count > 0) {
       console.log(`[PURGE] removed ${expired.count} expired message(s) + ${mediaIds.length} linked media asset(s)`)

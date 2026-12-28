@@ -165,6 +165,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         _max: { keyVersion: true },
       })
       const maxVersion = maxRow._max.keyVersion ?? 0
+      // ISA-008: only a room governor (OWNER/ADMIN, or the earliest member
+      // for legacy governor-less groups) may publish a NEW group session
+      // version. A plain member can still publish the creator's initial
+      // v1 (maxVersion 0) or re-wrap the current version idempotently, but
+      // cannot rotate the room onto a key of their choosing.
+      if (entries.some((e) => e.keyVersion > maxVersion)) {
+        const convMeta = await tx.conversation.findUnique({
+          where: { id },
+          select: {
+            type: true,
+            members: { orderBy: { joinedAt: 'asc' }, select: { userId: true, role: true } },
+          },
+        })
+        if (convMeta?.type === 'GROUP') {
+          const mine = convMeta.members.find((m) => m.userId === me.id)
+          const hasGovernor = convMeta.members.some((m) => m.role === 'OWNER' || m.role === 'ADMIN')
+          const isGovernor = hasGovernor
+            ? mine?.role === 'OWNER' || mine?.role === 'ADMIN'
+            : convMeta.members[0]?.userId === me.id
+          if (!isGovernor) {
+            throw new HttpError(403, 'ONLY GROUP OWNERS OR ADMINS CAN ROTATE THE ROOM KEY')
+          }
+        }
+      }
       for (const e of entries) {
         if (e.keyVersion < maxVersion) {
           throw new HttpError(409, 'KEY VERSION STALE — fetch keys and rekey with a higher version')

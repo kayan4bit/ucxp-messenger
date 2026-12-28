@@ -911,6 +911,7 @@ const ROOM_STATUS_META: Record<RotationRoomStatus, { label: string; tone: 'white
 function RotationTab() {
   const pushToast = useErkama((s) => s.pushToast)
   const [password, setPassword] = useState('')
+  const [totp, setTotp] = useState('')
   const [withBackup, setWithBackup] = useState(false)
   const [pass, setPass] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -955,8 +956,13 @@ function RotationTab() {
       const me = s.me
       // 1. FRESH identity: new ECDH P-256 + ECDSA P-256 pairs.
       const fresh = await e2ee.generateIdentityKeys()
+      // Preserve the ML-KEM-1024 pair (or generate one for legacy accounts)
+      // so rotation never drops post-quantum hybrid wraps.
+      const pq = s.vault?.pqPub && s.vault?.pqPriv
+        ? { pub: s.vault.pqPub, priv: s.vault.pqPriv }
+        : e2ee.generatePQKeyPair()
       // 2. New SSSS-style vault sealed with the current password (vault.ts packVault).
-      const packed = await packVault(fresh.identityPrivJwk, fresh.signingPrivJwk, password)
+      const packed = await packVault(fresh.identityPrivJwk, fresh.signingPrivJwk, password, pq)
 
       const wrappedKeys: RotateKeysBody['wrappedKeys'] = []
       const rooms: RotationRoom[] = []
@@ -978,7 +984,9 @@ function RotationTab() {
           continue
         }
 
-        // GROUP — re-wrap the same group key under the FRESH identity for every member.
+        // GROUP — re-wrap the room key under the FRESH identity. Only a room
+        // governor may publish a NEW session version (ISA-008); everyone
+        // else replaces only their OWN row at the current version.
         let entry: RoomKeyEntry | undefined = nextRoomKeys[conv.id]
         if (!entry && s.vault) {
           entry = (await healGroupKey(conv, s.vault, s.users)) ?? undefined
@@ -988,19 +996,62 @@ function RotationTab() {
           rooms.push({ id: conv.id, label: roomLabel(conv, me.id), status: 'HEAL_PENDING' })
           continue
         }
-        const keyVersion = conv.keyVersion + 1
+        // Fresh max version from the server (a stale list snapshot must not
+        // produce a version the server would skip).
+        let maxVersion = conv.keyVersion
+        try {
+          const { keys: roomKeyRows } = await api.keys(conv.id)
+          maxVersion = roomKeyRows.reduce((m, k) => Math.max(m, k.keyVersion), maxVersion)
+        } catch {
+          /* fall back to the list snapshot */
+        }
+        const roles = conv.memberRoles ?? {}
+        const hasGovernor = Object.values(roles).some((r) => r === 'OWNER' || r === 'ADMIN')
+        const isGovernor = hasGovernor
+          ? roles[me.id] === 'OWNER' || roles[me.id] === 'ADMIN'
+          : conv.members[0]?.id === me.id
+        if (!isGovernor) {
+          if (entry.version !== maxVersion) {
+            rooms.push({ id: conv.id, label: roomLabel(conv, me.id), status: 'HEAL_PENDING' })
+            continue
+          }
+          // Self-heal row only — own new identity, no room-wide rotation.
+          const sealed = await e2ee.wrapKeyFor(entry.keyB64, fresh.identityPrivJwk, fresh.identityPubJwk, conv.id, pq.pub)
+          wrappedKeys.push({
+            conversationId: conv.id,
+            forUserId: me.id,
+            wrappedKey: sealed.wrappedKey,
+            iv: sealed.iv,
+            keyVersion: entry.version,
+            pqCt: sealed.pqCt,
+          })
+          nextRoomKeys[conv.id] = { keyB64: entry.keyB64, version: entry.version }
+          rooms.push({
+            id: conv.id,
+            label: roomLabel(conv, me.id),
+            status: 'REWRAPPED',
+            members: 1,
+            keyVersion: entry.version,
+          })
+          continue
+        }
+        const keyVersion = Math.max(maxVersion, conv.keyVersion, 1) + 1
         for (const member of conv.members) {
           const pub =
-            member.publicIdentityKey && member.publicIdentityKey.kty
-              ? member.publicIdentityKey
-              : (await api.getUser(member.id)).publicIdentityKey
-          const sealed = await e2ee.wrapKeyFor(entry.keyB64, fresh.identityPrivJwk, pub, conv.id)
+            member.id === me.id
+              ? fresh.identityPubJwk
+              : member.publicIdentityKey && member.publicIdentityKey.kty
+                ? member.publicIdentityKey
+                : (await api.getUser(member.id)).publicIdentityKey
+          const pqPub = member.id === me.id ? pq.pub : (member.pqPublicKey ?? null)
+          const sealed = await e2ee.wrapKeyFor(entry.keyB64, fresh.identityPrivJwk, pub, conv.id, pqPub)
           wrappedKeys.push({
             conversationId: conv.id,
             forUserId: member.id,
             wrappedKey: sealed.wrappedKey,
             iv: sealed.iv,
             keyVersion,
+            pqCt: sealed.pqCt,
           })
         }
         nextRoomKeys[conv.id] = { keyB64: entry.keyB64, version: keyVersion }
@@ -1042,6 +1093,9 @@ function RotationTab() {
         publicIdentityKey: fresh.identityPubJwk,
         signingPublicKey: fresh.signingPubJwk,
         wrappedKeys,
+        password,
+        totp: totp.trim() || undefined,
+        pqPublicKey: pq.pub,
         backupBlob,
         backupSalt,
         backupHint,
@@ -1053,6 +1107,8 @@ function RotationTab() {
         const newVault: Vault = {
           identityPrivJwk: fresh.identityPrivJwk,
           signingPrivJwk: fresh.signingPrivJwk,
+          pqPub: pq.pub,
+          pqPriv: pq.priv,
           userId: me.id,
           savedAt: Date.now(),
         }
@@ -1063,7 +1119,14 @@ function RotationTab() {
           roomKeys: nextRoomKeys,
           keyCache: {},
           ...(st.me
-            ? { me: { ...st.me, publicIdentityKey: fresh.identityPubJwk, signingPublicKey: fresh.signingPubJwk } }
+            ? {
+                me: {
+                  ...st.me,
+                  publicIdentityKey: fresh.identityPubJwk,
+                  signingPublicKey: fresh.signingPubJwk,
+                  pqPublicKey: pq.pub,
+                },
+              }
             : {}),
         })
       } catch {
@@ -1082,6 +1145,7 @@ function RotationTab() {
       pushToast('ok', `E2EE IDENTITY ROTATED — ${res.roomsRekeyed} ROOMS RE-KEYED`)
       useErkama.getState().triggerGlyph('confirm')
       setPassword('')
+      setTotp('')
       setPass('')
       setConfirm('')
       setHint('')
@@ -1122,6 +1186,18 @@ function RotationTab() {
           onChange={(e) => setPassword(e.target.value)}
           placeholder="LOGIN PASSWORD"
           aria-label="Current password"
+          disabled={busy}
+        />
+
+        <ErkInput
+          label="[TOTP CODE — ONLY IF 2FA IS ON]"
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          value={totp}
+          onChange={(e) => setTotp(e.target.value)}
+          placeholder="6-DIGIT CODE"
+          aria-label="TOTP code"
           disabled={busy}
         />
 

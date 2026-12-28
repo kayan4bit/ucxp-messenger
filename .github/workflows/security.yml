@@ -1,0 +1,89 @@
+name: Security & Regression
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-and-crypto:
+    name: Typecheck, dependency audit, crypto + regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies (lockfile only)
+        run: npm ci --no-audit --no-fund
+
+      - name: Prisma client generate
+        run: npx prisma generate
+
+      - name: TypeScript strict check
+        run: npx tsc --noEmit
+
+      - name: Dependency audit (fail on high/critical)
+        run: npm audit --audit-level=high
+
+      - name: PQXDH / hybrid post-quantum tests
+        run: npx tsx scripts/verify-pqxdh.mjs
+
+      - name: Ratchet tests (in-order, out-of-order, replay-safe cursor)
+        run: npx tsx scripts/audit-ratchet-test.mjs
+
+      - name: Security regression suite (crypto proofs + source guards + secret scan)
+        run: npx tsx scripts/security-regression.mjs
+
+      - name: Production build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+
+  db-integration:
+    name: API / database integration tests (needs DATABASE_URL secret)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: static-and-crypto
+    if: ${{ github.event_name != 'pull_request' && secrets.DATABASE_URL != '' }}
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      UCXP_AT_REST_KEY: ${{ secrets.UCXP_AT_REST_KEY }}
+      UCXP_SYNC_TOKEN: ${{ secrets.UCXP_SYNC_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies (lockfile only)
+        run: npm ci --no-audit --no-fund
+
+      - name: Apply schema to the test database
+        run: npx prisma db push --skip-generate
+
+      - name: Run DB-backed test suites
+        run: |
+          npm run test:rls
+          npm run test:e2e
+          npm run test:messaging
+          npm run test:realtime
+          npm run test:security

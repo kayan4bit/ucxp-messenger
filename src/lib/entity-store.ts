@@ -388,27 +388,28 @@ export async function writeUserFile(userId: string): Promise<void> {
     const user = await db.user.findUnique({ where: { id: userId } })
     if (!user) return
     const space = userSpaceName(user.username, user.id)
+    // ISA-001: the mirror is a PUBLIC profile + ciphertext mirror only.
+    // Credentials (passwordHash) and private-key envelopes (vaultBlob,
+    // vaultSalt, keyBackupBlob) never leave the database into loose JSONC
+    // files — the durability ledger/snapshots (sealed / DB-only) hold the
+    // restore material.
     const body: Record<string, unknown> = {
-      version: 4,
+      version: 5,
       kind: 'identity',
       id: user.id,
       username: user.username,
-      passwordHash: user.passwordHash,
       displayName: user.displayName,
       bio: user.bio,
       accent: user.accent,
       avatar: user.avatar,
       publicIdentityKey: user.publicIdentityKey,
       signingPublicKey: user.signingPublicKey,
-      vaultBlob: user.vaultBlob,
-      vaultSalt: user.vaultSalt,
-      keyBackupBlob: user.keyBackupBlob,
       settings: user.settings,
       createdAt: user.createdAt.toISOString(),
       status: user.status,
       bannedReason: user.bannedReason,
     }
-    writeJsonc(join(userSpacePath(user.username, user.id), 'identity.jsonc'), `users/${space}/identity.jsonc`, 4, body)
+    writeJsonc(join(userSpacePath(user.username, user.id), 'identity.jsonc'), `users/${space}/identity.jsonc`, 5, body)
     if (user.username) upsertIndex('users', user.username, user.id)
   } catch (err) {
     console.error('[ENTITY-STORE] writeUserFile failed:', userId, err)
@@ -634,7 +635,7 @@ export async function writeTeamMembersFile(teamId: string): Promise<void> {
         displayName: m.displayName,
         role: m.role,
         status: m.status,
-        passwordHash: m.passwordHash,
+        // ISA-001: credential hashes stay in the database only.
         mustChangePassword: m.mustChangePassword,
         // E2EE member key material (public key + password-sealed private key):
         // sealed under the member's password, so mirroring it adds no new
@@ -1052,7 +1053,7 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
       for (const entry of readdirSync(USERS_DIR, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue
         const rec = readJsonc(join(USERS_DIR, entry.name, 'identity.jsonc'))
-        if (rec && rec.version === 4) identityRecords.push({ rec, label: `users/${entry.name}/identity.jsonc` })
+        if (rec && (rec.version === 4 || rec.version === 5)) identityRecords.push({ rec, label: `users/${entry.name}/identity.jsonc` })
       }
     } catch {
       /* no users dir yet */
@@ -1066,6 +1067,10 @@ export async function hydrateFromDisk(): Promise<HydrationCounts> {
     for (const { rec, label, legacyDir, legacyFile } of identityRecords) {
       const id = asString(rec.id)
       const passwordHash = asString(rec.passwordHash)
+      // ISA-001: v5 mirrors are public-only (no credential fields) — they
+      // cannot recreate a login and are skipped intentionally.
+      const isPublicMirror = !passwordHash && !!asString(rec.publicIdentityKey) && !!asString(rec.signingPublicKey)
+      if (isPublicMirror) continue
       if (!id || !passwordHash || !asString(rec.publicIdentityKey) || !asString(rec.signingPublicKey)) {
         console.warn(`[ENTITY-STORE] invalid identity file — skipping ${label}`)
         continue

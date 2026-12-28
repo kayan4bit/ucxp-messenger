@@ -1,5 +1,14 @@
 apply plugin: 'com.android.application'
 
+// Release signing credentials come from android/keystore.properties (gitignored)
+// or the environment — never hardcoded in this file. Without it, release
+// builds fall back to unsigned/debug behavior instead of shipping a password.
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
@@ -13,8 +22,8 @@ android {
     defaultConfig {
         applicationId "space.z.ucxp.messenger"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -24,15 +33,14 @@ android {
     }
     signingConfigs {
         release {
-            // UCXP release keystore — generated in-repo (gitignored) by
-            // scripts/apk-build.sh; falls back to the debug signing when absent
-            // so `./gradlew assembleRelease` always produces an installable APK.
-            def ks = rootProject.file('../ucxp-release.keystore')
-            if (ks.exists()) {
-                storeFile ks
-                storePassword 'ucxprelease2026'
-                keyAlias 'ucxp'
-                keyPassword 'ucxprelease2026'
+            // UCXP release keystore — generated outside version control by
+            // scripts/apk-build.sh; the password lives ONLY in the gitignored
+            // android/keystore.properties (0600), never in this build file.
+            if (keystorePropertiesFile.exists()) {
+                storeFile rootProject.file(keystoreProperties['storeFile'] ?: '../ucxp-release.keystore')
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias'] ?: 'ucxp'
+                keyPassword keystoreProperties['keyPassword']
             }
         }
     }
@@ -43,7 +51,7 @@ android {
             // reliability beats APK size for a wrapper shell.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (rootProject.file('../ucxp-release.keystore').exists()) {
+            if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
         }

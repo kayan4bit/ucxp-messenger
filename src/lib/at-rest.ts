@@ -66,15 +66,29 @@ let cachedKey: Buffer | null = null
  * Fly without a volume) loses db/.machine-key on every redeploy, which would
  * silently orphan every sealed value (TOTP secrets, durability snapshots).
  * When UCXP_AT_REST_KEY is set it is the single source of the seal key:
- * 64 hex chars, 32 raw base64 bytes, or any passphrase (SHA-256 derived).
+ * 64 hex chars or 32 raw base64 bytes (256 bits of entropy). ISA-020: a
+ * low-entropy passphrase is REFUSED (a single SHA-256 over a weak string
+ * is brute-forceable offline against every sealed snapshot). Existing
+ * deployments that used a passphrase can opt in explicitly with
+ * UCXP_ALLOW_LEGACY_AT_REST_PASSPHRASE=1 while rotating to a real key.
  */
+let warnedLegacyPassphrase = false
 function envKey(): Buffer | null {
   const raw = process.env.UCXP_AT_REST_KEY?.trim()
   if (!raw) return null
   if (/^[0-9a-fA-F]{64}$/.test(raw)) return Buffer.from(raw, 'hex')
   const b64 = Buffer.from(raw, 'base64')
   if (b64.length === 32 && /^[A-Za-z0-9+/=]+$/.test(raw)) return b64
-  return createHash('sha256').update(raw, 'utf8').digest()
+  if (process.env.UCXP_ALLOW_LEGACY_AT_REST_PASSPHRASE === '1') {
+    if (!warnedLegacyPassphrase) {
+      warnedLegacyPassphrase = true
+      console.warn('[AT-REST] UCXP_AT_REST_KEY is a passphrase (legacy mode) — rotate to 64 hex chars or 32-byte base64')
+    }
+    return createHash('sha256').update(raw, 'utf8').digest()
+  }
+  throw new Error(
+    'UCXP_AT_REST_KEY must be 64 hex chars or 32-byte base64 (generate with: openssl rand -hex 32)',
+  )
 }
 
 /**
@@ -82,10 +96,15 @@ function envKey(): Buffer | null {
  * db/.machine-key, which an ephemeral host loses on every redeploy — every
  * value sealed with it (remote vault snapshots, TOTP secrets, durability
  * snapshots) becomes unreadable. Surfaced by /api/health so the failure is
- * visible before it happens instead of after.
+ * visible before it happens instead of after. An invalid env key is reported
+ * as 'disk' here (requests fail closed in machineKey).
  */
 export function atRestKeySource(): 'env' | 'disk' {
-  return envKey() ? 'env' : 'disk'
+  try {
+    return envKey() ? 'env' : 'disk'
+  } catch {
+    return 'disk'
+  }
 }
 
 function machineKey(): Buffer {

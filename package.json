@@ -29,6 +29,9 @@
     "postinstall": "prisma generate",
     "test:ip-shield": "tsx tests/ip-shield.mjs",
     "test:pqxdh": "tsx scripts/verify-pqxdh.mjs",
+    "test:ratchet": "tsx scripts/audit-ratchet-test.mjs",
+    "test:regression": "tsx scripts/security-regression.mjs",
+    "test:crypto": "tsx scripts/verify-pqxdh.mjs && tsx scripts/audit-ratchet-test.mjs && tsx scripts/security-regression.mjs",
     "test:relay-revoke": "node tests/relay-revoke.mjs",
     "test:call-ring": "node tests/call-ring-relay.mjs",
     "probe:call": "node scripts/prod-call-probe.mjs",
@@ -42,7 +45,6 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@hookform/resolvers": "^5.1.1",
-    "@mdxeditor/editor": "^3.39.1",
     "@mediapipe/tasks-vision": "^1.2.3",
     "@noble/post-quantum": "^0.8.1",
     "@opennextjs/cloudflare": "^1.21.2",
@@ -101,9 +103,8 @@
     "react-hook-form": "^7.60.0",
     "react-markdown": "^10.1.0",
     "react-resizable-panels": "^3.0.3",
-    "react-syntax-highlighter": "^15.6.1",
     "recharts": "^2.15.4",
-    "sharp": "^0.34.3",
+    "sharp": "^0.35.6",
     "socket.io": "^4.8.4",
     "socket.io-client": "^4.8.4",
     "sonner": "^2.0.6",
@@ -116,6 +117,12 @@
     "z-ai-web-dev-sdk": "^0.0.18",
     "zod": "^4.0.2",
     "zustand": "^5.0.6"
+  },
+  "overrides": {
+    "sharp": "^0.35.6",
+    "deepmerge-ts": "^8.0.3",
+    "effect": "^3.22.6",
+    "terser": "^5.51.4"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",

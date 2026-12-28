@@ -202,6 +202,14 @@ function pushOnlineCount(): void {
 setInterval(() => pushOnlineCount(), 30_000).unref?.()
 
 const httpServer = createServer()
+// Socket 'error' handler for every connection: closes CVE-2026-160211-class
+// crashes where an async allowRequest error on a reset connection (client
+// aborts mid-handshake) surfaces as an unhandled 'error' event on the socket.
+httpServer.on('connection', (socket) => {
+  socket.on('error', () => {
+    /* reset/aborted connections are expected — never crash the relay */
+  })
+})
 
 const io = new Server(httpServer, {
   // DO NOT change the path, it is used by Caddy to forward the request to the correct port
@@ -1148,6 +1156,12 @@ const controlServer = createServer((req, res) => {
     }
     console.log(`[ERKAMA REALTIME] revoked user=${userId} conv=${conversationId} sockets=${evicted}`)
     send(200, { ok: true, evicted })
+  })
+})
+
+controlServer.on('connection', (socket) => {
+  socket.on('error', () => {
+    /* reset/aborted control connections are expected */
   })
 })
 

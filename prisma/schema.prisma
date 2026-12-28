@@ -228,6 +228,7 @@ model Contact {
 
   @@unique([ownerId, targetUserId])
   @@index([ownerId])
+  @@index([targetUserId])
 }
 
 // ── ACCOUNT DURABILITY LEDGER (the registration "database signal") ──
@@ -389,6 +390,8 @@ model Message {
 
   @@index([conversationId, createdAt])
   @@index([expiresAt])
+  @@index([senderId])
+  @@index([replyToId])
 }
 
 model MediaAsset {
@@ -452,6 +455,7 @@ model ConversationKey {
 
   @@unique([conversationId, forUserId, keyVersion])
   @@index([forUserId])
+  @@index([fromUserId])
 }
 
 // ── MODERATION / BAN RECORDS ────────────────────────────────
@@ -940,6 +944,8 @@ model TeamMessage {
   @@index([conversationId, createdAt])
   @@index([teamId, createdAt])
   @@index([expiresAt])
+  @@index([senderId])
+  @@index([replyToId])
 }
 
 model TeamAudit {

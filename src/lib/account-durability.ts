@@ -313,36 +313,7 @@ export async function signalAccount(
       if (last && Date.now() - last.createdAt.getTime() < SYNC_THROTTLE_MS) return
     }
     if (kind === 'DELETED') {
-      // Tombstone — a minimal audit record with NO credential payload, so
-      // nothing remains to resurrect and no secrets linger. The disk
-      // snapshot dies with it.
-      await appendLedger(user.id, user.username, kind, 'null')
-      await removeDiskSnapshot(user.id)
-      // AUDIT C5-M1 (GDPR/FADP Art. 17 — right to erasure): the account's
-      // EARLIER ledger rows (REGISTER + SYNC) each carry the FULL restore
-      // payload — username, scrypt passwordHash, sealed vault, key
-      // backup + hint — and used to remain at rest forever even after
-      // deletion, on both the live DB and every synced copy. Now the
-      // tombstone REPLACES the history: every credential-bearing row of
-      // this user is physically erased and the surviving DELETED row is
-      // re-anchored at GENESIS with a recomputed hash, so the per-user
-      // chain stays internally valid under verifyChain (which walks each
-      // user's rows from GENESIS) while carrying zero sensitive payload.
-      // Resurrection safety is unaffected: boot reconcile, hydration and
-      // the sync merge all treat the DELETED row as authoritative and
-      // purge anything that claims the identity afterwards.
-      const rows = await db.accountLedger.findMany({ where: { userId: user.id } })
-      const keep = rows
-        .filter((r) => r.kind === 'DELETED')
-        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
-      const stale = rows.filter((r) => r.id !== keep?.id)
-      if (stale.length > 0) {
-        await db.accountLedger.deleteMany({ where: { id: { in: stale.map((r) => r.id) } } })
-      }
-      if (keep) {
-        const hash = chainHash('GENESIS', 'DELETED', user.id, 'null')
-        await db.accountLedger.update({ where: { id: keep.id }, data: { prevHash: 'GENESIS', hash } })
-      }
+      await tombstoneAccount(user.id, user.username)
       // REMOTE VAULT RELAY — tombstones must reach the operator machine too:
       // a deleted account must not be resurrectable from the remote copy
       // (same GDPR policy as removeDiskSnapshot's external-mirror purge).
@@ -366,11 +337,51 @@ export async function signalAccount(
 // ── RESTORE — replay a snapshot into a live User row ─────────
 
 /**
+ * ISA-011: durable tombstone. Appends the credential-free DELETED ledger
+ * row, physically erases earlier credential-bearing ledger rows and the
+ * disk snapshot, and re-anchors the surviving tombstone at GENESIS. Works
+ * even when the User row no longer exists (vault-sync DELETED replay).
+ */
+export async function tombstoneAccount(userId: string, username: string | null): Promise<void> {
+  await appendLedger(userId, username, 'DELETED', 'null')
+  await removeDiskSnapshot(userId)
+  // AUDIT C5-M1 (GDPR/FADP Art. 17 — right to erasure): the account's
+  // EARLIER ledger rows (REGISTER + SYNC) each carry the FULL restore
+  // payload — username, scrypt passwordHash, sealed vault, key
+  // backup + hint — and used to remain at rest forever even after
+  // deletion, on both the live DB and every synced copy. Now the
+  // tombstone REPLACES the history: every credential-bearing row of
+  // this user is physically erased and the surviving DELETED row is
+  // re-anchored at GENESIS with a recomputed hash.
+  const rows = await db.accountLedger.findMany({ where: { userId } })
+  const keep = rows
+    .filter((r) => r.kind === 'DELETED')
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
+  const stale = rows.filter((r) => r.id !== keep?.id)
+  if (stale.length > 0) {
+    await db.accountLedger.deleteMany({ where: { id: { in: stale.map((r) => r.id) } } })
+  }
+  if (keep) {
+    const hash = chainHash('GENESIS', 'DELETED', userId, 'null')
+    await db.accountLedger.update({ where: { id: keep.id }, data: { prevHash: 'GENESIS', hash } })
+  }
+}
+
+/**
  * Recreates the User row from a snapshot. The exact code path used by the
  * boot reconcile for both ledger payloads and disk snapshots. Returns the
- * restored user.
+ * restored user. With `createOnly` an existing live row is NEVER
+ * overwritten (ISA-002: relay replay must not replace newer account data);
+ * the existing row is returned unchanged.
  */
-export async function restoreFromSnapshot(snap: AccountSnapshot): Promise<User> {
+export async function restoreFromSnapshot(
+  snap: AccountSnapshot,
+  opts?: { createOnly?: boolean },
+): Promise<User> {
+  if (opts?.createOnly) {
+    const existing = await db.user.findUnique({ where: { id: snap.id } })
+    if (existing) return existing
+  }
   const data = {
     id: snap.id,
     username: snap.username,
@@ -398,7 +409,7 @@ export async function restoreFromSnapshot(snap: AccountSnapshot): Promise<User> 
   }
   const user = await db.user.upsert({
     where: { id: snap.id },
-    update: data,
+    update: opts?.createOnly ? {} : data,
     create: data,
   })
   await appendLedger(user.id, user.username, 'RESTORED', JSON.stringify(buildSnapshot(user)))

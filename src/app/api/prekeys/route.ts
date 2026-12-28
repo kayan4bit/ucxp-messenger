@@ -183,6 +183,12 @@ export async function GET(req: NextRequest) {
     const targetId = params.get('userId')
     if (!targetId) throw new HttpError(400, 'userId OR self=1 REQUIRED')
     if (!checkRate(`prekeys-fetch:${me.id}`, 30, 60_000)) throw new HttpError(429, 'RATE LIMITED')
+    // ISA-008: per-pair cap — a single requester cannot drain a target's
+    // one-time prekey pool even inside a shared conversation.
+    if (!checkRate(`prekeys-pair:${me.id}:${targetId}`, 10, 60 * 60_000)) {
+      throw new HttpError(429, 'RATE LIMITED')
+    }
+    if (targetId.length > 128) throw new HttpError(400, 'INVALID userId')
 
     const target = await db.user.findUnique({
       where: { id: targetId },
@@ -204,10 +210,19 @@ export async function GET(req: NextRequest) {
     })
     if (!signed) throw new HttpError(404, 'NO PREKEY BUNDLE — peer must sign in once to publish one')
 
+    // ISA-008: one-time prekeys are only consumed for a requester who
+    // shares a conversation with the target (session initiation always
+    // happens after the conversation row exists). Anyone else gets the
+    // signed-prekey-only bundle — still 3-DH X3DH — without draining OTKs.
+    const sharesConversation = await db.conversationMember.findFirst({
+      where: { userId: targetId, conversation: { members: { some: { userId: me.id } } } },
+      select: { conversationId: true },
+    })
+
     // Atomic one-time consume: only an UNconsumed row transitions, so two
     // racing initiators can never receive the same one-time prekey.
     let oneTime: { keyId: number; pubJwk: string } | null = null
-    for (let attempt = 0; attempt < 4 && !oneTime; attempt++) {
+    for (let attempt = 0; sharesConversation && attempt < 4 && !oneTime; attempt++) {
       const candidate = await db.prekey.findFirst({
         where: { userId: targetId, isOneTime: true, consumedAt: null },
         orderBy: { createdAt: 'asc' },

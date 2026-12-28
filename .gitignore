@@ -155,9 +155,13 @@ android/.gradle/
 android/local.properties
 www/
 ucxp-release.keystore
+android/keystore.properties
 *.apk.idsig
 .jdk/
 # APK signing credentials (owner-only)
 android/keystore.properties
 # abandoned half-written experiment (references non-existent models)
 attic/
+
+# local Postgres runtime/data (cron artifact — never commit binaries or DB data)
+.pg/

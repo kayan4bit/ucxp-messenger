@@ -5,12 +5,18 @@
 // https or localhost). Never import this from server code paths.
 //
 // Crypto model ("UCXP-MEGOLM-v2" — our own modernised Matrix analogue):
-//   DIRECT 1:1 → X3DH-style triple-DH session root when both peers run
-//     prekey bundles (identity-key-signed ephemerals + consumed one-time
-//     prekeys — async Olm-style initiation), falling back to a
-//     deterministic static-static root otherwise. The root seeds a
-//     REAL Megolm-style hash ratchet (below) — no message is ever
-//     encrypted under the root itself.
+//   DIRECT 1:1 → PQXDH (X3DH triple-DH + optional ML-KEM-1024) session
+//     root from identity-key-signed prekey bundles (async Olm-style
+//     initiation). Conversations created from 2026-12-28 always require
+//     a real handshake; only legacy conversations created before that
+//     cutoff may fall back to the deterministic static-static root (v0)
+//     so existing history keeps decrypting. The root seeds a REAL
+//     Megolm-style hash ratchet (below) — no message is ever encrypted
+//     under the root itself. NOTE: the session seed is retained locally
+//     for chain catch-up/re-key, so this is a hash ratchet with
+//     within-session forward secrecy, NOT a full Double Ratchet: a
+//     device compromise exposes the current session, not past sessions
+//     (rotated every 2048 sends for DIRECT) or other conversations.
 //   GROUP      → Megolm outbound session: one random 32-byte seed
 //     wrapped per member under an ECDH+HKDF derived key-encryption key.
 //   RATCHET (both conversation types) → UCXP-MEGOLM-v2: a one-way
@@ -389,6 +395,30 @@ export async function deriveConversationKey(myPrivJwk: ErJWK, peerPubJwk: ErJWK,
 export async function deriveMediaKey(myPrivJwk: ErJWK, peerPubJwk: ErJWK, conversationId: string): Promise<CryptoKey> {
   const okm = await ecdhHkdfBits(myPrivJwk, peerPubJwk, conversationId, HKDF_INFO_MEDIA)
   return getSubtle().importKey('raw', okm, 'AES-GCM', false, ['encrypt', 'decrypt'])
+}
+
+/**
+ * Session-bound media key for DIRECT chats (new writes): HKDF over the
+ * current X3DH/ratchet session seed in a dedicated media domain. Unlike
+ * the legacy static-ECDH media key, compromising a static identity key
+ * alone no longer decrypts media — the session seed (rotated on re-key)
+ * is also required. Legacy media remains readable through the old
+ * deriveMediaKey() fallback in the store's decrypt path.
+ */
+export async function deriveMediaKeyFromSeed(seedB64: string, conversationId: string): Promise<CryptoKey> {
+  const subtle = getSubtle()
+  const base = await subtle.importKey('raw', bs(fromB64(seedB64)), 'HKDF', false, ['deriveBits'])
+  const okm = await subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: bs(utf8ToBytes(conversationId)),
+      info: bs(utf8ToBytes('ERKAMA-MEDIA-KEY-v2-SESSION')),
+    },
+    base,
+    256,
+  )
+  return subtle.importKey('raw', okm, 'AES-GCM', false, ['encrypt', 'decrypt'])
 }
 
 // ── symmetric message encryption ─────────────────────────────
@@ -811,6 +841,76 @@ export async function unwrapWrappedKey(
     throw new Error('[e2ee] unwrapped group key has unexpected length')
   }
   return toB64(new Uint8Array(raw))
+}
+
+// ── Self-recovery wrap (X3DH initiator) ─────────────────────
+// The initiator must keep the root it derived so a reload reuses the
+// session without a new handshake. ISA-006: the wrap key is HKDF over
+// BOTH private key scalars (identity + signing) in a dedicated domain,
+// not the static-ECDH identity KEK — a stolen identity public/ciphertext
+// is not enough, and no server-wrapped copy is derivable from the
+// directory alone. Legacy self rows created with wrapKeyFor still unwrap
+// through the normal KEK path in the store.
+const SELF_RECOVERY_INFO = 'UCXP-SELF-RECOVERY-v2'
+
+async function selfRecoveryKey(
+  identityPrivJwk: ErJWK,
+  signingPrivJwk: ErJWK,
+  conversationId: string,
+): Promise<CryptoKey> {
+  const d1 = typeof identityPrivJwk.d === 'string' ? identityPrivJwk.d : ''
+  const d2 = typeof signingPrivJwk.d === 'string' ? signingPrivJwk.d : ''
+  if (!d1 || !d2) throw new Error('[e2ee] self-recovery wrap needs both private keys')
+  const subtle = getSubtle()
+  const base = await subtle.importKey('raw', bs(utf8ToBytes(`${d1}|${d2}`)), 'HKDF', false, ['deriveBits'])
+  const bits = await subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: bs(utf8ToBytes(conversationId)),
+      info: bs(utf8ToBytes(SELF_RECOVERY_INFO)),
+    },
+    base,
+    256,
+  )
+  return subtle.importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt'])
+}
+
+/** Wrap the initiator's own session seed for device reloads (dual-key HKDF). */
+export async function wrapSelfSeed(
+  seedB64: string,
+  identityPrivJwk: ErJWK,
+  signingPrivJwk: ErJWK,
+  conversationId: string,
+): Promise<{ wrappedKey: string; iv: string }> {
+  const key = await selfRecoveryKey(identityPrivJwk, signingPrivJwk, conversationId)
+  const iv = randomBytes(12)
+  const aad = bs(utf8ToBytes(`${SELF_RECOVERY_INFO}|${conversationId}`))
+  const ct = await getSubtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, bs(utf8ToBytes(seedB64)))
+  return { wrappedKey: toB64(new Uint8Array(ct)), iv: toB64(iv) }
+}
+
+/** Inverse of wrapSelfSeed. Returns null when the row is not a v2 self wrap. */
+export async function unwrapSelfSeed(
+  wrappedKey: string,
+  iv: string,
+  identityPrivJwk: ErJWK,
+  signingPrivJwk: ErJWK,
+  conversationId: string,
+): Promise<string | null> {
+  try {
+    const key = await selfRecoveryKey(identityPrivJwk, signingPrivJwk, conversationId)
+    const aad = bs(utf8ToBytes(`${SELF_RECOVERY_INFO}|${conversationId}`))
+    const raw = await getSubtle().decrypt(
+      { name: 'AES-GCM', iv: bs(fromB64(iv)), additionalData: aad },
+      key,
+      bs(fromB64(wrappedKey)),
+    )
+    const seedB64 = bytesToUtf8(new Uint8Array(raw))
+    return seedB64.length > 0 ? seedB64 : null
+  } catch {
+    return null
+  }
 }
 
 // ═════════════════════════════════════════════════════════════
