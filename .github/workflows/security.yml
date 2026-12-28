@@ -46,6 +46,12 @@ jobs:
       - name: OSV advisory sweep (all installed packages)
         run: node scripts/osv-scan.mjs
 
+      # A pooled DATABASE_URL (Supabase :6543 / PgBouncer) needs pgbouncer=true
+      # or Prisma's prepared statements collide with 42P05 on the second
+      # instance. Pinned here so the normaliser cannot regress silently.
+      - name: Pooled database URL handling
+        run: npx tsx tests/db-url-pooler.mjs
+
       - name: PQXDH / hybrid post-quantum tests
         run: npx tsx scripts/verify-pqxdh.mjs
 

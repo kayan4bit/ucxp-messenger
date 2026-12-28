@@ -20,6 +20,15 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Standards-based discovery for password managers and security researchers.
+  // RFC 8615: /.well-known/change-password is where a password manager looks
+  // to send the user when a site's password needs rotating.
+  async redirects() {
+    return [
+      { source: "/.well-known/change-password", destination: "/settings", permanent: false },
+      { source: "/security.txt", destination: "/.well-known/security.txt", permanent: false },
+    ];
+  },
   // Engine.io requests hit `/socket.io/?EIO=4&...` WITH a trailing slash.
   // Next's default trailing-slash normalization 308-redirects to
   // `/socket.io?...` — browsers follow it, but node-side engine.io XHR

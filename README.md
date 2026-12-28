@@ -343,6 +343,8 @@ node tests/api-security-e2e.mjs   # 31 isolation / deletion / team / RLS checks
 node tests/debug-40.mjs           # 41 checks: routes, JSON contracts, assets, schema, RLS
 node tests/debug-80.mjs           # 97 checks: pages, auth lifecycle, isolation, teams, schema
 node tests/relay-auth-timeout.mjs # relay survives a hung auth endpoint
+npm run test:db-url        # 19: pooled DATABASE_URL normalisation (42P05 guard)
+npm run test:public        # 29: security.txt, change-password, headers (needs a running server)
 ```
 
 `tests/debug-80.mjs` is the wide sweep: fourteen public pages, both gated surfaces, robots/sitemap/
@@ -360,6 +362,18 @@ recorded in [docs/SUPABASE-LIVE-VERIFICATION.md](docs/SUPABASE-LIVE-VERIFICATION
 A self-contained build prompt for standing the same product up in a fresh
 Bolt.new project (useful when the single-port Space is unavailable) lives in
 [docs/BOLT-NEW-BUILD-PROMPT.md](docs/BOLT-NEW-BUILD-PROMPT.md).
+
+`test:public` needs `BASE_URL` pointing at a booted production build
+(`npm run build && PORT=3194 node .next/standalone/server.js`). It asserts the
+RFC 9116 security contact, the RFC 8615 change-password location, the audit
+sections on `/security`, and the headers a browser actually receives. Latest
+run: **29 passed, 0 failed**.
+
+`test:db-url` is pure — it pins the pooler rewrite described in
+[docs/security/DEPLOYMENT-SECURITY.md](docs/security/DEPLOYMENT-SECURITY.md):
+a Supabase `:6543` / PgBouncer URL must carry `pgbouncer=true`, or the second
+instance to connect fails every query with `42P05 prepared statement "s2"
+already exists`. Latest run: **19 passed, 0 failed**.
 
 `test:rls` needs `DATABASE_URL` pointing at a migrated database; on plain
 PostgreSQL apply `scripts/local-supabase-shim.sql` first (it creates the `anon` /

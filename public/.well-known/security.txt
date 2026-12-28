@@ -1,0 +1,20 @@
+# UCXP Messenger — security contact (RFC 9116)
+# Report vulnerabilities privately. Please do not open a public issue for a
+# security problem: GitHub private advisories reach the maintainers directly.
+
+Contact: https://github.com/kayan4bit/ucxp-messenger/security/advisories/new
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, de, ar, nl, ru, tr
+Canonical: https://ucxpmessenger-67kj.zai-ai.site/.well-known/security.txt
+Policy: https://ucxpmessenger-67kj.zai-ai.site/security
+Acknowledgments: https://ucxpmessenger-67kj.zai-ai.site/security
+
+# Scope: the web application, its API routes, the realtime relay and the
+# Android shell in this repository.
+#
+# Please include: affected URL or route, reproduction steps, and whether the
+# issue needs an account. Never test against other people's accounts or data,
+# and do not run denial-of-service or spam tests against the live deployment.
+#
+# What this deployment can and cannot protect is documented at /security —
+# read the "What we do not claim" section before reporting a known limitation.

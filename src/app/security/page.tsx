@@ -216,6 +216,16 @@ export default function SecurityPage() {
               '9 findings · 7 fixed, 2 documented tradeoffs',
               'Second zero-context auditor over the new message-edit, password-change and team key-rotation code. The one High (vault re-seal on password change) was fixed and re-verified end-to-end the same day. Reports: docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-26-ROUND2.md (+ FULL for the unabridged output).',
             ],
+            [
+              'Round 3 — 2026-12-27',
+              '30 re-verified · 0 critical · 0 high open',
+              'Third pass against the then-current main: every Round 1 and Round 2 finding re-checked in source (26 fixed or superseded, 2 partially fixed with the residual documented, 3 accepted risks) plus a clean install, production build, boot, health probe and the crypto suite (61/61). Report: docs/audit/INDEPENDENT-SECURITY-AUDIT-2026-12-27-ROUND3.md.',
+            ],
+            [
+              'Dependencies — continuous',
+              '1,102 packages · 0 advisories',
+              'Every installed package, direct and transitive, is queried against osv.dev (which aggregates GitHub Security Advisories, CVEs and ecosystem feeds) on every push — not just the npm registry feed. The same sweep runs locally as scripts/osv-scan.mjs and prints the package count it checked.',
+            ],
           ].map(([title, badge, detail]) => (
             <div key={title} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -232,7 +242,7 @@ export default function SecurityPage() {
 
       <LegalSection heading="What we do not claim">
         <ul className="list-disc space-y-2 pl-5">
-          <li>Two independent code audits exist (see above), but this is not a formal certification, and the protocol has not been formally verified.</li>
+          <li>Three independent code audits exist (see above), but this is not a formal certification, and the protocol has not been formally verified.</li>
           <li>This is not Signal-equivalent security.</li>
           <li>There is no warrant canary and no claim about jurisdiction; the deployment ships reproducible-build instructions (docs/REPRODUCIBLE-BUILDS.md) instead.</li>
           <li>Features described here are only as good as the tests that exercise them; the suites are listed in the repository README.</li>

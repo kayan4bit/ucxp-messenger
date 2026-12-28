@@ -243,3 +243,45 @@ Both packages are declared in `package.json` and pinned in
 exits 0 on the same commit. CI (`.github/workflows/security.yml`) enforces
 `npm ci` + build on every push, and runs `node scripts/osv-scan.mjs` so the
 advisory sweep is not a manual step.
+
+## Pooled connections need `pgbouncer=true` (R4-001)
+
+Supabase's transaction pooler (`…pooler.supabase.com:6543`) and any PgBouncer in
+transaction mode give each transaction a different backend connection. Prisma
+prepares statements server-side and names them per connection, so the second
+client to reuse a backend fails every query:
+
+```
+PostgresError { code: "42P05", message: "prepared statement \"s2\" already exists" }
+```
+
+Only the *second* instance fails, which is why this surfaces as "the app broke
+after a redeploy" rather than "the database is down": the old container keeps
+serving while the new one boots degraded.
+
+`src/lib/db-url.ts` normalises the URL at bootstrap — pooled URLs get
+`pgbouncer=true`, `connection_limit=1` and `pool_timeout=20` when the operator
+has not set them. Direct `:5432` URLs and SQLite are left untouched, so a
+self-hosted deployment keeps prepared statements and their speed. The rewrite is
+string-based so the password is never re-encoded.
+
+Recommended layout, both on the same host:
+
+| Variable | Port | Used by | Notes |
+|---|---|---|---|
+| `DATABASE_URL` | 6543 (pooler) | Prisma at runtime | normalised automatically |
+| `DIRECT_URL` | 5432 (direct) | `prisma migrate` | never used at runtime |
+
+Verified by booting two instances against the same pooler: both report
+`{"status":"ok"}`, zero `42P05` in either log. `tests/db-url-pooler.mjs` (19
+assertions) runs in CI.
+
+## Security contact and discovery (R4-002)
+
+* `/.well-known/security.txt` — RFC 9116, private-advisory contact URL, future
+  `Expires`, scope and rules of engagement. `/security.txt` redirects to it.
+* `/.well-known/change-password` — RFC 8615, where password managers look;
+  redirects to `/settings`.
+* `tests/public-hardening.mjs` asserts both, plus the response headers a browser
+  actually receives (CSP, HSTS, `nosniff`, `frame-ancestors 'none'`, no
+  `X-Powered-By`, no `'unsafe-eval'` in production).

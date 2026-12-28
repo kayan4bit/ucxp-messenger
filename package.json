@@ -36,7 +36,9 @@
     "test:call-ring": "node tests/call-ring-relay.mjs",
     "probe:call": "node scripts/prod-call-probe.mjs",
     "release:zip": "node scripts/make-release-zip.mjs",
-    "dev:all": "node scripts/dev-all.mjs"
+    "dev:all": "node scripts/dev-all.mjs",
+    "test:db-url": "tsx tests/db-url-pooler.mjs",
+    "test:public": "node tests/public-hardening.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

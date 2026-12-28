@@ -315,3 +315,28 @@ runs on every push instead of only when someone remembers to run it.
 
 **Outstanding:** 0 critical, 0 high. 1 medium (process, gated), 1 low (R3-003),
 1 info (accepted).
+
+---
+
+## Round 4 — 2026-12-28 (`main` after PR #9)
+
+Full detail: [`INDEPENDENT-SECURITY-AUDIT-2026-12-28-ROUND4.md`](./INDEPENDENT-SECURITY-AUDIT-2026-12-28-ROUND4.md).
+
+The headline finding was reproduced twice on the production build: a **pooled**
+`DATABASE_URL` (Supabase `:6543`, PgBouncer transaction mode) made every query
+fail with `42P05 prepared statement "s2" already exists` — but only on the
+*second* instance to connect. A rolling redeploy, an autoscaled container or a
+serverless cold start therefore took down the new instance while the old one
+kept serving. Fixed by normalising pooled URLs at bootstrap
+(`src/lib/db-url.ts`: `pgbouncer=true`, `connection_limit=1`,
+`pool_timeout=20` when unset; direct `:5432` and SQLite untouched).
+
+| ID | Severity | Title | Status |
+|---|---|---|---|
+| R4-001 | High | Pooled `DATABASE_URL` breaks every query on the second instance (42P05) | **FIXED** — two instances against the same pooler now both report `ok`, 0 errors; `tests/db-url-pooler.mjs` 19/19 |
+| R4-002 | Low | No `/.well-known/security.txt` (RFC 9116) and no `/.well-known/change-password` (RFC 8615) | **FIXED** — `tests/public-hardening.mjs` asserts fields, future `Expires`, no placeholders, both redirects |
+| R4-003 | Low | `/security` listed only audit rounds 1–2 | **FIXED** — Round 3 + continuous dependency sweep published |
+| R4-004 | Low | `useIsMobile` set state inside an effect (cascading re-render on mount) | **FIXED** — `useSyncExternalStore` |
+
+**Outstanding:** 0 critical, 0 high. Tests added: 48 assertions across two
+suites, both green.

@@ -1,4 +1,5 @@
 import { PrismaClient, Prisma } from '@prisma/client'
+import { normalizeDatabaseUrl } from '@/lib/db-url'
 import { defaultDatabaseUrl, dbDir, projectRoot } from '@/lib/paths'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -71,14 +72,20 @@ function readPersistenceConf(): string | null {
 }
 
 function ensureDatabaseUrl(): void {
+  // A pooled URL (PgBouncer / Supabase :6543) needs pgbouncer=true or Prisma's
+  // prepared statements collide across clients (42P05) and the instance boots
+  // degraded. Normalised here so every host works without hand-edited secrets.
   const fromConf = readPersistenceConf()
   if (fromConf) {
     // Explicit operator config wins over scaffold-exported placeholders.
-    process.env.DATABASE_URL = fromConf
+    process.env.DATABASE_URL = normalizeDatabaseUrl(fromConf)
     return
   }
   const raw = process.env.DATABASE_URL?.trim()
-  if (isSupportedUrl(raw)) return
+  if (isSupportedUrl(raw)) {
+    process.env.DATABASE_URL = normalizeDatabaseUrl(raw!)
+    return
+  }
   if (raw) {
     // Loud, once: a placeholder URL (scaffold leftovers, e.g. a bare
     // `postgres` host without credentials) is deliberately ignored in
