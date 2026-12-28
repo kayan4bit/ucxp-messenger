@@ -48,6 +48,7 @@ import {
   removePushSubscription,
   showSystemNotification,
 } from '@/lib/notify'
+import { nativeKeepOnline } from '@/lib/native-bridge'
 import {
   connectRealtime,
   disconnectRealtime,
@@ -1296,6 +1297,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   },
 
   async logout() {
+    nativeKeepOnline(false) // APK shell: stop the background online service
     void removePushSubscription(get().sessionToken)
     try {
       await api.logout()
@@ -1492,6 +1494,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   },
 
   async panicWipe() {
+    nativeKeepOnline(false) // APK shell: stop the background online service
     void removePushSubscription(get().sessionToken)
     try {
       await api.logout()
@@ -1524,6 +1527,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   async deleteAccount(password) {
     try {
       await api.deleteAccount({ password })
+      nativeKeepOnline(false) // APK shell: stop the background online service
       disconnectRealtime()
       // CALL TEARDOWN — same reason as logout(): an active call's media
       // tracks do not ride the socket and must not survive the wipe.
@@ -3366,6 +3370,11 @@ let sealedVaultCache: { blob: string; salt: string } | null = null
 async function postAuthInit(set: SetState, get: GetState) {
   const { sessionToken, me } = get()
   if (!sessionToken || !me) return
+
+  // APK shell: hold a foreground service while signed in so the realtime
+  // socket survives screen-off / lock / task swipe (calls + messages still
+  // arrive). Stops on logout, panic wipe and account deletion.
+  nativeKeepOnline(true)
 
   // PRIVACY CENTER — load the server-enforced settings + block list so
   // every gate (face guard, PII guard, call blur, blocks) is live on boot.

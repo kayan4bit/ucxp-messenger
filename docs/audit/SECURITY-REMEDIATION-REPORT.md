@@ -168,7 +168,8 @@ Executed in the Linux workspace (Node v24.x; local disposable PostgreSQL on
 | Production build | `npm run build` | **PASS** (re-run after final F1–F6 fixes and after merging main `3cf7c14`; standalone staging completed) |
 | Fresh DB migration | `prisma migrate deploy` on empty local PostgreSQL (shim + 9 migrations) | **PASS** — schema drift fixed by `20261228190000_schema_drift_sync`; `prisma migrate diff` is now empty |
 | RLS / DB isolation policies | `npm run test:rls` against disposable local PostgreSQL | **39/39 PASS** |
-| Release APK build | `bash scripts/apk-build.sh` → `apksigner verify` | **PASS** (BUILD SUCCESSFUL, v2 signature verifies; see Appendix C) |
+| Release APK build | `bash scripts/apk-build.sh` → `apksigner verify` | **PASS** (v1.2.0, BUILD SUCCESSFUL, v2 signature verifies; see Appendix C) |
+| Production database check (via project secret, credentials not printed) | `pg` connect + `prisma migrate diff` (read-only) | Connected; 34 public tables; schema diff only extra legacy table `vault_objects`; six FK index names aligned; RLS enabled on all 34 tables. No test data written. |
 | PQXDH / hybrid PQ proofs | `npx tsx scripts/verify-pqxdh.mjs` | **6/6 PASS** |
 | Ratchet ordering proofs | `npx tsx scripts/audit-ratchet-test.mjs` | **ALL PASS** |
 | Security regression suite | `npx tsx scripts/security-regression.mjs` | **61/61 PASS** (14 crypto + 45 source + 2 secret-scan; re-run after final fixes) |
@@ -224,20 +225,41 @@ run the DB-backed suites.
 
 ---
 
-## Appendix C — Release APK (2026-12-28, rebuilt after main merge)
+## Appendix C — Release APK (2026-12-28, v1.2.0)
 
 | Item | Value |
 |---|---|
 | File | `download/UCXP-Messenger.apk` (gitignored artifact, 3.5 MB) |
-| Package | `space.z.ucxp.messenger`, versionCode 2, versionName 1.1.0, label "UCXP Messenger" |
+| Package | `space.z.ucxp.messenger`, versionCode 3, versionName 1.2.0, label "UCXP Messenger" |
 | SDK | minSdk 26, targetSdk/compileSdk 37 |
-| SHA-256 | `7c7ca2fb852da772f8d09fdb170dd583839011060f6c1c665c176b8ed7d6ecf2` |
+| SHA-256 | `db3817086b419cfd0c98556359e6c5282b489d1c585a1f7a66be15e4bade3b15` |
 | Signing | APK Signature Scheme v2 verifies (RSA 4096, cert `CN=UCXP Messenger, OU=Erkama, O=UCXP, C=NL`, cert SHA-256 `c489ffa630c49409f5e393353458c0c42180689dcd4359ac54e5d92e87aa04a6`) |
-| Build | `bash scripts/apk-build.sh` → `BUILD SUCCESSFUL in 34s`; includes merged main native shell (`UcxpCallBridge`, notification channels, ring/effects) |
+| Build | `bash scripts/apk-build.sh` → `BUILD SUCCESSFUL in 31s`; includes merged main native shell (`UcxpCallBridge`, notification channels, ring/effects) |
 | Keystore | `ucxp-release.keystore` + `android/keystore.properties` are local and gitignored (`chmod 600`, random password). Back them up — the same keystore is needed for future updates. |
 
+### v1.2.0 Android changes
+
+- **Locked screen:** full-screen-intent call alert with looping ring, and the
+  activity shows over the keyguard with the screen on. The Android 14+
+  full-screen-intent permission is now requested once at app start, not when a
+  call arrives (the old code opened Settings during an incoming call and hid
+  the call screen).
+- **New `OnlineKeepService`** (`keepOnline(true)` from `postAuthInit`, stopped
+  on logout / panic wipe / account delete): a low-priority foreground service
+  (`specialUse`, `stopWithTask=false`) that keeps the app process and realtime
+  socket alive while signed in. This covers screen off, phone locked and task
+  swiped away — the JS layer then fires the native call screen / notifications.
+- **Honest limit:** there is no FCM (Firebase) integration. After the user
+  force-stops the app, after a reboot, or on ROMs with aggressive battery
+  killers, no code runs in the APK and calls/messages do NOT arrive until the
+  app is opened again. True closed-app delivery needs a Firebase project
+  (`google-services.json` + server sender) and is not implemented here. The
+  website's Web Push (service worker + VAPID) covers closed browsers, but
+  Android WebView does not support Web Push.
+
 Not verified on a physical device or emulator: runtime behaviour of the Android
-shell (call screen, notifications, ring) was not exercised in this sandbox.
+shell (call screen, notifications, ring, background service) was not exercised
+in this sandbox.
 
 ---
 

@@ -37,13 +37,27 @@ Two supported paths (details in `docs/APK-BUILD.md`):
    message → verify the safety code → audio call → sign out all other sessions.
 7. **Publish** — internal testing track for 24 h, then production.
 
+### What the Android app currently does (v1.2.0)
+
+- Full-screen call screen over the lock screen with a looping ring
+  (`UcxpCallBridge`, `MainActivity` `showWhenLocked` / `turnScreenOn`), a
+  keep-alive foreground service during live calls (`CallKeepService`), and
+  native message notifications with the UCXP ping sound.
+- `OnlineKeepService`: a low-priority foreground service that keeps the app
+  process + realtime socket alive while signed in, so calls and messages
+  still arrive with the screen off, the phone locked or the task swiped away.
+  It stops on logout, panic wipe and account deletion.
+
 ### What the Android app does NOT do yet
 
-- Native push notifications require an FCM project and a service worker
-  bridge (`src/lib/push.ts` uses Web Push; Capacitor needs
-  `@capacitor/push_notifications` + a small adapter).
-- Background call ringing is limited by WebView lifecycle; a full
-  ConnectionService / CallKit integration is future native work.
+- **Closed-app delivery (FCM).** Calls and messages do not arrive after the
+  user force-stops the app, after a reboot, or on ROMs that kill background
+  services. That needs a Firebase project (`google-services.json` + server
+  sender, `@capacitor/push_notifications`) and a native full-screen call
+  notification. Android WebView does not support Web Push, so the website's
+  service-worker push does not apply inside the APK.
+- Background call ringing depends on the app process staying alive; a full
+  Android ConnectionService / Telecom integration is future native work.
 
 ## iOS — status: planned
 

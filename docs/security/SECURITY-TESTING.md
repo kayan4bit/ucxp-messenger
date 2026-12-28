@@ -38,7 +38,8 @@ local PostgreSQL 17** on 127.0.0.1 (never production) after merging main.
 | Ratchet in-order/out-of-order | `npx tsx scripts/audit-ratchet-test.mjs` | **PASS** (all lines PASS) |
 | Security regression | `npx tsx scripts/security-regression.mjs` | **PASS 61/61** (14 crypto + 45 source/regression guards + 2 secret-scan guards) |
 | Dependency audit | `npm audit` | **0 vulnerabilities** (was 14: 6 high, 8 moderate before fixes) |
-| Release APK | `bash scripts/apk-build.sh` + `apksigner verify` | **PASS** — signed v2 APK 3.5 MB, package `space.z.ucxp.messenger` 1.1.0 (SDK 26–37); not run on a device |
+| Release APK | `bash scripts/apk-build.sh` + `apksigner verify` | **PASS** — signed v2 APK 3.5 MB, package `space.z.ucxp.messenger` 1.2.0 (SDK 26–37), includes `OnlineKeepService`; not run on a device |
+| Production database (via project secret) | `pg` connection + read-only `prisma migrate diff` | **PASS** — reachable, schema matches (only extra legacy table `vault_objects`), RLS enabled on all 34 public tables; no destructive tests run |
 
 ### What `scripts/security-regression.mjs` proves (61 checks)
 

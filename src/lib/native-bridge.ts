@@ -25,6 +25,7 @@ interface UcxpNativeBridge {
   callStarted?: () => void
   callEnded?: () => void
   notification?: (title: string, body: string) => void
+  keepOnline?: (on: boolean) => void
 }
 
 function bridge(): UcxpNativeBridge | null {
@@ -64,6 +65,19 @@ export function nativeCallStarted(): void {
 export function nativeCallEnded(): void {
   try {
     bridge()?.callEnded?.()
+  } catch {
+    // native bridge is best-effort
+  }
+}
+
+/**
+ * Keep the app alive in the background while signed in — keeps the realtime
+ * socket connected so incoming calls/messages still reach a locked phone or
+ * a swiped-away task. Stops on logout/wipe. No-op outside the APK.
+ */
+export function nativeKeepOnline(on: boolean): void {
+  try {
+    bridge()?.keepOnline?.(on === true)
   } catch {
     // native bridge is best-effort
   }

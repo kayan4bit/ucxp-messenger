@@ -38,9 +38,11 @@ public class UcxpCallBridge {
     public static final String CHANNEL_CALLS = "ucxp_calls";
     public static final String CHANNEL_ONGOING = "ucxp_ongoing";
     public static final String CHANNEL_MESSAGES = "ucxp_messages";
+    public static final String CHANNEL_ONLINE = "ucxp_online";
 
     public static final int CALL_NOTIFICATION_ID = 4211;
     public static final int ONGOING_NOTIFICATION_ID = 4212;
+    public static final int ONLINE_NOTIFICATION_ID = 4214;
 
     private final MainActivity activity;
 
@@ -140,6 +142,13 @@ public class UcxpCallBridge {
         messages.enableVibration(true);
         messages.setVibrationPattern(new long[]{0, 60});
         nm.createNotificationChannel(messages);
+
+        NotificationChannel online = new NotificationChannel(
+                CHANNEL_ONLINE, "UCXP online", NotificationManager.IMPORTANCE_LOW);
+        online.setDescription("Keeps UCXP connected in the background for calls and messages");
+        online.setSound(null, null);
+        online.enableVibration(false);
+        nm.createNotificationChannel(online);
     }
 
     private static Uri uri(Context ctx, int res) {
@@ -166,19 +175,9 @@ public class UcxpCallBridge {
     public void incomingCall(String displayName, String kind) {
         try {
             ensureChannels(activity);
-            if (Build.VERSION.SDK_INT >= 34 && !NotificationManagerCompat.from(activity)
-                    .canUseFullScreenIntent()) {
-                // Android 14+: full-screen intent needs the special grant —
-                // send the user to the settings page once. The heads-up
-                // notification (with the real ring sound) still fires meanwhile.
-                try {
-                    activity.startActivity(new Intent(
-                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                            Uri.parse("package:" + activity.getPackageName())));
-                } catch (Exception ignore) {
-                    // no settings activity on this ROM — headsup still works
-                }
-            }
+            // Full-screen-intent permission is requested at app start (see
+            // MainActivity) — never during a call, which would hide the
+            // incoming call screen behind a settings page.
 
             Intent open = new Intent(activity, MainActivity.class);
             open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -212,6 +211,27 @@ public class UcxpCallBridge {
             startRing();
         } catch (Exception e) {
             // never break the web call flow
+        }
+    }
+
+    // ── window.UcxpNative.keepOnline(on) ────────────────────────
+
+    /** Keep the app process + realtime socket alive while signed in. */
+    @android.webkit.JavascriptInterface
+    public void keepOnline(boolean on) {
+        try {
+            Intent svc = new Intent(activity, OnlineKeepService.class);
+            if (on) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    activity.startForegroundService(svc);
+                } else {
+                    activity.startService(svc);
+                }
+            } else {
+                activity.stopService(svc);
+            }
+        } catch (Exception e) {
+            // never break the web flow
         }
     }
 

@@ -1,13 +1,18 @@
 package space.z.ucxp.messenger;
 
 import android.Manifest;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.WindowManager;
 
 import androidx.activity.EdgeToEdge;
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
@@ -68,6 +73,28 @@ public class MainActivity extends BridgeActivity {
 
         // 4. Runtime permissions (camera, mic, notifications).
         requestUcxpPermissions();
+
+        // 5. Android 14+: the full-screen-intent grant is off by default for
+        //    non-dialer apps. Ask once at start — NOT when a call arrives
+        //    (opening Settings then would hide the incoming call screen).
+        ensureFullScreenCallPermission();
+    }
+
+    private void ensureFullScreenCallPermission() {
+        try {
+            if (Build.VERSION.SDK_INT >= 34
+                    && !NotificationManagerCompat.from(this).canUseFullScreenIntent()) {
+                SharedPreferences prefs = getSharedPreferences("ucxp_prefs", MODE_PRIVATE);
+                if (!prefs.getBoolean("fsi_asked", false)) {
+                    prefs.edit().putBoolean("fsi_asked", true).apply();
+                    startActivity(new Intent(
+                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                            Uri.parse("package:" + getPackageName())));
+                }
+            }
+        } catch (Exception ignore) {
+            // ROM without the settings page — heads-up notification still works
+        }
     }
 
     /** Draw the call screen over the keyguard and wake the display. */
