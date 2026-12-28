@@ -386,12 +386,17 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
               />
             </AuthField>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 2 }}>
-              <Toggle
-                on={rememberMe}
-                onChange={setRememberMe}
-                label={t('auth.rememberMe')}
-              />
+            <div
+              className="ucxp-gate-row"
+              style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 2 }}
+            >
+              <span className="ucxp-gate-toggle-sm">
+                <Toggle
+                  on={rememberMe}
+                  onChange={setRememberMe}
+                  label={t('auth.rememberMe')}
+                />
+              </span>
               <div>
                 <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>
                   {t('auth.rememberMe')}

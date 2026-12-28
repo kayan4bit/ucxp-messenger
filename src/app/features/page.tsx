@@ -172,7 +172,10 @@ function FeatureCard({ feature }: { feature: FeatureDef }) {
       ) : null}
       <ul className="mt-3 space-y-1.5 text-[13px] leading-relaxed text-[#667284]">
         {feature.points.map((point) => (
-          <li key={point}>• {point}</li>
+          <li key={point} className="flex gap-2">
+            <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[#0078fc]/60" aria-hidden="true" />
+            <span>{point}</span>
+          </li>
         ))}
       </ul>
     </div>
@@ -187,9 +190,11 @@ export default function FeaturesPage() {
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#0078fc]">
           Product architecture
         </p>
-        <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">FEATURES</h1>
-        <p className="mt-3 text-[13px] font-bold uppercase tracking-[0.08em] text-[#667284]">
-          Everything UCXP ships — and where your data actually lives.
+        <h1 className="mt-3 text-3xl font-black tracking-tight text-[#18232f] sm:text-4xl">
+          Everything that ships, honestly.
+        </h1>
+        <p className="mt-3 text-[13px] font-semibold text-[#667284]">
+          Every feature — and where your data actually lives.
         </p>
         <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#3c445e]">
           UCXP is a zero-trust messenger with a file-first storage engine: nothing you say is
@@ -201,7 +206,7 @@ export default function FeaturesPage() {
         {/* ── headline facts ── */}
         <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {headlineFacts.map(([big, small]) => (
-            <div key={big} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
+            <div key={big} className="flex h-full flex-col rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
               <p className="text-lg font-black tracking-tight text-[#0078fc]">{big}</p>
               <p className="mt-1.5 text-[13px] leading-relaxed text-[#3c445e]">{small}</p>
             </div>

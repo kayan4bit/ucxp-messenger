@@ -7158,3 +7158,13 @@ textarea.lg-input:focus {
     inset 0 0 0 1px color-mix(in srgb, var(--erk-fg) 28%, transparent),
     0 0 0 3px color-mix(in srgb, var(--erk-fg) 10%, transparent);
 }
+
+/* ── auth gate: de-emphasized "remember me" toggle ──
+   The full-size switch read as a second primary CTA next to Sign in;
+   85% scale + softer on-state keeps it clearly a setting. */
+.ucxp-gate-toggle-sm {
+  display: inline-flex;
+  transform: scale(0.85);
+  transform-origin: left center;
+  filter: saturate(0.85);
+}

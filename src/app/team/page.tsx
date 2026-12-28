@@ -111,7 +111,7 @@ export default function TeamsPage() {
                 </Link>
                 <Link
                   href="/team/signin"
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#d7deea] bg-white px-5 py-3 text-[14px] font-bold text-[#18232f] transition hover:border-[#0078fc]/40"
+                  className="inline-flex items-center gap-2 rounded-xl px-5 py-3 text-[14px] font-bold text-[#3c445e] transition hover:bg-[#0078fc]/5 hover:text-[#0078fc]"
                 >
                   Sign in for Teams
                 </Link>
@@ -125,7 +125,7 @@ export default function TeamsPage() {
               <div className="absolute -inset-6 -z-10 rounded-[36px] bg-gradient-to-br from-[#0078fc]/12 via-transparent to-[#7c5cff]/12 blur-2xl" />
               <div className="rounded-3xl border border-[#e3e9f2] bg-white p-5 shadow-[0_24px_60px_-32px_rgba(24,35,47,0.35)]">
                 <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#7b8798]">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#5a6678]">
                     Acme Robotics
                   </p>
                   <span className="rounded-full bg-[#e8f7ef] px-2 py-0.5 text-[10.5px] font-bold text-[#0f8a52]">
@@ -153,7 +153,7 @@ export default function TeamsPage() {
                         className={
                           manager
                             ? 'rounded-full bg-[#eef4ff] px-2 py-0.5 text-[10.5px] font-bold text-[#0078fc]'
-                            : 'text-[10.5px] font-bold uppercase tracking-wide text-[#94a0b2]'
+                            : 'rounded-full bg-black/[0.03] px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-[#5a6678]'
                         }
                       >
                         {role}
@@ -161,7 +161,7 @@ export default function TeamsPage() {
                     </li>
                   ))}
                 </ul>
-                <p className="mt-4 rounded-xl bg-[#f4f7fc] px-3 py-2.5 text-[11.5px] font-semibold text-[#5a6678]">
+                <p className="mt-4 rounded-xl bg-[#f4f7fc] px-3 py-2.5 text-[11.5px] font-semibold text-[#4a566b]">
                   Only the manager can add, deactivate or reset these accounts.
                 </p>
               </div>

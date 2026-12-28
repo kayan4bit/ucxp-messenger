@@ -211,26 +211,24 @@ export default function Landing() {
         <section ref={stageRef} className={`${s.stage} relative mx-auto w-full max-w-6xl px-5 pb-16 pt-6 sm:pt-10`}>
           <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
             <div>
-              <p className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-full bg-white/80 px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#0078fc] ring-1 ring-[#0078fc]/20 sm:gap-x-2.5 sm:text-[11px] sm:tracking-[0.16em]">
-                <span className="inline-flex items-center gap-2">
+              <p className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 rounded-full bg-white/80 px-3.5 py-2 text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#0078fc] ring-1 ring-[#0078fc]/20 sm:gap-x-2.5 sm:text-[11px] sm:tracking-[0.16em]">
+                <span className="inline-flex whitespace-nowrap items-center gap-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#0078fc]" aria-hidden="true" />
                   Post-quantum E2EE
                 </span>
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex whitespace-nowrap items-center gap-2">
                   <span className="text-[#0078fc]/40" aria-hidden="true">·</span>
                   File-first vault
                 </span>
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex whitespace-nowrap items-center gap-2">
                   <span className="text-[#0078fc]/40" aria-hidden="true">·</span>
                   Zero-trust messaging
                 </span>
               </p>
-              <h1 className="mt-5 text-[40px] font-black leading-[1.03] tracking-[-0.03em] text-[#18232f] sm:text-[56px]">
+              <h1 className="mt-5 text-[40px] font-black leading-[1.08] tracking-[-0.03em] text-[#18232f] sm:text-[56px]">
                 Private chats.
                 <br />
-                <span className="bg-gradient-to-r from-[#0078fc] to-[#d71921] bg-clip-text text-transparent">
-                  Isolated teams.
-                </span>
+                <span className="text-[#0078fc]">Isolated teams.</span>
               </h1>
               <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-[#3c445e] sm:text-base">
                 UCXP Messenger keeps personal conversations end-to-end encrypted on your device, and
@@ -241,20 +239,24 @@ export default function Landing() {
                 — governed by a single team manager.
               </p>
 
-              <div className="mt-7 grid max-w-md grid-cols-2 gap-2.5 [&>a]:w-full [&>a]:justify-center">
-                <CtaButton href="/signup">Sign up</CtaButton>
+              <div className="mt-7 flex max-w-md flex-wrap items-center gap-3">
+                <CtaButton href="/signup">Sign up — it&apos;s free</CtaButton>
                 <CtaButton href="/signin" tone="ghost">
                   Sign in
                 </CtaButton>
-                <CtaButton href="/team/signup" tone="team">
-                  Sign up for Teams
-                </CtaButton>
-                <CtaButton href="/team/signin" tone="ghost">
-                  Sign in for Teams
-                </CtaButton>
               </div>
+              <p className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] font-semibold text-[#64748b]">
+                <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#94a0b2]">Teams</span>
+                <Link href="/team/signup" className="font-bold text-[#0078fc] underline-offset-4 hover:underline">
+                  Create a workspace →
+                </Link>
+                <span className="text-[#94a0b2]" aria-hidden="true">·</span>
+                <Link href="/team/signin" className="underline-offset-4 hover:text-[#18232f] hover:underline">
+                  Workspace sign in
+                </Link>
+              </p>
 
-              <dl className="mt-9 grid max-w-lg grid-cols-3 gap-4">
+              <dl className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-black/5 pt-6">
                 {[
                   ['PQ + E2EE', 'every DM'],
                   ['1 manager', 'per workspace'],
@@ -262,7 +264,7 @@ export default function Landing() {
                 ].map(([big, small]) => (
                   <div key={big}>
                     <dt className="text-base font-extrabold tracking-tight text-[#18232f] sm:text-lg">{big}</dt>
-                    <dd className="mt-0.5 text-[9.5px] font-bold uppercase leading-tight tracking-[0.08em] text-[#94a0b2] sm:text-[11px] sm:tracking-[0.12em]">
+                    <dd className="mt-0.5 text-[9.5px] font-bold uppercase leading-tight tracking-[0.08em] text-[#64748b] sm:text-[11px] sm:tracking-[0.12em]">
                       {small}
                     </dd>
                   </div>
@@ -276,12 +278,12 @@ export default function Landing() {
             <div className="relative flex justify-center lg:justify-end">
               <div
                 className={s.glow}
-                style={{ width: 320, height: 320, background: '#0078fc', top: -30, right: 10 }}
+                style={{ width: 280, height: 280, background: '#0078fc', top: -24, right: 14 }}
                 aria-hidden="true"
               />
               <div
                 className={s.glow}
-                style={{ width: 220, height: 220, background: '#d71921', bottom: -20, left: 0 }}
+                style={{ width: 180, height: 180, background: '#7c5cff', bottom: -8, left: 6, opacity: 0.32 }}
                 aria-hidden="true"
               />
 
@@ -323,13 +325,6 @@ export default function Landing() {
                   style={{ top: 14, left: -118 }}
                 >
                   <span className="mr-1.5 text-[#248068]">●</span> E2EE on device
-                </div>
-                <div
-                  data-depth="0.11"
-                  className={`${s.floatCard} ${s.parallaxLayer}`}
-                  style={{ top: '31%', left: -118 }}
-                >
-                  <span className="mr-1.5 text-[#0078fc]">◔</span> 1h self-destruct
                 </div>
                 <div
                   data-depth="0.16"
