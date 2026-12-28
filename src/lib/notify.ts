@@ -11,7 +11,11 @@
 //   3. System notifications — tagged per conversation so repeats
 //      REPLACE instead of stacking (Firefox + Chromium friendly),
 //      silent (our own Web Audio sound plays, avoiding double-alert).
+//   4. APK shell (Android WebView) — message-class alerts route to
+//      the native notification layer via native-bridge.ts.
 // ─────────────────────────────────────────────────────────────
+
+import { isNativeShell, nativeNotification } from '@/lib/native-bridge'
 
 // Title layer — SINGLE SOURCE OF TRUTH for document.title. Both the
 // unread badge (here) and the Screen-Shield privacy mask (overlays.tsx)
@@ -640,6 +644,9 @@ interface SystemNotificationInput {
   /** Auto-close delay; default 8s (ignored with requireInteraction). */
   autoCloseMs?: number
   data?: { conversationId?: string | null }
+  /** APK shell: skip the native notification channel (incoming calls use
+   * the dedicated full-screen call alert instead — avoids double alerts). */
+  skipNative?: boolean
 }
 
 /**
@@ -649,6 +656,15 @@ interface SystemNotificationInput {
  * to the page-context notification where SWs are unavailable.
  */
 export async function showSystemNotification(input: SystemNotificationInput): Promise<boolean> {
+  // APK SHELL — the Android WebView has no Notification API and no service
+  // worker, so both web paths below are dead ends there. Route message-class
+  // alerts to the native layer (heads-up + real notification sound). Incoming
+  // calls pass skipNative — calls.ts fires the dedicated full-screen call
+  // alert (screen wake + native ring) at ring time already.
+  if (!input.skipNative && isNativeShell()) {
+    nativeNotification(input.title, input.body)
+    return true
+  }
   if (!notificationsSupported() || Notification.permission !== 'granted') return false
   const gecko = isFirefox()
   try {
@@ -704,6 +720,9 @@ export async function notifyIncomingCall(input: {
     vibrate: [420, 180, 420, 180, 420],
     data: { conversationId: null },
     autoCloseMs: Math.min(Math.max(input.ringSeconds ?? 45, 10), 120) * 1000,
+    // APK shell: the dedicated full-screen call alert (nativeIncomingCall)
+    // owns the ring UX — a second heads-up here would double-alert.
+    skipNative: true,
   })
 }
 

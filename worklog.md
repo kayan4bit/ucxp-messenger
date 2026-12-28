@@ -374,7 +374,7 @@ Register×2 → login by @username → vault cross-device restore → E2EE text 
 - NotificationCenter: one-tap "ENABLE SYSTEM NOTIFICATIONS" chip while permission === default (real user gesture — the only path Firefox/Chromium honour); hides when granted/denied.
 - Added `src/app/icon.svg` (UCXP dot-matrix glyph favicon — was missing entirely).
 ### Realtime root cause + full E2EE messaging E2E (browser-verified through the Caddy gateway)
-- Diagnosis: socket.io works via the gateway (caddy :81 routes XTransformPort); hitting Next :3000 directly bypasses the gateway → RT::OFFLINE. Real preview entry (ucxpmessenger.space-z.ai) goes through caddy → verified `[RT::ONLINE]`.
+- Diagnosis: socket.io works via the gateway (caddy :81 routes XTransformPort); hitting Next :3000 directly bypasses the gateway → RT::OFFLINE. Real preview entry (ucxpmessenger-67kj.zai-ai.site) goes through caddy → verified `[RT::ONLINE]`.
 - Ghost ↔ NOVA live: message push with heads-up banners + live typing indicator + unread counts; WhatsApp-style reply (↩ quote) delivered live both ways; private group "E2EE Strike Team" created invite-only, group message encrypted with wrapped room keys, decrypted on both devices.
 ### Verification
 - lint clean (0 errors); dev.log clean (no runtime errors); all API routes 200.
@@ -536,7 +536,7 @@ The platform restarted the whole dev stack at 17:10 (dev.sh: bun install →
 db:push → next dev → mini-services). During that window the preview panel
 shows the platform's own loading logo — the app itself never renders a z.ai
 logo. Verified healthy on BOTH surfaces with agent-browser: LIVE
-(ucxpmessenger.space-z.ai) gate → accept → auth screen renders with
+(ucxpmessenger-67kj.zai-ai.site) gate → accept → auth screen renders with
 "2 ACCOUNTS · 0 LIVE"; LOCAL boot → auth → login → chats all work. No fix
 needed in app code; symptom was the restart window.
 ### The 17:10 restart also reverted `.env` (token wiped) — DURABLE FIX
@@ -811,7 +811,7 @@ cleans up); remove-account storagePath containment; schema indexes
 ## Session 2026-11-23 (PM) — outage RCA, watchdog lock-inheritance fix, letter redaction
 
 ### Live outage RCA (platform-side, code exonerated)
-- Live site https://ucxpmessenger.space-z.ai served the platform's generic
+- Live site https://ucxpmessenger-67kj.zai-ai.site served the platform's generic
   "problem deploying" 500 page from ~10:11 until the owner re-triggered the
   deploy (~12:15) — back to HTTP 200 after.
 - Root-cause hunt (no platform deploy logs accessible from the sandbox):
@@ -896,7 +896,7 @@ cleans up); remove-account storagePath containment; schema indexes
 Task ID: 12 — DEPLOY-OUTAGE FIX + SIGNAL SUITE v1 (reactions / pins / in-chat search / voice notes / emoji)
 
 ### The deploy outage (owner report: "It says there was a problem deploying the code")
-- Live site https://ucxpmessenger.space-z.ai was serving the platform's generic
+- Live site https://ucxpmessenger-67kj.zai-ai.site was serving the platform's generic
   500 "problem deploying" page (verified by direct probe: HTTP 500 + deploy-failed HTML).
 - Root-cause hunt (no platform deploy logs accessible): reproduced the ENTIRE
   .zscripts/build.sh pipeline in an isolated copy (rsync + cp -al hardlinked
@@ -1026,7 +1026,7 @@ self) → now shows "THAT IS YOUR OWN QR".
 ## 2026-11-27 (session) — DEPLOY-OUTAGE FIX v2 + GLASS MESSAGE CONTEXT MENU (browser-verified)
 
 ### The outage (owner report: "it says deploy failed")
-- Live https://ucxpmessenger.space-z.ai = HTTP 500 "Failed" (probed directly).
+- Live https://ucxpmessenger-67kj.zai-ai.site = HTTP 500 "Failed" (probed directly).
 - Sandbox rebooted 2026-11-27 11:20Z (/tmp/boot-timeline.log) — the known
   mid-deploy killer; the platform needs a fresh consistent commit to
   re-trigger packaging. Same playbook as the 4dff3c6 fix.

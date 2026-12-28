@@ -42,7 +42,8 @@ public class MainActivity extends BridgeActivity {
         //    paths make it explicit and cover API 26 via legacy window flags.
         lockScreenCallUi(true);
 
-        // 2. WebRTC-capable WebView settings.
+        // 2. WebRTC-capable WebView settings. super.onCreate() → load() →
+        //    bridge.create() already ran, so the bridge + webview are live.
         try {
             if (this.bridge != null && this.bridge.getWebView() != null) {
                 this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
@@ -51,16 +52,18 @@ public class MainActivity extends BridgeActivity {
                 this.bridge.getWebView().getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
             }
         } catch (Exception ignore) {
-            // bridge not ready yet — Capacitor defaults already cover most
+            // defensive: never block app start on the bridge
         }
 
         // 3. Channels + JS bridge.
         UcxpCallBridge.ensureChannels(getApplicationContext());
         callBridge = new UcxpCallBridge(this);
         try {
-            this.bridge.getWebView().addJavascriptInterface(callBridge, "UcxpNative");
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().addJavascriptInterface(callBridge, "UcxpNative");
+            }
         } catch (Exception ignore) {
-            // WebView not ready — retried on bridge ready callback below
+            // defensive: never block app start on the bridge
         }
 
         // 4. Runtime permissions (camera, mic, notifications).

@@ -32,7 +32,7 @@ import { useErkama } from '@/lib/store'
 import { recordCallLog, type CallLogOutcome } from '@/lib/call-log'
 import { playSound, startRingtone, vibratePattern, primeNotifications } from '@/lib/sound'
 import { notifyIncomingCall, pushCallRing } from '@/lib/notify'
-import { nativeIncomingCall, nativeCallStarted, nativeCallEnded } from '@/lib/native-bridge'
+import { nativeIncomingCall, nativeCallStarted, nativeCallEnded, nativeNotification } from '@/lib/native-bridge'
 import {
   rtCallHangup,
   rtCallInvite,
@@ -2095,6 +2095,15 @@ rtOnCallEvent({
     if (st.phase === 'ringing-in' && (reason === 'MISSED' || reason === 'NO ANSWER' || reason === 'DECLINED')) {
       const who = st.fromDisplayName ? ` — ${st.fromDisplayName}` : ''
       erk.logLocalSystemEvent(`MISSED CALL${who}`)
+      // APK shell: the browser path gets the missed-call popup via the
+      // SW push re-alert loop — the WebView has no SW, so surface it
+      // through the native message channel instead.
+      if (reason === 'MISSED' || reason === 'NO ANSWER') {
+        nativeNotification(
+          'UCXP — MISSED CALL',
+          `${st.fromDisplayName ?? 'UNKNOWN'}${st.kind === 'video' ? ' (VIDEO)' : ' (AUDIO)'}`,
+        )
+      }
     }
   },
 

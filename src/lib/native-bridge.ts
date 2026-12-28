@@ -3,9 +3,9 @@
 // ─────────────────────────────────────────────────────────────
 // UCXP NATIVE BRIDGE — Android APK shell hooks.
 //
-// The Android WebView shell (scripts/apk + android/) injects a
-// `window.UcxpNative` JavascriptInterface. Through it the web app can
-// drive the NATIVE call experience:
+// The Android WebView shell (android/) injects a `window.UcxpNative`
+// JavascriptInterface. Through it the web app drives the NATIVE call
+// experience:
 //
 //   incomingCall(name, kind) → full-screen-intent notification with the
 //     real ring sound. Lights the screen and shows over the lock screen
@@ -69,7 +69,7 @@ export function nativeCallEnded(): void {
   }
 }
 
-/** Generic native notification (used for message alerts when web pushes are unavailable). */
+/** Generic native notification (message alerts when web pushes are unavailable). */
 export function nativeNotification(title: string, body: string): void {
   try {
     bridge()?.notification?.(String(title ?? ''), String(body ?? ''))

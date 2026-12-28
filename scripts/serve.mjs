@@ -80,9 +80,15 @@ for (const dir of vaultDirs) {
     log(`could not create ${dir}: ${err.message}`)
   }
 }
-if (!process.env.DATABASE_URL || !/^file:/.test(process.env.DATABASE_URL)) {
+// Pin the local SQLite file only as the DEFAULT: an operator-run local
+// stack may export an explicit DATABASE_URL (e.g. a disposable local
+// postgres for test suites) — overriding it here would silently redirect
+// Prisma to a file URL the postgresql-provider schema cannot open.
+if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL = 'file:' + path.join(storageRoot, 'db', 'custom.db')
   log(`DATABASE_URL pinned to the local SQLite file`)
+} else if (!/^file:/.test(process.env.DATABASE_URL)) {
+  log(`DATABASE_URL honored from the environment (${new URL(process.env.DATABASE_URL).host})`)
 }
 
 // ── PRE-BOOT RESTORE — accounts must exist before the app binds ───

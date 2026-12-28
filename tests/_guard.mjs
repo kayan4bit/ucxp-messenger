@@ -52,6 +52,26 @@ export function assertTestDatabase(scriptName) {
   // A SQLite checkout cannot reach a remote database at all, so a stale
   // postgres URL left in .env.local is not a production risk here.
   if (schemaProvider() === 'sqlite') return
+  // AUDIT FIX: the app's src/lib/db.ts prefers DATABASE_URL from
+  // .persistence.conf over the environment, so a local .env (sqlite file)
+  // does NOT mean the app under test writes locally. When the conf carries
+  // a postgres URL the suites would create data in PRODUCTION unless the
+  // operator set UCXP_LOCAL_DB=1 (the app's own local-DB escape hatch).
+  if (process.env.UCXP_LOCAL_DB !== '1') {
+    try {
+      const conf = readFileSync(join(ROOT, '.persistence.conf'), 'utf8')
+      if (/^\s*DATABASE_URL\s*=\s*['"]?postgres/i.test(conf) || /^\s*UCXP_PG_URL\s*=\s*['"]?postgres/i.test(conf)) {
+        console.error(`\n✘ ${scriptName} refuses to run.`)
+        console.error('  .persistence.conf points the APP at a remote PostgreSQL store —')
+        console.error('  these suites would create accounts in production (observed 2026-12-29).')
+        console.error('  For a disposable local run restart the stack with UCXP_LOCAL_DB=1,')
+        console.error('  or acknowledge explicitly with UCXP_ALLOW_REMOTE_TESTS=1.\n')
+        process.exit(2)
+      }
+    } catch {
+      /* no .persistence.conf — the env check above is authoritative */
+    }
+  }
   const host = databaseHost()
   if (!host || LOCAL_HOSTS.has(host)) return
   console.error(`\n✘ ${scriptName} refuses to run.`)
