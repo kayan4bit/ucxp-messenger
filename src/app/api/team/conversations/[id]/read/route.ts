@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { assertSameOrigin, errorResponse } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { writeTeamConversationsFile } from '@/lib/entity-store'
 import { assertConversationMembership, requireTeamMember } from '@/lib/teams'
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -14,6 +15,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       where: { conversationId_memberId: { conversationId: id, memberId: member.id } },
       data: { lastReadAt: new Date() },
     })
+    // FILE-FIRST VAULT: the read marker lives in the mirrored conversations
+    // file too, so unread counts survive a restore. Fire-and-forget — the
+    // DB row is already authoritative for this request.
+    void writeTeamConversationsFile(team.id).catch(() => undefined)
     return NextResponse.json({ ok: true })
   } catch (err) {
     return errorResponse(err)

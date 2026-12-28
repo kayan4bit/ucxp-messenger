@@ -1,5 +1,5 @@
 // ── UCXP MESSENGER VAULT ───────────────────────────────────────
-// teams/qa-verify/conversations.jsonc · format v1 · written 2026-12-28T11:01:46.193Z
+// teams/qa-verify/conversations.jsonc · format v1 · written 2026-12-28T11:23:41.415Z
 // MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
 // E2EE ciphertext (or sealed blobs). Safe to mirror to git.
 // The digest detects tampering; hydration is create-only.
@@ -22,7 +22,7 @@
         {
           "memberId": "cmy75l2ef000wlwuzfkn11n5p",
           "joinedAt": "2026-12-28T10:48:37.876Z",
-          "lastReadAt": "2026-12-28T11:01:28.945Z"
+          "lastReadAt": "2026-12-28T11:23:41.267Z"
         }
       ],
       "messages": [
@@ -77,5 +77,5 @@
   "slug": "qa-verify",
   "teamId": "cmy75hwga0032lwfr8hmf44wy",
   "version": 1,
-  "digest": "41ae3a8085a6840908e1db9d69026dad6f9ecc8956492deb7f9119f72a6cfde4"
+  "digest": "40bc69edf3a3a5069d8f6c90eaca6674596b8b10bdfb02b7dadab411946fc4be"
 }

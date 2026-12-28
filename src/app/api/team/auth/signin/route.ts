@@ -109,6 +109,12 @@ export async function POST(req: NextRequest) {
     } else {
       await db.teamMember.update({ where: { id: member.id }, data: { lastLoginAt: new Date() } })
     }
+    // FILE-FIRST VAULT: keep lastLoginAt mirrored so restored members keep
+    // their login history. Fire-and-forget — a failed mirror never blocks
+    // a successful sign-in.
+    void import('@/lib/entity-store')
+      .then(({ writeTeamMembersFile }) => writeTeamMembersFile(team.id))
+      .catch(() => undefined)
 
     const rememberMe = body.rememberMe === true
     const { token } = await createTeamSession(
