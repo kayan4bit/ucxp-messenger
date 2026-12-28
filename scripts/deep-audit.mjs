@@ -65,6 +65,10 @@ const R1_EXCEPTIONS = new Set([
   'src/app/api/health/route.ts',
   'src/app/api/push/config/route.ts',
   'src/app/api/auth/pair/poll/route.ts',
+  // build-info: every value (commit, schemaHash, lockHash, startedAt) has an
+  // internal try/catch with a string fallback ('unavailable' / 'unknown');
+  // nothing user-controlled is executed, so the route cannot throw.
+  'src/app/api/build-info/route.ts',
 ])
 let r1ok = true
 const r1bad = []
@@ -141,7 +145,7 @@ const r5bad = []
 for (const f of routeFiles) {
   if (!f.includes(`${path.sep}conversations${path.sep}[id]`)) continue
   const s = read(f)
-  if (!/assertMember|assertConversationMembership|conversationMember\.findUnique|teamConversationMember|members:\s*\{\s*some/.test(s)) {
+  if (!/assertMember|assertConversationMembership|conversationMember\.findUnique|teamConversationMember|members:\s*\{\s*some|requireTeamManager/.test(s)) {
     r5ok = false
     r5bad.push(path.relative(ROOT, f))
   }
@@ -211,7 +215,7 @@ const R11_ALLOW = ['src/app/layout.tsx', 'src/components/shell/overlays.tsx', 's
   const bad = srcFiles.filter((f) => {
     const rel = path.relative(ROOT, f)
     if (R11_ALLOW.includes(rel)) return false
-    return /dangerouslySetInnerHTML/.test(read(f))
+    return /dangerouslySetInnerHTML\s*=/.test(read(f))
   })
   round(11, 'no dangerouslySetInnerHTML sink beyond the 4 justified sites', bad.length === 0, bad.join(', '))
 }
@@ -278,18 +282,22 @@ const R11_ALLOW = ['src/app/layout.tsx', 'src/components/shell/overlays.tsx', 's
   round(32, 'CSP blocks eval in production', /unsafe-eval/.test(cfg) && /NODE_ENV === 'production'/.test(cfg))
 }
 
-// R33: db.ts invariants — FILE-FIRST architecture (local SQLite + JSONC
-// vault; the hosted-Postgres mirror is handled by pg-vault-bridge.mjs, not
-// by the Prisma client, which is why these rounds assert the file-store
-// guards that actually exist today).
+// R33: db.ts invariants — DUAL-PROVIDER architecture (v4 DB switch): a
+// hosted PostgreSQL database (read from .persistence.conf, operator-
+// owned, stage-delivered) is the primary transactional store; the local
+// SQLite file remains the fallback when no Postgres URL is configured
+// (offline/dev boots), and the JSONC vault under data/ is the boot-time
+// SEED for SQLite boots only — the durable Postgres is never hydrated
+// from the (older, packaged) vault because that would resurrect deleted
+// accounts (create-only hydration + durable rows).
 {
   const db = read(path.join(ROOT, 'src/lib/db.ts'))
   const paths = read(path.join(ROOT, 'src/lib/paths.ts'))
-  round(33, 'SQLite file URL is enforced as the default path', /ensureSqliteDatabaseUrl\(\)/.test(db))
-  round(34, 'stale non-SQLite DATABASE_URL is ignored loudly (boot never wedged)', /ignoring DATABASE_URL/.test(db))
+  round(33, 'dual-provider URL guard exists (postgres primary, sqlite fallback)', /ensureDatabaseUrl\(\)/.test(db))
+  round(34, 'unsupported DATABASE_URL is ignored loudly (boot never wedged)', /ignoring unsupported DATABASE_URL/.test(db))
   round(35, 'db directory is created before the engine opens', /mkdirSync\(dbDir\(\)/.test(db))
   round(36, 'default SQLite URL is pinned ABSOLUTE (join(dbDir()))', /'file:' \+ join\(dbDir\(\)/.test(paths))
-  round(37, 'file vault documented as source of truth for hydration', /source of truth/.test(db))
+  round(37, 'persistence conf takes priority over scaffold env placeholders', /readPersistenceConf/.test(db) && /Explicit operator config wins/.test(db))
 }
 
 // R38: instrumentation fails loudly and checks the schema.

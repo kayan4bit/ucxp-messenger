@@ -1,4 +1,4 @@
-// Walk-by guard v3 decision-logic test (no camera, no mediapipe).
+// Walk-by guard v4 decision-logic test (no camera, no mediapipe).
 // Drives the guard's evaluate() with synthetic detections while
 // faking Date.now, verifying the scenarios that matter:
 //   A. user moves freely in seat          → NEVER veiled
@@ -9,6 +9,9 @@
 //   F. cold start (slow detector warmup) → user registered, NEVER veiled
 //   G. seat loss on fast movement        → seat inherited, NEVER veiled
 //   H. activity fast-track adoption      → veil lifts in ~1.5 s not 4 s
+//   I. v4 ACTIVE SOLO EXEMPTION          → typing return NEVER veils at all
+//   J. one stray input event             → NOT a burst — normal probation
+//   K. two faces while typing            → still veiled (exemption is solo-only)
 // Run: npx tsx tests/walkby-guard-logic.ts
 import { walkByGuard } from '../src/lib/privacy/walk-by-guard'
 import type { DetectedFace } from '../src/lib/privacy/face-engine'
@@ -32,6 +35,7 @@ const g = walkByGuard as unknown as {
   seatAt: number
   lastUserActivity: number
   clearSince: number
+  activityEvents: number[]
 }
 
 function reset(): void {
@@ -48,6 +52,7 @@ function reset(): void {
   g.seatBox = null
   g.seatAt = 0
   g.lastUserActivity = 0
+  g.activityEvents = []
 }
 
 function face(box: { x: number; y: number; w: number; h: number }): DetectedFace {
@@ -177,7 +182,7 @@ for (let i = 0; i < 16; i++) poll([]) // away past grace — seat dies
 poll([face(CORNER)]) // return, streak 1
 poll([face(CORNER)]) // streak 2 → veiled (far from dead seat)
 check('H1 veiled before fast-track', g.state === 'veiled')
-g.lastUserActivity = fakeNow // user is at the keyboard
+g.lastUserActivity = fakeNow // user is at the keyboard (ONE event — not a burst)
 let ht = 0
 do {
   poll([face(CORNER)])
@@ -185,6 +190,54 @@ do {
 } while (g.state === 'veiled' && ht < 5000)
 check('H2 veil lifted fast (active user)', g.state === 'watching', `t=${ht}ms state=${g.state}`)
 check('H3 fast-track healed within ~1.5-2 s', ht <= 1800, `took ${ht}ms`)
+
+console.log('I. v4 ACTIVE SOLO EXEMPTION — user returns typing → NEVER veiled at all')
+reset()
+poll([face(CENTER)]) // resident registered
+for (let i = 0; i < 16; i++) poll([]) // away past grace — seat dies
+// the user comes back to the keyboard and is TYPING (burst of events)
+g.activityEvents = [fakeNow - 400, fakeNow - 200, fakeNow - 80]
+g.lastUserActivity = fakeNow - 80
+poll([face(CORNER)]) // streak 1 — no veil (debounce)
+check('I1 first sighting does not veil', g.state === 'watching', `state=${g.state}`)
+poll([face(CORNER)]) // streak 2 + burst → seat re-locked INSTANTLY
+check('I2 NEVER veiled while typing alone', g.state === 'watching', `state=${g.state}`)
+check('I3 seat re-locked by exemption', g.residents.size === 1, `residents=${g.residents.size}`)
+poll([face(CORNER)])
+poll([face(CORNER)])
+check('I4 stays watching', g.state === 'watching')
+
+console.log('J. One stray input event is NOT a burst — normal probation applies')
+reset()
+poll([face(CENTER)]) // resident registered
+for (let i = 0; i < 16; i++) poll([]) // away past grace — seat dies
+g.activityEvents = [fakeNow - 100] // single stray click
+poll([face(CORNER)]) // streak 1
+poll([face(CORNER)]) // streak 2, no burst → ordinary bystander path
+check('J1 veiled without a typing burst', g.state === 'veiled', `state=${g.state}`)
+check('J2 no instant seat', g.residents.size === 0, `residents=${g.residents.size}`)
+// user starts typing for real → veil must lift immediately via exemption
+for (let i = 0; i < 3; i++) g.activityEvents.push(fakeNow - i * 120)
+poll([face(CORNER)])
+check('J3 burst lifts the veil instantly', g.state === 'watching', `state=${g.state}`)
+check('J4 seat adopted after burst', g.residents.size === 1, `residents=${g.residents.size}`)
+
+console.log('K. Two faces while typing — exemption is SOLO-ONLY, still veiled')
+reset()
+for (let i = 0; i < 7; i++) poll([face(CENTER)]) // user seated + resident
+// user typing, but a stranger is behind them (2 faces)
+g.activityEvents = [fakeNow - 300, fakeNow - 150, fakeNow - 50]
+g.lastUserActivity = fakeNow - 50
+poll([face(CENTER), face(CORNER)]) // streak 1
+poll([face(CENTER), face(CORNER)]) // streak 2 → veil (solo exemption must NOT fire)
+check('K1 veiled with a bystander present even while typing', g.state === 'veiled', `state=${g.state}`)
+poll([face(CENTER), face(CORNER)])
+check('K2 veil persists while stranger stays', g.state === 'veiled')
+// stranger leaves → settle window lifts it
+poll([face(CENTER)], 1100)
+poll([face(CENTER)], 1100)
+poll([face(CENTER)], 1100)
+check('K3 veil lifted after stranger left', g.state === 'watching')
 
 console.log('')
 if (failures === 0) {

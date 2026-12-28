@@ -23,6 +23,61 @@
 
 import type { SoundId } from '@/lib/contracts'
 
+// ── REAL sample engine (/sounds/real/*.mp3) ────────────────
+// A shipped pack of warm, studio-tuned recordings (additive-synthesis
+// masters rendered offline). Decoded once into AudioBuffers and cached.
+// If the network or decode fails we fall back to the synth twin below —
+// audio is best-effort and must never break a call flow.
+
+const REAL_SAMPLES: Record<string, { path: string; loopMs: number; fallback: SoundId }> = {
+  'real-ping': { path: '/sounds/real/ping.mp3', loopMs: 700, fallback: 'glyph' },
+  'real-chime': { path: '/sounds/real/chime.mp3', loopMs: 1300, fallback: 'doto' },
+  'real-ring': { path: '/sounds/real/ring.mp3', loopMs: 2100, fallback: 'redalert' },
+  'real-alarm': { path: '/sounds/real/alarm.mp3', loopMs: 1400, fallback: 'redalert' },
+  'real-pop': { path: '/sounds/real/pop.mp3', loopMs: 250, fallback: 'dot-pulse' },
+  'real-swoosh': { path: '/sounds/real/swoosh.mp3', loopMs: 600, fallback: 'cylon' },
+}
+
+const realBufferCache = new Map<string, AudioBuffer | null>()
+
+async function loadRealBuffer(id: string): Promise<AudioBuffer | null> {
+  if (realBufferCache.has(id)) return realBufferCache.get(id) ?? null
+  const spec = REAL_SAMPLES[id]
+  if (!spec) return null
+  const ac = ensureAudioCtx()
+  if (!ac) return null
+  try {
+    const res = await fetch(spec.path, { cache: 'force-cache' })
+    if (!res.ok) throw new Error(String(res.status))
+    const buf = await ac.decodeAudioData(await res.arrayBuffer())
+    realBufferCache.set(id, buf)
+    return buf
+  } catch {
+    realBufferCache.set(id, null) // negative cache — don't retry every play
+    return null
+  }
+}
+
+function playRealBuffer(buf: AudioBuffer, volume: number): void {
+  const ac = ensureAudioCtx()
+  if (!ac) return
+  try {
+    const src = ac.createBufferSource()
+    src.buffer = buf
+    const g = ac.createGain()
+    g.gain.value = MASTER_VOLUME * Math.max(0, Math.min(1, volume))
+    src.connect(g)
+    g.connect(ac.destination)
+    src.start()
+  } catch {
+    // best-effort
+  }
+}
+
+function isRealSound(id: SoundId): boolean {
+  return typeof id === 'string' && id.startsWith('real-')
+}
+
 // ── AudioContext lifecycle ─────────────────────────────────
 
 let ctx: AudioContext | null = null
@@ -184,9 +239,13 @@ function vibratoPad(ac: AudioContext, dest: AudioNode, at: number, dur: number, 
 /**
  * Recipe duration + suggested ring loop period (ms) per sound.
  * LOOP = recipe duration + breathing gap, used by startRingtone().
+ * Only the SYNTH family lives here — 'real-*' samples are handled by the
+ * buffer engine above, 'none' is silence and 'custom' is the user upload.
  */
+type SynthSoundId = Exclude<SoundId, 'none' | 'custom' | keyof typeof REAL_SAMPLES>
+
 const RECIPES: Record<
-  Exclude<SoundId, 'none' | 'custom'>,
+  SynthSoundId,
   { dur: number; loop: number; play: (ac: AudioContext, out: GainNode) => void }
 > = {
   // soft two-tone blip — the default notification ping
@@ -460,6 +519,13 @@ export function playSound(id: SoundId, opts?: { volume?: number }): void {
     playCustomBuffer(opts?.volume ?? 0.9)
     return
   }
+  if (isRealSound(id)) {
+    void loadRealBuffer(id).then((buf) => {
+      if (buf) playRealBuffer(buf, opts?.volume ?? 0.9)
+      else playSound(REAL_SAMPLES[id]?.fallback ?? 'glyph', opts)
+    })
+    return
+  }
   const ac = ensureAudioCtx()
   if (!ac) return
   const recipe = RECIPES[id]
@@ -476,6 +542,54 @@ export function playSound(id: SoundId, opts?: { volume?: number }): void {
 export function startRingtone(id: SoundId, opts?: { volume?: number }): () => void {
   if (!id || id === 'none') return () => {}
   if (id === 'custom') return startCustomRingtoneLoop(opts?.volume ?? 0.8)
+  // REAL pack: gapless native looping of the decoded buffer.
+  if (isRealSound(id)) {
+    const spec = REAL_SAMPLES[id]
+    let stopped = false
+    let stopBuffer: (() => void) | null = null
+    void loadRealBuffer(id).then((buf) => {
+      if (stopped) return
+      if (!buf) {
+        stopBuffer = startRingtone(spec?.fallback ?? 'redalert', opts)
+        return
+      }
+      const ac = ensureAudioCtx()
+      if (!ac) return
+      try {
+        const src = ac.createBufferSource()
+        src.buffer = buf
+        src.loop = true
+        const g = ac.createGain()
+        g.gain.value = MASTER_VOLUME * Math.max(0, Math.min(1, opts?.volume ?? 0.8))
+        src.connect(g)
+        g.connect(ac.destination)
+        src.start()
+        stopBuffer = () => {
+          try {
+            src.stop()
+          } catch {
+            // already stopped
+          }
+          try {
+            src.disconnect()
+          } catch {
+            // ignore
+          }
+          try {
+            g.disconnect()
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // fall through silent — audio is best-effort
+      }
+    })
+    return () => {
+      stopped = true
+      stopBuffer?.()
+    }
+  }
   const recipe = RECIPES[id]
   if (!recipe) return () => {}
   let stopped = false
@@ -495,14 +609,20 @@ export function startRingtone(id: SoundId, opts?: { volume?: number }): () => vo
 /** UI picker catalog — labels in ndot uppercase style. */
 export const SOUND_CATALOG: Array<{ id: SoundId; label: string; blurb: string }> = [
   { id: 'none', label: 'SILENT', blurb: 'No sound at all — pure quiet mode.' },
-  { id: 'glyph', label: 'GLYPH', blurb: 'Soft two-tone blip. The default signal.' },
-  { id: 'dot-pulse', label: 'DOT PULSE', blurb: 'Short 2 kHz ticks — dot-matrix clocking.' },
-  { id: 'redalert', label: 'RED ALERT', blurb: 'Urgent 3× square bursts. The red UI alarm.' },
-  { id: 'ghost', label: 'GHOST', blurb: 'Low airy sine pad with slow vibrato.' },
-  { id: 'doto', label: 'DOTO', blurb: 'Playful five-step arpeggio.' },
-  { id: 'cipher', label: 'CIPHER', blurb: 'Rapid 16-step tick pattern.' },
-  { id: 'heartbeat', label: 'HEARTBEAT', blurb: 'Two thump pairs at sub-bass.' },
-  { id: 'cylon', label: 'CYLON', blurb: 'Scanning LFO sweep — the red eye.' },
+  { id: 'real-ping', label: 'REAL PING', blurb: 'Recorded-style glass blip — warm, soft, unmistakable. Default.' },
+  { id: 'real-chime', label: 'REAL CHIME', blurb: 'Three ascending bell tones — success and join sparkle.' },
+  { id: 'real-ring', label: 'REAL RING', blurb: 'Classic double-burst telephone ring for incoming calls.' },
+  { id: 'real-alarm', label: 'REAL ALARM', blurb: 'Urgent smoothed two-tone pulse — the attention grabber.' },
+  { id: 'real-pop', label: 'REAL POP', blurb: 'Tiny sub-pop — sent-message tick and UI taps.' },
+  { id: 'real-swoosh', label: 'REAL SWOOSH', blurb: 'Airy filtered sweep — transitions and reveals.' },
+  { id: 'glyph', label: 'GLYPH', blurb: 'Synth two-tone blip — the zero-asset classic.' },
+  { id: 'dot-pulse', label: 'DOT PULSE', blurb: 'Short 2 kHz synth ticks — dot-matrix clocking.' },
+  { id: 'redalert', label: 'RED ALERT', blurb: 'Urgent 3× synth square bursts. The red UI alarm.' },
+  { id: 'ghost', label: 'GHOST', blurb: 'Low airy synth pad with slow vibrato.' },
+  { id: 'doto', label: 'DOTO', blurb: 'Playful five-step synth arpeggio.' },
+  { id: 'cipher', label: 'CIPHER', blurb: 'Rapid 16-step synth tick pattern.' },
+  { id: 'heartbeat', label: 'HEARTBEAT', blurb: 'Two sub-bass thump pairs.' },
+  { id: 'cylon', label: 'CYLON', blurb: 'Scanning synth sweep — the red eye.' },
   { id: 'custom', label: 'CUSTOM', blurb: 'Your uploaded audio — decoded + looped by the Web Audio API, stored only on this device.' },
 ]
 

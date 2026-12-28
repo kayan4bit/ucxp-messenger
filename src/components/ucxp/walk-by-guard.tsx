@@ -224,6 +224,9 @@ export function WalkByGuardLayer() {
                 IF THIS IS JUST YOU, STAY IN FRAME — YOUR SEAT RE-LOCKS IN A FEW SECONDS
               </div>
             )}
+            <div className="text-[10px] text-white/40">
+              TIP — SIMPLY START TYPING: YOUR SEAT RE-LOCKS INSTANTLY
+            </div>
           </div>
         </div>
       ) : null}

@@ -23,26 +23,37 @@ export async function register(): Promise<void> {
     console.error('[AT-REST] key source check failed:', err)
   }
 
-  // Deploys start with a fresh SQLite file on a new host. A missing table
+  // SQLite hosts start with a fresh file on a new boot: a missing table
   // is repaired IN-PROCESS from the embedded from-empty DDL (generated from
   // prisma/schema.prisma by scripts/gen-db-bootstrap.mjs) and then verified
-  // again. If that fails, /api/health reports 503 (schema: error) rather
-  // than killing the process: a dead container hides the reason behind a
-  // platform 412.
-  try {
-    await db.$queryRaw`SELECT "id" FROM "User" LIMIT 0`
-  } catch {
+  // again. The remote PostgreSQL store is schema-managed (prisma db push /
+  // migrate deploy) and never needs embedded DDL — attempting it would just
+  // throw Postgres syntax errors, so the bootstrap is SQLite-only now.
+  const { databaseProvider } = await import('@/lib/db')
+  if (databaseProvider() === 'postgres') {
     try {
-      const { BOOTSTRAP_STATEMENTS } = await import('@/lib/db-bootstrap')
-      for (const stmt of BOOTSTRAP_STATEMENTS) {
-        await db.$executeRawUnsafe(stmt)
-      }
-      console.log('[DATABASE] embedded bootstrap DDL applied to the empty SQLite file')
-    } catch (bootErr) {
+      await db.$queryRaw`SELECT "id" FROM "User" LIMIT 0`
+    } catch {
       console.error(
-        '[DATABASE] schema bootstrap failed — data routes will 503 until the schema exists.',
-        bootErr instanceof Error ? bootErr.name : '',
+        '[DATABASE] PostgreSQL schema is missing — run `prisma db push` (or set UCXP_AUTO_MIGRATE=1) before serving data routes.',
       )
+    }
+  } else {
+    try {
+      await db.$queryRaw`SELECT "id" FROM "User" LIMIT 0`
+    } catch {
+      try {
+        const { BOOTSTRAP_STATEMENTS } = await import('@/lib/db-bootstrap')
+        for (const stmt of BOOTSTRAP_STATEMENTS) {
+          await db.$executeRawUnsafe(stmt)
+        }
+        console.log('[DATABASE] embedded bootstrap DDL applied to the empty SQLite file')
+      } catch (bootErr) {
+        console.error(
+          '[DATABASE] schema bootstrap failed — data routes will 503 until the schema exists.',
+          bootErr instanceof Error ? bootErr.name : '',
+        )
+      }
     }
   }
 
@@ -60,11 +71,18 @@ export async function register(): Promise<void> {
   } catch (err) {
     console.error('[VAULT] boot wiring failed:', err)
   }
-  try {
-    const { hydrateFromDisk } = await import('@/lib/entity-store')
-    await hydrateFromDisk()
-  } catch (err) {
-    console.error('[ENTITY-STORE] boot hook failed:', err)
+  // FILE-FIRST HYDRATION (SQLite only): a fresh SQLite file rebuilds its rows
+  // from the JSONC vault on boot. The hosted PostgreSQL store is DURABLE —
+  // its rows already survive redeploys — so re-creating rows from the (older,
+  // packaged) vault there would resurrect accounts and teams that were
+  // deleted on the live site. Hydrate only when the local file is the store.
+  if (databaseProvider() !== 'postgres') {
+    try {
+      const { hydrateFromDisk } = await import('@/lib/entity-store')
+      await hydrateFromDisk()
+    } catch (err) {
+      console.error('[ENTITY-STORE] boot hook failed:', err)
+    }
   }
   // BOOT TEAM PURGE — slugs in BOOT_PURGE_TEAM_SLUGS (see team-purge.ts)
   // are deleted at every boot, AFTER hydration. Runs after hydration on

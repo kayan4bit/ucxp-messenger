@@ -148,3 +148,12 @@ ucxp-source.zip
 # PUBLIC on GitHub (raw.githubusercontent 200 OK). It is now untracked,
 # ignored, and scrubbed from history. The credential must be rotated.
 POSTGRES-CONNECTION.txt
+.android-sdk/
+.gradle-home/
+android/app/src/main/assets/
+android/.gradle/
+android/local.properties
+www/
+ucxp-release.keystore
+*.apk.idsig
+.jdk/

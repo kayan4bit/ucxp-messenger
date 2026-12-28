@@ -1,6 +1,7 @@
 import { PrismaClient, Prisma } from '@prisma/client'
-import { defaultDatabaseUrl, dbDir } from '@/lib/paths'
-import { mkdirSync } from 'node:fs'
+import { defaultDatabaseUrl, dbDir, projectRoot } from '@/lib/paths'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
@@ -8,28 +9,82 @@ const globalForPrisma = globalThis as unknown as {
 }
 
 // ─────────────────────────────────────────────────────────────
-// FILE-FIRST DATABASE — local SQLite, zero external services.
+// DATABASE — remote PostgreSQL (primary) or local SQLite (fallback).
 //
-// This deployment deliberately dropped Supabase/PostgreSQL. The database
-// is a plain file under <root>/db/custom.db and the durable, redeploy-proof
-// copy of every entity lives in the JSONC vault under <root>/data/
-// (entity-store hydration rebuilds this DB from the vault on boot).
+// This deployment runs on a hosted PostgreSQL database (Prisma
+// Postgres) configured through DATABASE_URL: every account, team
+// and conversation lives in the remote database and survives any
+// host loss or redeploy — no volume, no bridge, no snapshot restore.
+// The JSONC vault under data/ remains the boot-time seed source:
+// entity-store hydration rebuilds any missing rows from it.
 //
-// Some hosts (sandbox scaffolds, CI images) export a placeholder
-// DATABASE_URL into the environment before Next.js starts, and Next never
-// overrides existing variables. If whatever is set is not a SQLite file
-// URL, it is REPLACED with the local default — a postgres:// leftover must
-// never wedge the boot again; the file vault is the source of truth.
+// If DATABASE_URL is missing (or holds a placeholder left over from
+// a scaffold/CI image), the local SQLite file store is used instead
+// so the app still boots somewhere writable.
 // ─────────────────────────────────────────────────────────────
 
-function ensureSqliteDatabaseUrl(): void {
+/** Which database engine DATABASE_URL points at. */
+export function databaseProvider(): 'sqlite' | 'postgres' {
+  const raw = process.env.DATABASE_URL?.trim() ?? ''
+  if (/^postgres(?:ql)?:\/\//.test(raw)) return 'postgres'
+  return 'sqlite'
+}
+
+function isSupportedUrl(raw: string | undefined): boolean {
+  return !!raw && (/^file:/.test(raw) || /^postgres(?:ql)?:\/\//.test(raw))
+}
+
+/**
+ * The operator's explicit database choice, written by hand into
+ * <root>/.persistence.conf (gitignored; the deploy stage ships it).
+ * A DATABASE_URL (or legacy UCXP_PG_URL) found there takes priority over
+ * anything the host exported into the environment — scaffold images inject
+ * placeholder values (a bare `postgres`, or a local file path) and Next.js
+ * never overrides an existing process.env entry, so without this read the
+ * real remote store would be unreachable on exactly the hosts that need
+ * it. Returns null when the file is absent or holds no usable URL.
+ */
+function readPersistenceConf(): string | null {
+  // Test-harness escape hatch: UCXP_LOCAL_DB=1 skips the remote store so
+  // suites can run against a disposable local SQLite (tests/_guard.mjs
+  // refuses to create data in a remote database — this is the switch that
+  // makes such a local run possible on a machine whose .persistence.conf
+  // points at production).
+  if (process.env.UCXP_LOCAL_DB === '1') return null
+  const candidates = [
+    join(projectRoot(), '.persistence.conf'),
+    join(process.env.UCXP_PROJECT_ROOT || projectRoot(), '.persistence.conf'),
+  ]
+  for (const file of candidates) {
+    let text: string
+    try {
+      text = readFileSync(file, 'utf8')
+    } catch {
+      continue
+    }
+    for (const line of text.split(/\r?\n/)) {
+      const match = line.match(/^\s*(?:DATABASE_URL|UCXP_PG_URL)\s*=\s*['"]?([^'"\s]+)['"]?\s*$/)
+      if (match && isSupportedUrl(match[1])) return match[1]
+    }
+  }
+  return null
+}
+
+function ensureDatabaseUrl(): void {
+  const fromConf = readPersistenceConf()
+  if (fromConf) {
+    // Explicit operator config wins over scaffold-exported placeholders.
+    process.env.DATABASE_URL = fromConf
+    return
+  }
   const raw = process.env.DATABASE_URL?.trim()
-  if (raw && /^file:/.test(raw)) return
+  if (isSupportedUrl(raw)) return
   if (raw) {
-    // Loud, once: a non-SQLite URL (e.g. a stale postgres:// from an old
-    // deployment) is deliberately ignored in favour of the local file.
+    // Loud, once: a placeholder URL (scaffold leftovers, e.g. a bare
+    // `postgres` host without credentials) is deliberately ignored in
+    // favour of the local file store.
     console.error(
-      `[DATABASE] ignoring DATABASE_URL="${raw.slice(0, 8)}…" — this deployment runs on the local SQLite file store`,
+      `[DATABASE] ignoring unsupported DATABASE_URL="${raw.slice(0, 8)}…" — falling back to the local SQLite file store`,
     )
   }
   try {
@@ -39,7 +94,7 @@ function ensureSqliteDatabaseUrl(): void {
   }
   process.env.DATABASE_URL = defaultDatabaseUrl()
 }
-ensureSqliteDatabaseUrl()
+ensureDatabaseUrl()
 
 function createClient(): PrismaClient {
   const options: Prisma.PrismaClientOptions =
@@ -53,13 +108,17 @@ function client(): PrismaClient {
   return globalForPrisma.prisma
 }
 
-/** 503 for every data route when the file store cannot be used.
+/** 503 for every data route when no usable store is configured.
  *  Callers translate this through `errorResponse`, so the client gets a
  *  readable reason instead of a bare 500 INTERNAL ERROR. */
 export class DatabaseUnavailable extends Error {
   readonly status = 503
   constructor() {
-    super('DATABASE UNAVAILABLE — the local SQLite store is not readable/writable')
+    super(
+      databaseProvider() === 'postgres'
+        ? 'DATABASE UNAVAILABLE — the remote PostgreSQL store is not reachable'
+        : 'DATABASE UNAVAILABLE — the local SQLite store is not readable/writable',
+    )
   }
 }
 
@@ -67,9 +126,9 @@ export function assertDatabaseConfigured(): void {
   if (!isDatabaseConfigured()) throw new DatabaseUnavailable()
 }
 
-/** True once a SQLite file URL is configured for this process. */
+/** True once a supported database URL (SQLite file or PostgreSQL) is configured. */
 export function isDatabaseConfigured(): boolean {
-  return /^file:/.test(process.env.DATABASE_URL ?? '')
+  return isSupportedUrl(process.env.DATABASE_URL?.trim())
 }
 
 /** Reuse one Prisma client across Next.js route bundles and hot reloads. */
@@ -82,35 +141,45 @@ export const db: PrismaClient = new Proxy({} as PrismaClient, {
 })
 
 /**
- * Connect and harden SQLite before boot hooks or API queries run.
- * WAL + NORMAL sync give crash-safe writes with real read/write
+ * Connect and harden the store before boot hooks or API queries run.
+ *
+ * SQLite: WAL + NORMAL sync give crash-safe writes with real read/write
  * concurrency (dev server + realtime relay hit the same file), and a
  * busy_timeout stops a checkpoint collision from surfacing as an
- * SQLITE_BUSY 500. A failure degrades instead of killing the boot:
- * the reason goes to the log, /api/health reports 503, and data routes
- * fail closed per request. The cached promise is reset so a later
- * caller can retry instead of being poisoned forever.
+ * SQLITE_BUSY 500.
+ *
+ * PostgreSQL: connectivity is verified with SELECT 1 (TLS comes from the
+ * URL's sslmode; the remote pool manages everything else).
+ *
+ * A failure degrades instead of killing the boot: the reason goes to
+ * the log, /api/health reports 503, and data routes fail closed per
+ * request. The cached promise is reset so a later caller can retry
+ * instead of being poisoned forever.
  */
 export function ensureDatabaseReady(): Promise<void> {
   if (!globalForPrisma.prismaReady) {
     globalForPrisma.prismaReady = (async () => {
       if (!isDatabaseConfigured()) {
-        console.error('[DATABASE] no SQLite file URL — booting in degraded mode')
+        console.error('[DATABASE] no database URL — booting in degraded mode')
         return
       }
       try {
         await db.$connect()
-        // journal_mode returns a row; the rest are pragma sets.
-        await db.$queryRawUnsafe(`PRAGMA journal_mode=WAL;`)
-        await db.$queryRawUnsafe(`PRAGMA synchronous=NORMAL;`)
-        await db.$queryRawUnsafe(`PRAGMA foreign_keys=ON;`)
-        await db.$queryRawUnsafe(`PRAGMA busy_timeout=5000;`)
+        if (databaseProvider() === 'sqlite') {
+          // journal_mode returns a row; the rest are pragma sets.
+          await db.$queryRawUnsafe(`PRAGMA journal_mode=WAL;`)
+          await db.$queryRawUnsafe(`PRAGMA synchronous=NORMAL;`)
+          await db.$queryRawUnsafe(`PRAGMA foreign_keys=ON;`)
+          await db.$queryRawUnsafe(`PRAGMA busy_timeout=5000;`)
+        }
         await db.$queryRawUnsafe(`SELECT 1;`)
         return
       } catch (err) {
         globalForPrisma.prismaReady = undefined
         console.error(
-          '[DATABASE] SQLite open failed — booting in degraded mode:',
+          databaseProvider() === 'postgres'
+            ? '[DATABASE] PostgreSQL connect failed — booting in degraded mode:'
+            : '[DATABASE] SQLite open failed — booting in degraded mode:',
           err instanceof Error ? err.name : 'UnknownError',
         )
       }

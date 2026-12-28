@@ -3530,7 +3530,7 @@ async function postAuthInit(set: SetState, get: GetState) {
           const hidden = typeof document !== 'undefined' && document.hidden
           if (!(gecko && hidden)) {
             notifyIncomingMessage(
-              (settings?.notificationSound ?? 'glyph') as SoundId,
+              (settings?.notificationSound ?? 'real-ping') as SoundId,
               {
                 backgroundOnly: isActive && typeof document !== 'undefined' && !document.hidden,
               },

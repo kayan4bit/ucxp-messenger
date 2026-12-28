@@ -1345,3 +1345,56 @@ Work Log:
   re-supply it; deploying without it would wipe live-only accounts (the
   one outcome finish-deploy.sh exists to prevent). Code pushed to GitHub;
   stage prepared so the live flip is one secret + one command.
+
+## SESSION 2026-12-28 — POSTGRES-PRIMARY SWITCH + WALK-BY GUARD v4 + v4 EFFECTS PACK + REDEPLOY
+
+- OWNER SUPPLIED THE PRISMA POSTGRES URL (db.prisma.io). The database
+  architecture flipped from file-first SQLite + vault mirror to
+  HOSTED POSTGRESQL PRIMARY:
+  • prisma/schema.prisma: provider sqlite → postgresql; db push applied
+    (the bridge's vault_objects table — 257 rows, freshest live data —
+    was restored INTO data/ first, then seeded into the new relational
+    schema: 3 users, 1 team, 3 convs, 11 msgs; the dropped table is
+    superseded by the real schema).
+  • src/lib/db.ts: dual-provider guard — .persistence.conf (DATABASE_URL)
+    takes priority over scaffold-exported env placeholders (the sandbox
+    exports a file: URL that Next would never override); postgres URLs
+    are accepted, PRAGMA hardening is SQLite-only, UCXP_LOCAL_DB=1 is the
+    test-harness escape hatch. databaseProvider() exported.
+  • instrumentation: SQLite DDL bootstrap + create-only vault hydration
+    are SQLite-only now (hydrating a durable Postgres from the packaged
+    vault would resurrect deleted accounts); health route reports the
+    real engine + information_schema probe for Postgres.
+  • bridge daemons (instrumentation.node / serve.mjs) refuse to spawn when
+    the primary store is already Postgres (vault_objects is gone — the old
+    config check would have crash-looped them); start-zcode-sites.sh flow
+    re-verified (sources .persistence.conf → DATABASE_URL exported →
+    custom-server children inherit).
+- WALK-BY GUARD v4 (the "it blocks ME" fix): ACTIVE SOLO EXEMPTION — the
+  only face in frame plus a sustained input burst (≥2 events/3 s) is the
+  operator and is never veiled; re-locks its seat at streak-2. Plus a
+  12 s camera-permission timeout (fail-visible instead of parking in
+  'starting') and cold-start window 12→18 s. Quiet sitters keep the
+  honest 1.5–4 s probation with countdown + new "start typing" hint.
+  Logic suite extended A–K (walkby-guard-logic.ts): ALL PASS, including
+  burst-required, solo-only and two-faces-still-veiled guarantees.
+- v4 EFFECTS PACK (globals.css): sheen sweep (rows, auth submit), hover
+  lift, stagger entrances (conversation list, settings sections), send
+  button breathe while armed, unread badge pop, gradient shimmer heading,
+  focus glow, shimmer skeleton, pulse dot — all prefers-reduced-motion safe.
+- DEEP AUDIT: 6 failures triaged to stale rules after the switch —
+  R1 build-info exception (all fallthroughs return string fallbacks),
+  R5 requireTeamManager added to the accepted authorization patterns,
+  R11 matches dangerouslySetInnerHTML= (the markdown-lite hit was a
+  comment), R33/34/37 rewritten for the dual-provider doctrine. 89/89.
+  lint 0 errors · tsc clean · production build green.
+- E2E against the REMOTE store: register → session → /api/auth/me 200
+  (live-register-probe), login verify, then the probe account deleted
+  (ledger tombstone chain verified ok) and the vault tree reverted.
+- DEPLOY HYGIENE FIX: the stage had shipped .git (310 MB), skills/,
+  upload/ (sandbox files — privacy) and the local SQLite db/ — the
+  Turbopack tracing dragged workspace dirs in. next.config.ts excludes
+  extended + prepare-stage.sh strips them explicitly; the Prisma WASM
+  sqlite engine exclusion was flipped to keep postgresql (dialect reality).
+- DEPLOYED: finish-deploy flow with .persistence.conf staged; live site
+  now runs on the remote PostgreSQL primary (verify below).

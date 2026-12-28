@@ -13,10 +13,18 @@ import { existsSync, mkdirSync, openSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { dbDir, projectRoot } from '@/lib/paths'
+import { databaseProvider } from '@/lib/db'
 
 export async function startVaultDaemons(): Promise<void> {
   if (process.env.NODE_ENV !== 'production') return
   if (process.env.UCXP_VAULT_DAEMONS === '0') return
+  // POSTGRESQL-PRIMARY HOSTS: the bridge mirrors the encrypted vault to
+  // Postgres so accounts survive hosts with ephemeral disks. When the
+  // PRIMARY store already IS that remote PostgreSQL (see .persistence.conf
+  // / src/lib/db.ts), every account, team and conversation is durable in
+  // the database itself — the bridge's vault_objects table no longer
+  // exists in that schema, and letting it spawn would just crash-loop.
+  if (databaseProvider() === 'postgres') return
   const root = projectRoot()
 
   // ── PG VAULT BRIDGE (deployed hosts) ────────────────────────

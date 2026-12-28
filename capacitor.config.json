@@ -4,12 +4,13 @@
   "webDir": "www",
   "bundledWebRuntime": false,
   "server": {
-    "url": "https://ucxpmessenger.space-z.ai",
+    "url": "https://ucxpmessenger-67kj.zai-ai.site",
     "cleartext": false,
     "androidScheme": "https"
   },
   "android": {
     "allowMixedContent": false,
     "webContentsDebuggingEnabled": false
-  }
+  },
+  "backgroundColor": "#0b0b10"
 }

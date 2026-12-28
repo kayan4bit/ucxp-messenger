@@ -17,8 +17,8 @@ export interface ErJWK {
 export const DEFAULT_SETTINGS: UserSettings = {
   theme: 'light', // base mode (light | dark) — the 42-theme registry layers on top
   themeId: 'silk', // id in the theme registry (see src/lib/themes.ts) — the owner's design language
-  ringtone: 'redalert', // incoming call ringtone (Web Audio synth ids)
-  notificationSound: 'glyph', // message notification sound id
+  ringtone: 'real-ring', // incoming call ringtone (real sample pack; synth ids remain)
+  notificationSound: 'real-ping', // message notification sound id (real sample pack)
   backgroundAlerts: true, // desktop notifications + sound when tab hidden
   ipShield: true, // privacy mode: hide emails, relay-only call transport, no IP logging
   callQuality: '1080p', // default WebRTC call profile (720p | 1080p | 2160p)
@@ -970,11 +970,20 @@ export interface ModerationReportResponse {
 }
 
 // ── Web Audio sound registry ids ─────────────────────────────
-// Synthesized at runtime with the Web Audio API — zero audio assets shipped.
+// Two families:
+//   'real-*'  — REAL recorded-style samples shipped from /sounds/real/*.mp3
+//               (warm additive-synthesis masters, studio-tuned). Default pack.
+//   (bare ids) — synthesized at runtime with the Web Audio API — zero assets.
 // 'custom' = a user-uploaded ringtone (decoded with the Web Audio API,
 // persisted locally on the device — never uploaded to any server).
 export type SoundId =
   | 'none'
+  | 'real-ping'
+  | 'real-chime'
+  | 'real-ring'
+  | 'real-alarm'
+  | 'real-pop'
+  | 'real-swoosh'
   | 'glyph'
   | 'dot-pulse'
   | 'redalert'

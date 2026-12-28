@@ -59,10 +59,14 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   // The standalone bundle is uploaded to single-port hosts, so its size is a
-  // deploy risk, not just an aesthetic one. Two things bloat it for no
+  // deploy risk, not just an aesthetic one. Three things bloat it for no
   // runtime benefit: Prisma ships WASM engines for every database dialect
-  // (we only ever speak SQLite) and the tracer drags the repository's
-  // docs/tests into the image. Dropping both halves the artifact.
+  // (the deployed store is PostgreSQL; other dialects never run), the
+  // tracer drags repository docs/tests into the image, and the workspace
+  // carries non-app directories that must never ship (.git history, the
+  // agent skills tree, sandbox uploads, the local fallback SQLite db,
+  // binary assets). Dropping all of them shrinks the artifact to what the
+  // server actually needs.
   outputFileTracingExcludes: {
     "*": [
       "docs/**",
@@ -73,7 +77,13 @@ const nextConfig: NextConfig = {
       "AUDIT_PROGRESS.md",
       "HANDOFF-PROMPT.md",
       "DEPLOY-HP-MICROSERVER.md",
-      "node_modules/@prisma/client/runtime/query_engine_bg.sqlite*",
+      ".git/**",
+      ".zcode-site/**",
+      "skills/**",
+      "upload/**",
+      "db/**",
+      "examples/**",
+      "binary-assets/**",
       "node_modules/@prisma/client/runtime/query_engine_bg.mysql*",
       "node_modules/@prisma/client/runtime/query_engine_bg.sqlserver*",
       "node_modules/@prisma/client/runtime/query_engine_bg.cockroachdb*",

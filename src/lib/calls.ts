@@ -32,6 +32,7 @@ import { useErkama } from '@/lib/store'
 import { recordCallLog, type CallLogOutcome } from '@/lib/call-log'
 import { playSound, startRingtone, vibratePattern, primeNotifications } from '@/lib/sound'
 import { notifyIncomingCall, pushCallRing } from '@/lib/notify'
+import { nativeIncomingCall, nativeCallStarted, nativeCallEnded } from '@/lib/native-bridge'
 import {
   rtCallHangup,
   rtCallInvite,
@@ -477,7 +478,7 @@ function dbg(...args: unknown[]) {
 function settings(): { ringtone: SoundId; ipShield: boolean; backgroundAlerts: boolean } {
   const s = useErkama.getState().me?.settings
   return {
-    ringtone: (s?.ringtone as SoundId) ?? 'redalert',
+    ringtone: (s?.ringtone as SoundId) ?? 'real-ring',
     ipShield: s?.ipShield !== false,
     backgroundAlerts: s?.backgroundAlerts !== false,
   }
@@ -713,6 +714,7 @@ function detachCallAnonymizer(): void {
 function resetIdle(): void {
   stopRingAndTimers()
   teardownMedia()
+  nativeCallEnded() // APK shell: stop the foreground call service + wake locks
   useCall.setState({
     phase: 'idle',
     callId: null,
@@ -1407,9 +1409,9 @@ export const useCall = create<CallStoreState>()((set, get) => ({
       callKind: kind,
       ringSeconds: 75,
     })
-    playSound('glyph', { volume: 0.5 })
-    // Outgoing ring cadence (redalert loop) until someone joins.
-    stopRinging = startRingtone('redalert', { volume: 0.45 })
+    playSound('real-pop', { volume: 0.5 })
+    // Outgoing ring cadence (real telephone ring loop) until someone joins.
+    stopRinging = startRingtone('real-ring', { volume: 0.45 })
     // Prime desktop notifications on this user gesture so FUTURE incoming
     // calls can alert when the tab is hidden.
     void primeNotifications()
@@ -1485,6 +1487,7 @@ export const useCall = create<CallStoreState>()((set, get) => ({
       muted: !local.mic,
       error: null,
     })
+    nativeCallStarted()
 
     rtCallJoin(st.callId)
     // Announce our media state to everyone in the conversation.
@@ -1879,6 +1882,8 @@ rtOnCallEvent({
       fromDisplayName: displayName,
       error: null,
     })
+    // APK shell: light the screen + full-screen-intent call alert (lock-screen safe).
+    nativeIncomingCall(displayName, p.kind)
 
     // ROSTER SYNC — the ring may reference a conversation this device has
     // not loaded yet (fresh login; the chat was created after our boot).
@@ -1965,6 +1970,7 @@ rtOnCallEvent({
       // First participant answered — the call goes LIVE.
       stopRingAndTimers()
       useCall.setState({ phase: 'live', startedAt: Date.now() })
+      nativeCallStarted()
       ensurePeer(p.userId, roster[p.userId])
       playSound('doto', { volume: 0.6 })
       vibratePattern('join')

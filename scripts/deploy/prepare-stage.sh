@@ -12,6 +12,25 @@ mkdir -p .zcode-site/stage
 cp -r .next/standalone/. .zcode-site/stage/
 rm -f .zcode-site/stage/dev.log
 rm -f .zcode-site/stage/.env
+# NEVER-SHIP STRIP (belt & braces — the tracing excludes cover these too,
+# but the package check is the last line of defense):
+#   .git/    — repo history (≈300 MB; build-info falls back to UCXP_GIT_SHA)
+#   skills/  — agent tooling that happens to live in the workspace
+#   upload/  — sandbox uploads (PRIVACY: nothing here may ever ship)
+#   db/      — the local fallback SQLite (Postgres is primary; a fresh
+#              container bootstraps its own file if it ever falls back)
+rm -rf .zcode-site/stage/.git .zcode-site/stage/skills .zcode-site/stage/upload
+if [ -d .zcode-site/stage/db ]; then
+  find .zcode-site/stage/db -mindepth 1 -delete 2>/dev/null || true
+fi
+# Durable PostgreSQL store: the operator's .persistence.conf (gitignored)
+# carries DATABASE_URL for the remote Prisma Postgres. src/lib/db.ts reads
+# it at boot — it must ride along so the deployed site reaches the database.
+if [ -f .persistence.conf ]; then
+  cp .persistence.conf .zcode-site/stage/.persistence.conf
+  chmod 600 .zcode-site/stage/.persistence.conf
+  echo "   .persistence.conf staged (remote PostgreSQL store)"
+fi
 
 echo "» 2/6 trim below the 200 MB package limit"
 (cd .zcode-site/stage/node_modules/@prisma/client/runtime 2>/dev/null && \
@@ -44,4 +63,8 @@ echo "» 6/6 source archive for the owner-only release download route"
 node scripts/make-release-zip.mjs && cp ucxp-source.zip .zcode-site/stage/
 
 echo "» stage ready: $(du -sh .zcode-site/stage | cut -f1), $(find .zcode-site/stage -type f | wc -l) files"
-echo "» MISSING for deploy: .persistence.conf (owner must re-supply UCXP_PG_URL)"
+if [ -f .zcode-site/stage/.persistence.conf ]; then
+  echo "» .persistence.conf staged — remote PostgreSQL store configured"
+else
+  echo "» WARNING: no .persistence.conf — the stage will boot on local SQLite (non-durable)"
+fi

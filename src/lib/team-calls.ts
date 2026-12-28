@@ -24,6 +24,7 @@ import type {
 import { candidatePassesShield, sanitizeCandidate } from '@/lib/calls'
 import { recordCallLog, type CallLogOutcome } from '@/lib/call-log'
 import { playSound, startRingtone, vibratePattern, primeNotifications } from '@/lib/sound'
+import { nativeIncomingCall, nativeCallStarted, nativeCallEnded } from '@/lib/native-bridge'
 import type { CallAnonymizerHandle, CallPrivacyStats } from '@/lib/privacy/call-anonymizer'
 import { io, type Socket } from 'socket.io-client'
 
@@ -332,6 +333,7 @@ function teardownMedia(): void {
 function resetIdle(): void {
   stopRingAndTimers()
   teardownMedia()
+  nativeCallEnded() // APK shell: stop the foreground call service + wake locks
   useTeamCall.setState({
     phase: 'idle',
     callId: null,
@@ -826,9 +828,11 @@ export const useTeamCall = create<TeamCallState>()((set, get) => ({
         fromDisplayName: nameFor(p.fromUserId, p.fromDisplayName ?? 'MEMBER'),
         error: null,
       })
-      stopRinging = startRingtone('redalert')
+      stopRinging = startRingtone('real-ring')
       vibratePattern('ring')
       void primeNotifications()
+      // APK shell: light the screen + full-screen-intent call alert (lock-screen safe).
+      nativeIncomingCall(nameFor(p.fromUserId, p.fromDisplayName ?? 'MEMBER'), 'video')
 
       // PRE-WARM media while ringing so ACCEPT is instant.
       void (async () => {
@@ -874,6 +878,7 @@ export const useTeamCall = create<TeamCallState>()((set, get) => ({
       if (st.phase === 'ringing-out') {
         stopRingAndTimers()
         set({ phase: 'live', startedAt: Date.now() })
+        nativeCallStarted()
         ensurePeer(p.userId)
         playSound('doto', { volume: 0.6 })
         vibratePattern('join')
@@ -1060,8 +1065,8 @@ export const useTeamCall = create<TeamCallState>()((set, get) => ({
       credentials: 'same-origin',
       body: JSON.stringify({ conversationId, callId, callKind: kind, ringSeconds: 75 }),
     }).catch(() => undefined)
-    playSound('glyph', { volume: 0.5 })
-    stopRinging = startRingtone('redalert', { volume: 0.45 })
+    playSound('real-pop', { volume: 0.5 })
+    stopRinging = startRingtone('real-ring', { volume: 0.45 })
     void primeNotifications()
     noAnswerTimer = setTimeout(() => {
       const cur = get()
@@ -1119,6 +1124,7 @@ export const useTeamCall = create<TeamCallState>()((set, get) => ({
       muted: !local.mic,
       error: null,
     })
+    nativeCallStarted()
     emitJoin(st.callId)
     emitState(st.callId, local.mic, local.cam, local.screen)
     for (const uid of Object.keys(roster)) {

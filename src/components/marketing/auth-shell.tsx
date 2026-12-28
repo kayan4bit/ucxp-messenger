@@ -93,7 +93,7 @@ export function AuthShell({
             <span className={s.brandTag}>{copy.label}</span>
           </Link>
 
-          <h1 className={s.asideTitle}>{copy.title}</h1>
+          <h1 className={`${s.asideTitle} erk-grad-text`}>{copy.title}</h1>
           <p className={s.asideLead}>{copy.lead}</p>
           <p className={s.doorNote} data-kind={kind}>
             {isTeam ? (
@@ -195,7 +195,11 @@ export function AuthSubmit({
   children: ReactNode
 }) {
   return (
-    <button type="submit" className={`${s.submit} ${kind === 'team' ? s.submitTeam : ''}`} disabled={busy}>
+    <button
+      type="submit"
+      className={`${s.submit} ${kind === 'team' ? s.submitTeam : ''} erk-sheen erk-focus-glow`}
+      disabled={busy}
+    >
       {children}
       <ArrowRight strokeWidth={2.2} />
     </button>

@@ -178,7 +178,7 @@ export default function ConversationList({
         ))}
       </div>
 
-      <div className="ucxp-rows ucxp-scroll">
+      <div className="ucxp-rows ucxp-scroll erk-stagger">
         {filter === 'saved' ? (
           <SavedMessages />
         ) : rows.length === 0 ? (
@@ -306,7 +306,7 @@ function ConversationRow({
     >
     <button
       type="button"
-      className={`ucxp-row ${active ? 'is-active' : ''}`}
+      className={`ucxp-row erk-sheen ${active ? 'is-active' : ''}`}
       onClick={onOpen}
       aria-current={active ? 'true' : undefined}
     >

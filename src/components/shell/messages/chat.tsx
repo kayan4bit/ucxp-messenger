@@ -1197,7 +1197,7 @@ function Composer({
 
           <button
             type="button"
-            className="ucxp-send"
+            className={`ucxp-send erk-focus-glow${draft.trim() && !busy ? ' erk-armed' : ''}`}
             onClick={() => void send()}
             disabled={!draft.trim() || busy}
             aria-label={t('chat.send')}

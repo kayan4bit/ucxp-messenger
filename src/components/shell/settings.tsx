@@ -1137,7 +1137,7 @@ function SettingsBody({
     accent === (me?.accent ?? DEFAULT_ACCENT)
 
   return (
-    <>
+    <div className="erk-stagger">
       {/* ═══════════ PROFILE ═══════════ */}
       <section>
         <div className="ucxp-eyebrow is-muted">{t('settings.profile')}</div>
@@ -1988,6 +1988,6 @@ function SettingsBody({
       <p style={{ fontSize: 12.5, color: 'var(--faint)', textAlign: 'center', letterSpacing: '0.06em' }}>
         {t('brand.creditsSoft')}
       </p>
-    </>
+    </div>
   )
 }

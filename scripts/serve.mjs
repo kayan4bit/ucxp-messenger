@@ -18,7 +18,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, mkdirSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, readFileSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
@@ -101,12 +101,24 @@ try {
 }
 
 // ── PG VAULT BRIDGE — Postgres durability connector ──────────
-// When .persistence.conf (or UCXP_PG_URL) is present, the bridge restores
-// the whole vault FROM Postgres before the app boots (a redeploy starts
-// with every account in place), then runs as a child that mirrors vault
-// writes back to Postgres in seconds.
+// When .persistence.conf carries a UCXP_PG_URL entry (or UCXP_PG_URL is
+// exported), the bridge restores the whole vault FROM Postgres before the
+// app boots (a redeploy starts with every account in place), then runs as a
+// child that mirrors vault writes back to Postgres in seconds.
+// NOTE: .persistence.conf may also carry DATABASE_URL for the PostgreSQL-
+// PRIMARY deployment (see src/lib/db.ts) — that is NOT a bridge config;
+// running the bridge for it would just idle-exit and restart-loop.
 const pgBridgeEntry = path.join(root, 'scripts', 'pg-vault-bridge.mjs')
-const pgBridgeConfigured = !!process.env.UCXP_PG_URL || existsSync(path.join(root, '.persistence.conf'))
+function pgBridgeConfiguredFn() {
+  if (process.env.UCXP_PG_URL) return true
+  try {
+    const text = readFileSync(path.join(root, '.persistence.conf'), 'utf8')
+    return /^\s*UCXP_PG_URL\s*=/m.test(text)
+  } catch {
+    return false
+  }
+}
+const pgBridgeConfigured = pgBridgeConfiguredFn()
 const pgBridgeEnv = {
   ...process.env,
   UCXP_VAULT_DIR: process.env.UCXP_VAULT_DIR || path.join(storageRoot, 'data'),
