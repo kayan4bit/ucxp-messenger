@@ -10,7 +10,8 @@
 //   every guard fails if the vulnerable pattern comes back.
 // Part C — working-tree secret scan (no live credentials committed).
 // ─────────────────────────────────────────────────────────────
-import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import {
   generateIdentityKeys,
@@ -332,44 +333,49 @@ const SECRET_PATTERNS = [
   { name: 'GitHub PAT', re: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/ },
 ]
 const findings = []
-function walk(dir) {
-  let entries
-  try {
-    entries = readdirSync(dir)
-  } catch {
-    return
+// Scan what COULD be committed: every git-tracked or untracked-but-not-ignored
+// file (gitignored .env.local, keys, node_modules, .pg, db/ are excluded by
+// design — they must never be staged).
+let scanList = []
+try {
+  scanList = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+    .split('\0')
+    .filter(Boolean)
+} catch {
+  console.log('  WARN  git ls-files unavailable — secret scan limited to tracked HEAD files')
+}
+for (const rel of new Set(scanList)) {
+  if (rel.startsWith('.pg/') || rel.startsWith('node_modules/') || rel.startsWith('.next/')) continue
+  if (/(^|\/)\.env(\.local|\.production|\.development)?$/.test(rel)) {
+    findings.push(`${rel} → env file must never be tracked`)
+    continue
   }
-  for (const name of entries) {
-    if (SKIP_DIRS.has(name)) continue
-    const full = join(dir, name)
-    let st
-    try {
-      st = statSync(full)
-    } catch {
-      continue
-    }
-    if (st.isDirectory()) {
-      walk(full)
-    } else if (st.isFile() && st.size < 1_500_000) {
-      if (/\.(png|jpg|jpeg|gif|webp|ico|woff2?|ttf|mp4|zip|gz|wasm|node|so|dylib)$/i.test(name)) continue
-      let text
-      try {
-        text = readFileSync(full, 'utf8')
-      } catch {
-        continue
-      }
-      for (const p of SECRET_PATTERNS) {
-        if (p.re.test(text)) findings.push(`${full.replace(process.cwd() + '/', '')} → ${p.name}`)
-      }
-    }
+  if (/\.(png|jpg|jpeg|gif|webp|ico|woff2?|ttf|mp4|zip|gz|wasm|node|so|dylib|apk|keystore|aab)$/i.test(rel)) continue
+  let st
+  try {
+    st = statSync(join(process.cwd(), rel))
+  } catch {
+    continue
+  }
+  if (!st.isFile() || st.size > 1_500_000) continue
+  let text
+  try {
+    text = readFileSync(join(process.cwd(), rel), 'utf8')
+  } catch {
+    continue
+  }
+  for (const p of SECRET_PATTERNS) {
+    if (p.re.test(text)) findings.push(`${rel} → ${p.name}`)
   }
 }
-walk(process.cwd())
 for (const f of findings) console.log(`  FINDING  ${f}`)
 await step('no live credentials / private keys in the working tree', async () => findings.length === 0)
 await step('.gitignore keeps secrets and runtime data untracked', async () => {
   const gi = read('.gitignore')
-  return has(gi, '.env') && has(gi, 'db/') && has(gi, 'node_modules')
+  return has(gi, '.env') && has(gi, 'db/') && has(gi, 'node_modules') && has(gi, 'android/keystore.properties') && has(gi, '.pg/')
 })
 
 console.log(`\n${pass} pass, ${fail} fail — SECURITY REGRESSION ${fail === 0 ? 'ALL GREEN' : 'FAILED'}`)

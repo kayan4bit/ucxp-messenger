@@ -26,10 +26,10 @@ if (schemaProvider() !== 'postgresql') {
 }
 
 const { PrismaClient } = await import('@prisma/client')
-const { PrismaPg } = await import('@prisma/adapter-pg').catch(() => {
-  console.log('SKIP rls-policies: @prisma/adapter-pg is not installed')
-  process.exit(0)
-})
+// The runtime (src/lib/db.ts) uses Prisma's native engine today. Use the pg
+// driver adapter when it is installed, otherwise run against native Prisma so
+// the RLS suite always executes against a real PostgreSQL database.
+const { PrismaPg } = await import('@prisma/adapter-pg').catch(() => ({}))
 
 
 // Same connection strategy as the production runtime (src/lib/db.ts):
@@ -58,16 +58,19 @@ function buildPrisma() {
       // no bundled CA in this checkout — fall back to whatever sslmode says
     }
   }
-  const adapter = new PrismaPg({
-    host,
-    port: Number(url.port || 5432),
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
-    database: decodeURIComponent(url.pathname.replace(/^\//, '') || 'postgres'),
-    ssl,
-    connectionTimeoutMillis: 15_000,
-  })
-  return new PrismaClient({ adapter })
+  if (PrismaPg) {
+    const adapter = new PrismaPg({
+      host,
+      port: Number(url.port || 5432),
+      user: decodeURIComponent(url.username),
+      password: decodeURIComponent(url.password),
+      database: decodeURIComponent(url.pathname.replace(/^\//, '') || 'postgres'),
+      ssl,
+      connectionTimeoutMillis: 15_000,
+    })
+    return new PrismaClient({ adapter })
+  }
+  return new PrismaClient({ datasourceUrl: raw })
 }
 
 const prisma = buildPrisma()

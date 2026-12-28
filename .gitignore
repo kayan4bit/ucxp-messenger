@@ -162,3 +162,6 @@ android/keystore.properties
 android/keystore.properties
 # abandoned half-written experiment (references non-existent models)
 attic/
+
+# local Postgres runtime/data (cron artifact — never commit binaries or DB data)
+.pg/
