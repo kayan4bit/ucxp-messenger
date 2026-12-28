@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # apk-build.sh — one-command signed release APK for UCXP Messenger.
 # Wraps the Capacitor android project: regenerates web assets, syncs,
-# and runs gradlew assembleRelease with the repo-local Android SDK.
+# and runs gradlew assembleRelease with the repo-local Android toolchain.
 set -e
 cd "$(dirname "$0")/.."
 

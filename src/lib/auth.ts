@@ -409,7 +409,7 @@ export function errorResponse(err: unknown): NextResponse {
 
 const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE'])
 
-/** Strip a default port so "ucxpmessenger.space-z.ai:443" === "ucxpmessenger.space-z.ai". */
+/** Strip a default port so "ucxpmessenger-67kj.zai-ai.site:443" === "ucxpmessenger-67kj.zai-ai.site". */
 function normalizeHost(raw: string): string {
   const h = raw.trim().toLowerCase()
   if (h.endsWith(':443') || h.endsWith(':80')) return h.slice(0, h.lastIndexOf(':'))

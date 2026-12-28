@@ -14,7 +14,6 @@ Write WAVs to public/sounds/real-src/ and mp3s to public/sounds/real/.
 """
 import math
 import os
-import struct
 import subprocess
 import wave
 

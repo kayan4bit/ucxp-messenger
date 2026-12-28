@@ -147,7 +147,7 @@ def main():
         print(f"  {sid}: {length}s")
 
     parts.append(card(os.path.join(BUILD, "99-outro.mp4"), CARD_OUTRO,
-                      "UCXP MESSENGER", "ucxpmessenger.space-z.ai",
+                      "UCXP MESSENGER", "ucxpmessenger-67kj.zai-ai.site",
                       "Personal and team workspaces — isolated by design"))
 
     listing = os.path.join(BUILD, "final.txt")

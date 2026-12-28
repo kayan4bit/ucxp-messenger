@@ -5,7 +5,7 @@ import './globals.css'
 export const metadata: Metadata = {
   // Hosts differ (Space, Render, Railway, self-hosted), and canonical/OG URLs
   // must follow the host that is actually serving. UCXP_PUBLIC_ORIGIN wins.
-  metadataBase: new URL(process.env.UCXP_PUBLIC_ORIGIN || 'https://ucxpmessenger.space-z.ai'),
+  metadataBase: new URL(process.env.UCXP_PUBLIC_ORIGIN || 'https://ucxpmessenger-67kj.zai-ai.site'),
   title: 'UCXP MESSENGER BY KAYAN ERKAMA — Zero-Trust E2EE Chat',
   description:
     'UCXP MESSENGER: a zero-trust, end-to-end encrypted messenger. Made by the UCXP PROJECT and GHOST PROJECT — Kayan Erkama.',

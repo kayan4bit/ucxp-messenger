@@ -21,7 +21,7 @@ const GIPHY_API = 'https://api.giphy.com/v1'
 const GIPHY_KEY = process.env.GIF_GIPHY_KEY || 'Gc7131jiJuvI7IdN0HZ1D7nh0ow5BU6g'
 const COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
 const UA =
-  'UCXPMessenger/1.0 (https://ucxpmessenger.space-z.ai; E2EE client GIF proxy) fetch'
+  'UCXPMessenger/1.0 (https://ucxpmessenger-67kj.zai-ai.site; E2EE client GIF proxy) fetch'
 
 const FETCH_TIMEOUT = 9000
 const CACHE_TTL_MS = 10 * 60 * 1000

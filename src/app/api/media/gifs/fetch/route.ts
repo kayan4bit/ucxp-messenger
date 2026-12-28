@@ -14,7 +14,7 @@ import { requireUser, errorResponse, HttpError, checkRate } from '@/lib/auth'
 export const dynamic = 'force-dynamic'
 
 const UA =
-  'UCXPMessenger/1.0 (https://ucxpmessenger.space-z.ai; E2EE client GIF proxy) fetch'
+  'UCXPMessenger/1.0 (https://ucxpmessenger-67kj.zai-ai.site; E2EE client GIF proxy) fetch'
 
 // Strict host allowlist (GIPHY media CDN + Wikimedia upload clusters).
 const ALLOWED_HOSTS = new Set([

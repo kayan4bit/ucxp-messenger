@@ -33,4 +33,4 @@ Disallow: /signin
 Disallow: /signup
 Disallow: /team/
 
-Sitemap: https://ucxpmessenger.space-z.ai/sitemap.xml
+Sitemap: https://ucxpmessenger-67kj.zai-ai.site/sitemap.xml
