@@ -15,7 +15,7 @@ Next server on 3000 and the socket.io relay (`mini-services/erkama-realtime`) on
 ## Commands
 
 ```bash
-npm run dev                    # Next dev server
+npm run dev                    # dev server AND the :3005 realtime relay (bun) — use this, NOT bare `next dev` (bare = "message delay": nothing arrives live)
 npm run build && PORT=7860 npm start   # production, single port
 npx tsc --noEmit               # typecheck (must stay clean)
 npm run db:push                # apply prisma/schema.prisma to the local SQLite file
