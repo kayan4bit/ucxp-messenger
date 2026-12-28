@@ -1,0 +1,25 @@
+// ── UCXP MESSENGER VAULT ───────────────────────────────────────
+// groups/cmy7ktt2n0012rlfoub3skpkn.jsonc · format v2 · written 2026-12-28T17:54:32.767Z
+// MESSAGE CONTENT IS NEVER PLAINTEXT HERE: bodies are client-side
+// E2EE ciphertext (or sealed blobs). Safe to mirror to git.
+// The digest detects tampering; hydration is create-only.
+// ───────────────────────────────────────────────────────────────
+{
+  "avatar": null,
+  "groupId": "cmy7ktt2n0012rlfoub3skpkn",
+  "isPublic": false,
+  "keyEpoch": 2,
+  "keyVersion": 0,
+  "kind": "group",
+  "members": [
+    {
+      "userId": "cmy7ktg41000mrlfo71dbgcre",
+      "role": "OWNER",
+      "joinedAt": "2026-12-28T17:54:15.791Z"
+    }
+  ],
+  "messages": [],
+  "name": "Revoke test",
+  "version": 2,
+  "digest": "2ee51d698c05c3adfa1620770e9483032c861f7a523f1d560b3eae864095b04c"
+}
