@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { HttpError, assertBoundedBody, assertSameOrigin, errorResponse } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { writeTeamConversationsFile } from '@/lib/entity-store'
 import { logTeamAudit, requireTeamManager } from '@/lib/teams'
 
 async function assertChannel(teamId: string, conversationId: string) {
@@ -50,6 +51,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       'CHANNEL_MEMBER_ADDED',
       `${target.username} → ${conversation.name}`,
     )
+    // FILE-FIRST VAULT: mirror the membership change so a restore keeps it
+    // (the conversations file carries per-channel member rows).
+    await writeTeamConversationsFile(team.id)
     return NextResponse.json({ ok: true })
   } catch (err) {
     return errorResponse(err)
@@ -74,6 +78,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       'CHANNEL_MEMBER_REMOVED',
       `${memberId} ← ${conversation.name}`,
     )
+    // FILE-FIRST VAULT: keep the mirrored membership in lockstep.
+    await writeTeamConversationsFile(team.id)
     return NextResponse.json({ removed: true })
   } catch (err) {
     return errorResponse(err)

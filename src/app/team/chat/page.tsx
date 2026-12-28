@@ -68,6 +68,11 @@ export default function TeamChatPage() {
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [newChannel, setNewChannel] = useState('')
+  // ── CHANNEL MANAGEMENT (manager) — rename / archive / delete ──
+  const [manageOpen, setManageOpen] = useState(false)
+  const [renameValue, setRenameValue] = useState('')
+  const [channelBusy, setChannelBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   // ── presence + in-channel search ──
   const [typing, setTyping] = useState<TeamTypingDTO[]>([])
   const [search, setSearch] = useState('')
@@ -530,6 +535,69 @@ export default function TeamChatPage() {
     }
   }
 
+  // ── CHANNEL MANAGEMENT (manager) — rename / archive / delete ──
+  // Every mutation refreshes the channel list from the API and keeps the
+  // selection stable; deleting the ACTIVE channel falls back to the first
+  // remaining channel (or none).
+  const refreshChannels = useCallback(async () => {
+    const list = await teamApi.conversations()
+    setConversations(list.conversations)
+    return list.conversations
+  }, [])
+
+  const renameChannel = async () => {
+    if (!activeId || !activeConversation) return
+    const name = renameValue.trim()
+    if (!name || name === activeConversation.name) return
+    setChannelBusy(true)
+    setError(null)
+    try {
+      await teamApi.updateConversation(activeId, { name })
+      await refreshChannels()
+      setNotice(t('team.channelRenamed', { name }))
+      setRenameValue('')
+    } catch (err) {
+      setError(err instanceof TeamApiError ? err.message : t('team.channelUpdateFailed'))
+    } finally {
+      setChannelBusy(false)
+    }
+  }
+
+  const toggleArchiveChannel = async () => {
+    if (!activeId || !activeConversation) return
+    setChannelBusy(true)
+    setError(null)
+    try {
+      await teamApi.updateConversation(activeId, { archived: !activeConversation.archived })
+      await refreshChannels()
+      setNotice(
+        activeConversation.archived ? t('team.channelUnarchived') : t('team.channelArchived'),
+      )
+    } catch (err) {
+      setError(err instanceof TeamApiError ? err.message : t('team.channelUpdateFailed'))
+    } finally {
+      setChannelBusy(false)
+    }
+  }
+
+  const deleteChannel = async () => {
+    if (!activeId) return
+    setChannelBusy(true)
+    setError(null)
+    try {
+      await teamApi.deleteConversation(activeId)
+      const remaining = await refreshChannels()
+      setActiveId(remaining[0]?.id ?? null)
+      setNotice(t('team.channelDeleted'))
+      setManageOpen(false)
+      setConfirmDelete(false)
+    } catch (err) {
+      setError(err instanceof TeamApiError ? err.message : t('team.channelDeleteFailed'))
+    } finally {
+      setChannelBusy(false)
+    }
+  }
+
   // Export — a .txt of the DECRYPTED thread built on this device only:
   // header block (team, channel, exported date, count), then one
   // `[time] sender: body` line per message. Bodies never opened here stay
@@ -621,7 +689,17 @@ export default function TeamChatPage() {
                           : 'text-white/50 hover:bg-white/[0.04] hover:text-white/80'
                       }`}
                     >
-                      <span className="truncate">#{conversation.name}</span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate">#{conversation.name}</span>
+                        {conversation.archived && (
+                          <span
+                            className="shrink-0 rounded-full bg-white/[0.06] px-1.5 text-[9px] font-bold uppercase tracking-wide text-white/45 ring-1 ring-white/[0.08]"
+                            title={t('team.archivedBadge')}
+                          >
+                            {t('team.archivedBadge')}
+                          </span>
+                        )}
+                      </span>
                       {conversation.unread > 0 && conversation.id !== activeId && (
                         <span
                           className="rounded-full px-1.5 text-[10px] font-bold text-white"
@@ -649,6 +727,80 @@ export default function TeamChatPage() {
                   {t('team.add')}
                 </button>
               </form>
+            )}
+            {me.role === 'MANAGER' && activeConversation && (
+              <div className="mt-3 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/[0.06]">
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between text-[12px] font-bold text-white/60 transition hover:text-white/90"
+                  onClick={() => {
+                    setManageOpen((open) => !open)
+                    setConfirmDelete(false)
+                    setRenameValue(activeConversation.name)
+                  }}
+                  aria-expanded={manageOpen}
+                >
+                  <span>{t('team.manageChannelTitle', { name: activeConversation.name })}</span>
+                  <span aria-hidden="true">{manageOpen ? '−' : '+'}</span>
+                </button>
+                {manageOpen && (
+                  <div className="mt-2.5 space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        className={inputClass}
+                        value={renameValue}
+                        onChange={(event) => setRenameValue(event.target.value)}
+                        maxLength={48}
+                        aria-label={t('team.renameChannelLabel')}
+                        placeholder={activeConversation.name}
+                      />
+                      <button
+                        type="button"
+                        className={buttonGhost}
+                        onClick={() => void renameChannel()}
+                        disabled={
+                          channelBusy ||
+                          renameValue.trim().length === 0 ||
+                          renameValue.trim() === activeConversation.name
+                        }
+                      >
+                        {t('team.rename')}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className={buttonGhost}
+                        onClick={() => void toggleArchiveChannel()}
+                        disabled={channelBusy}
+                      >
+                        {activeConversation.archived ? t('team.unarchive') : t('team.archive')}
+                      </button>
+                      {conversations.length > 1 && (
+                        confirmDelete ? (
+                          <button
+                            type="button"
+                            className="rounded-xl bg-red-500/90 px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-red-500 disabled:opacity-40"
+                            onClick={() => void deleteChannel()}
+                            disabled={channelBusy}
+                          >
+                            {t('team.deleteChannelConfirm', { name: activeConversation.name })}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="rounded-xl px-3.5 py-2 text-[12px] font-bold text-red-300/90 ring-1 ring-red-400/30 transition hover:bg-red-400/10"
+                            onClick={() => setConfirmDelete(true)}
+                          >
+                            {t('team.deleteChannel')}
+                          </button>
+                        )
+                      )}
+                    </div>
+                    <p className="text-[10.5px] text-white/35">{t('team.manageChannelHint')}</p>
+                  </div>
+                )}
+              </div>
             )}
           </Card>
 
@@ -909,6 +1061,11 @@ export default function TeamChatPage() {
               </div>
 
               <div className="mt-3 space-y-2">
+                {activeConversation?.archived && (
+                  <div className="rounded-xl bg-white/[0.04] px-3 py-2 text-[12px] font-semibold text-white/55 ring-1 ring-white/[0.08]">
+                    {t('team.channelArchivedReadonly')}
+                  </div>
+                )}
                 {replyTo && (
                   <div className="flex items-center justify-between gap-2 rounded-xl bg-[#8f74ff]/10 px-3 py-1.5 text-[11.5px] font-medium text-[#c9bcff] ring-1 ring-[#8f74ff]/20">
                     <span className="truncate">
@@ -948,11 +1105,17 @@ export default function TeamChatPage() {
                     placeholder={t('team.messageChannel', { name: activeConversation?.name ?? '' })}
                     maxLength={8000}
                     aria-label={t('team.messageLabel')}
+                    disabled={activeConversation?.archived === true}
                   />
                   <button
                     type="button"
                     className={buttonPrimary}
-                    disabled={sending || draft.trim().length === 0 || (epoch > 0 && !unlocked)}
+                    disabled={
+                      sending ||
+                      draft.trim().length === 0 ||
+                      activeConversation?.archived === true ||
+                      (epoch > 0 && !unlocked)
+                    }
                     onClick={() => void send()}
                   >
                     {sending ? t('team.sending') : t('team.send')}

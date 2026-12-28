@@ -584,10 +584,7 @@ model PrivacySetting {
   user          User     @relation("privacyOwner", fields: [userId], references: [id], onDelete: Cascade)
   // ── identity & discovery ──
   /**
-   * /**
-   * /**
-   * /**
-   * /** EVERYONE | CONTACTS | NOBODY — who can find this account in directory search.
+   * EVERYONE | CONTACTS | NOBODY — who can find this account in directory search.
    */
   searchVisible Boolean  @default(true)
   /**
@@ -618,10 +615,7 @@ model PrivacySetting {
    * Read receipts / typing already exist in UserSettings; mirrored here is NOT done — single source.
    */
   /**
-   * /**
-   * /**
-   * /**
-   * /** Client-only prefs: face-privacy defaults, EXIF policy, PII-guard policy, call fail-closed, etc. (JSON).
+   * Client-only prefs: face-privacy defaults, EXIF policy, PII-guard policy, call fail-closed, etc. (JSON).
    */
   clientPrefs   String   @default("{}")
   updatedAt     DateTime @updatedAt
@@ -740,10 +734,7 @@ model Team {
 
   // ── team-level retention & security settings (manager-controlled) ──
   /**
-   * /**
-   * /**
-   * /**
-   * /** 0 = keep forever; otherwise messages older than N days are purged.
+   * 0 = keep forever; otherwise messages older than N days are purged.
    */
   messageRetentionDays     Int     @default(0)
   /**

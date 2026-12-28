@@ -169,6 +169,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { member, team } = await requireTeamMember(req)
     const { id } = await params
     await assertConversationMembership(id, member.id, team.id)
+    // ARCHIVED channels are read-only: history stays visible (GET), but
+    // nothing new lands until the manager unarchives the channel.
+    const conv = await db.teamConversation.findUnique({
+      where: { id },
+      select: { archived: true },
+    })
+    if (conv?.archived) throw new HttpError(409, 'THIS CHANNEL IS ARCHIVED')
     if (!checkRate(`team-msg:${member.id}`, 60, 60_000)) throw new HttpError(429, 'RATE LIMITED')
     assertBoundedBody(req, 32_768)
 

@@ -135,6 +135,20 @@ export const teamApi = {
       body: JSON.stringify(body),
     }),
 
+  /** Manager: rename / re-topic / archive or unarchive a channel. */
+  updateConversation: (
+    id: string,
+    body: { name?: string; topic?: string; archived?: boolean },
+  ) =>
+    request<{ conversation: TeamConversationDTO }>(`/api/team/conversations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
+  /** Manager: delete a channel (messages + membership cascade). */
+  deleteConversation: (id: string) =>
+    request<{ deleted: boolean }>(`/api/team/conversations/${id}`, { method: 'DELETE' }),
+
   messages: (conversationId: string, limit = 100) =>
     request<{
       messages: TeamMessageDTO[]

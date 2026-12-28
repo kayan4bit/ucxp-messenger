@@ -66,6 +66,20 @@ export async function register(): Promise<void> {
   } catch (err) {
     console.error('[ENTITY-STORE] boot hook failed:', err)
   }
+  // BOOT TEAM PURGE — slugs in BOOT_PURGE_TEAM_SLUGS (see team-purge.ts)
+  // are deleted at every boot, AFTER hydration. Runs after hydration on
+  // purpose: a team on the purge list must not survive a vault restore
+  // (create-only hydration would otherwise resurrect it on every boot).
+  // This is how an owner-requested removal ("remove the ucxp team")
+  // reaches the live site with the deploy itself — the bridge then
+  // tombstones the removed vault files to Postgres automatically.
+  try {
+    const { purgeBootListedTeams } = await import('@/lib/team-purge')
+    const purged = await purgeBootListedTeams()
+    if (purged.length > 0) console.log(`[TEAM-PURGE] boot purge removed: ${purged.join(', ')}`)
+  } catch (err) {
+    console.error('[TEAM-PURGE] boot hook failed:', err)
+  }
   try {
     const { bootUploadGc } = await import('@/lib/media-gc')
     bootUploadGc()
