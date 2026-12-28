@@ -271,9 +271,13 @@ export async function registerFailedLogin(user: User): Promise<'fail' | 'lockdow
   if (count >= LOCKOUT_THRESHOLD) {
     // AUTOMATIC SHUTDOWN — revoke every live session immediately.
     await db.session.deleteMany({ where: { userId: user.id } })
+    // ISA-014: keep failedLoginCount at/above the threshold across lockdown.
+    // Resetting it to 0 granted five fresh guesses every lock expiry; the
+    // counter now only clears after a SUCCESSFUL login (login route) or a
+    // verified password reset.
     await db.user.update({
       where: { id: user.id },
-      data: { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCKOUT_MS) },
+      data: { lockedUntil: new Date(Date.now() + LOCKOUT_MS) },
     })
     logSecurityEvent(user.id, 'LOCKDOWN', `AUTO-SHUTDOWN: ${LOCKOUT_THRESHOLD} FAILED LOGINS — ALL SESSIONS REVOKED FOR 15 MIN`)
     return 'lockdown'

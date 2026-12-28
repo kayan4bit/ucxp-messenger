@@ -187,6 +187,13 @@ export async function DELETE(
 
     if (mediaId) {
       try {
+        // ISA-019: only purge the asset when no other message references it.
+        if ((await db.message.count({ where: { mediaId } })) > 0) {
+          await db.conversation.update({ where: { id }, data: { updatedAt: new Date() } })
+          await syncConversationFiles(id)
+          const res: DeleteMessageResponse = { deleted: true, mode: 'EVERYONE' }
+          return NextResponse.json(res)
+        }
         const asset = await db.mediaAsset.findUnique({ where: { id: mediaId } })
         if (asset) {
           if (asset.storagePath) {

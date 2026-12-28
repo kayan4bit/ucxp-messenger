@@ -47,6 +47,9 @@ export function DurabilityPanel() {
   const [status, setStatus] = useState<DurabilityStatusExtended | null>(null)
   const [busy, setBusy] = useState<'sync' | 'verify' | 'selftest' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [exportPw, setExportPw] = useState('')
+  const [exportTotp, setExportTotp] = useState('')
+  const [exportBusy, setExportBusy] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -70,6 +73,32 @@ export function DurabilityPanel() {
       setError(e instanceof ApiError ? e.message : 'ACTION FAILED')
     } finally {
       setBusy(null)
+    }
+  }
+
+  const downloadExport = async () => {
+    if (!exportPw) {
+      setError('PASSWORD REQUIRED TO EXPORT RECOVERY FILE')
+      return
+    }
+    setExportBusy(true)
+    setError(null)
+    try {
+      const blob = await api.durabilityExport({ password: exportPw, totp: exportTotp.trim() || undefined })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `ucxp-recovery-${format(new Date(), 'yyyyMMdd-HHmm')}.json`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      setExportPw('')
+      setExportTotp('')
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'EXPORT FAILED')
+    } finally {
+      setExportBusy(false)
     }
   }
 
@@ -117,6 +146,34 @@ export function DurabilityPanel() {
           </div>
         ) : null}
 
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="ucxp-field">
+            <span className="ucxp-field-label">PASSWORD (RECOVERY FILE EXPORT)</span>
+            <input
+              className="ucxp-input"
+              type="password"
+              autoComplete="current-password"
+              value={exportPw}
+              onChange={(e) => setExportPw(e.target.value)}
+              placeholder="CURRENT PASSWORD"
+              disabled={exportBusy}
+            />
+          </label>
+          <label className="ucxp-field">
+            <span className="ucxp-field-label">TOTP CODE (IF 2FA IS ON)</span>
+            <input
+              className="ucxp-input"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={exportTotp}
+              onChange={(e) => setExportTotp(e.target.value)}
+              placeholder="6-DIGIT CODE"
+              disabled={exportBusy}
+            />
+          </label>
+        </div>
+
         <div className="mt-4 flex flex-wrap gap-2">
           <ErkButton
             size="sm"
@@ -142,14 +199,15 @@ export function DurabilityPanel() {
           >
             <ShieldCheck size={12} aria-hidden="true" /> RUN SELF-TEST
           </ErkButton>
-          <a
-            href={api.durabilityExportUrl}
-            download
+          <ErkButton
+            size="sm"
+            variant="ghost"
+            loading={exportBusy}
+            onClick={() => void downloadExport()}
             aria-label="Download personal account recovery file"
-            className="font-ndot inline-flex h-7 items-center gap-1.5 border border-erk-line px-2.5 text-[9px] tracking-[0.12em] text-erk-dim transition-colors hover:border-erk-dim/60 hover:text-erk-fg"
           >
             <Download size={12} aria-hidden="true" /> RECOVERY FILE
-          </a>
+          </ErkButton>
         </div>
 
         {error ? (

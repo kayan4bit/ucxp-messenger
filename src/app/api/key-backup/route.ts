@@ -1,5 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { HttpError, requireUser, errorResponse, logSecurityEvent, checkRate, assertBoundedBody } from '@/lib/auth'
+import {
+  HttpError,
+  requireUser,
+  verifyPassword,
+  errorResponse,
+  logSecurityEvent,
+  checkRate,
+  assertBoundedBody,
+} from '@/lib/auth'
+import { verifyTotp } from '@/lib/totp'
+import { openAtRest } from '@/lib/at-rest'
 import { CreateKeyBackupBody, KeyBackupStatus, RotateKeysBody } from '@/lib/contracts'
 import { appendKeyTransparency } from '@/lib/auth'
 import { signalAccount } from '@/lib/account-durability'
@@ -107,6 +117,24 @@ export async function PUT(req: NextRequest) {
     assertBoundedBody(req, 4_194_304)
     const body = (await req.json().catch(() => null)) as RotateKeysBody | null
     if (!body || typeof body !== 'object') throw new HttpError(400, 'INVALID BODY')
+    // ISA-003: rotating the identity replaces the user's public keys and
+    // re-wraps every room key — a hijacked session must re-authenticate
+    // with the account password (and TOTP when enabled) first.
+    if (!me.isTest) {
+      const pw = typeof body.password === 'string' ? body.password : ''
+      if (!pw) throw new HttpError(400, 'PASSWORD REQUIRED TO ROTATE E2EE IDENTITY')
+      if (!checkRate(`keyrotate-auth:${me.id}`, 10, 15 * 60_000)) {
+        throw new HttpError(429, 'TOO MANY ATTEMPTS — TRY AGAIN LATER')
+      }
+      if (!verifyPassword(pw, me.passwordHash)) throw new HttpError(401, 'WRONG PASSWORD')
+      if (me.totpEnabled) {
+        const secret = me.totpSecret ? openAtRest(me.totpSecret) : null
+        const code = typeof body.totp === 'string' ? body.totp.trim() : ''
+        if (!secret || !code || !verifyTotp(secret, code)) {
+          throw new HttpError(401, 'TOTP CODE REQUIRED OR INVALID')
+        }
+      }
+    }
     if (!body.vaultBlob || !body.vaultSalt) throw new HttpError(400, 'INVALID VAULT')
     // (audit 6-a #10): real JWK shape required — the bare truthiness check
     // let any object through and it would be re-broadcast to the directory.
@@ -133,6 +161,13 @@ export async function PUT(req: NextRequest) {
       publicIdentityKey: canonPublicJWK(body.publicIdentityKey),
       signingPublicKey: canonPublicJWK(body.signingPublicKey),
     }
+    if (body.pqPublicKey && typeof body.pqPublicKey === 'object') {
+      const pk = (body.pqPublicKey as { pk?: unknown }).pk
+      const k = (body.pqPublicKey as { k?: unknown }).k
+      if (k === 'ml-kem-1024' && typeof pk === 'string' && pk.length > 0 && pk.length <= 4096) {
+        data.pqPubKey = JSON.stringify({ k: 'ml-kem-1024', pk })
+      }
+    }
     if (body.backupBlob && body.backupSalt) {
       data.keyBackupBlob = body.backupBlob
       data.keyBackupSalt = body.backupSalt
@@ -144,6 +179,41 @@ export async function PUT(req: NextRequest) {
 
     // Atomic-ish: rotate identity first, then rewrite every wrapped key.
     await db.user.update({ where: { id: me.id }, data })
+
+    // Key-version guards: never overwrite a newer session or another
+    // sender's wrap at the same version (split-brain protection parity
+    // with POST /api/conversations/[id]/keys).
+    const maxVersionByConv = new Map<string, number>()
+    const governanceByConv = new Map<string, boolean>()
+    for (const convId of myConvIds) {
+      const agg = await db.conversationKey.aggregate({
+        where: { conversationId: convId },
+        _max: { keyVersion: true },
+      })
+      maxVersionByConv.set(convId, agg._max.keyVersion ?? 0)
+      // ISA-008 parity: only a room governor may publish a NEW group key
+      // version. Non-governors may only replace their OWN wrap row.
+      const meta = await db.conversation.findUnique({
+        where: { id: convId },
+        select: {
+          type: true,
+          members: { orderBy: { joinedAt: 'asc' }, select: { userId: true, role: true } },
+        },
+      })
+      if (!meta) continue
+      if (meta.type !== 'GROUP') {
+        governanceByConv.set(convId, true)
+        continue
+      }
+      const mine = meta.members.find((m) => m.userId === me.id)
+      const hasGovernor = meta.members.some((m) => m.role === 'OWNER' || m.role === 'ADMIN')
+      governanceByConv.set(
+        convId,
+        hasGovernor
+          ? mine?.role === 'OWNER' || mine?.role === 'ADMIN'
+          : meta.members[0]?.userId === me.id,
+      )
+    }
 
     let stored = 0
     for (const wk of body.wrappedKeys) {
@@ -159,7 +229,35 @@ export async function PUT(req: NextRequest) {
       if ((wk.keyVersion as number) > 100_000) continue
       if (typeof wk.wrappedKey !== 'string' || !wk.wrappedKey || wk.wrappedKey.length > 4096) continue
       if (typeof wk.iv !== 'string' || !wk.iv || wk.iv.length > 64) continue
+      let pqCt: string | null = null
+      if (wk.pqCt !== undefined && wk.pqCt !== null) {
+        if (
+          typeof wk.pqCt !== 'string' ||
+          wk.pqCt.length !== 2092 ||
+          !/^[A-Za-z0-9+/=_-]+={0,2}$/.test(wk.pqCt)
+        ) {
+          continue
+        }
+        pqCt = wk.pqCt
+      }
       if (!myConvIds.has(wk.conversationId)) continue
+      const maxVersion = maxVersionByConv.get(wk.conversationId) ?? 0
+      const isGovernor = governanceByConv.get(wk.conversationId) ?? false
+      if ((wk.keyVersion as number) < maxVersion) continue
+      if ((wk.keyVersion as number) > maxVersion && !isGovernor) continue
+      if ((wk.keyVersion as number) === maxVersion) {
+        const existing = await db.conversationKey.findFirst({
+          where: {
+            conversationId: wk.conversationId,
+            forUserId: wk.forUserId,
+            keyVersion: wk.keyVersion,
+          },
+          select: { fromUserId: true },
+        })
+        // Equal-version overwrite is allowed for a governor, or for the
+        // caller's OWN row (identity self-heal). Never for someone else's.
+        if (existing && existing.fromUserId !== me.id && wk.forUserId !== me.id && !isGovernor) continue
+      }
       const member = await db.conversationMember.findFirst({
         where: { conversationId: wk.conversationId, userId: wk.forUserId },
       })
@@ -179,13 +277,19 @@ export async function PUT(req: NextRequest) {
           wrappedKey: wk.wrappedKey,
           iv: wk.iv,
           keyVersion: wk.keyVersion,
+          pqCt,
         },
         update: {
           fromUserId: me.id,
           wrappedKey: wk.wrappedKey,
           iv: wk.iv,
+          pqCt,
         },
       })
+      maxVersionByConv.set(
+        wk.conversationId,
+        Math.max(maxVersion, wk.keyVersion as number),
+      )
       stored++
     }
 

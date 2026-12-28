@@ -144,6 +144,8 @@ async function disbandGroup(conversationId: string, actorId: string): Promise<vo
   await db.conversation.delete({ where: { id: conversationId } }) // cascades members/keys/messages
   for (const mediaId of mediaIds) {
     try {
+      // ISA-019: keep assets that another surviving message still references.
+      if ((await db.message.count({ where: { mediaId } })) > 0) continue
       const asset = await db.mediaAsset.findUnique({ where: { id: mediaId } })
       if (asset) {
         if (asset.storagePath) {

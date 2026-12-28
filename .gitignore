@@ -155,5 +155,6 @@ android/.gradle/
 android/local.properties
 www/
 ucxp-release.keystore
+android/keystore.properties
 *.apk.idsig
 .jdk/

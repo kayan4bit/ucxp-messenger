@@ -8,7 +8,14 @@
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { HttpError, errorResponse, assertSameOrigin, assertBoundedBody } from '@/lib/auth'
+import {
+  HttpError,
+  errorResponse,
+  assertSameOrigin,
+  assertBoundedBody,
+  checkRate,
+  rateKeyFromRequest,
+} from '@/lib/auth'
 
 /** Mirrors the client alphabet — unambiguous (no 0/O/1/I/L). */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -42,6 +49,11 @@ function randomCode(): string {
 export async function POST(req: NextRequest) {
   try {
     assertSameOrigin(req)
+    // ISA-007: per-IP throttle so one client cannot fill the pairing queue
+    // (IP is kept only in the in-process rate bucket, never in the DB).
+    if (!checkRate(`pair-req:${rateKeyFromRequest(req)}`, 5, 10 * 60_000)) {
+      throw new HttpError(429, 'RATE LIMITED')
+    }
     assertBoundedBody(req, 4_096)
     const body = (await req.json().catch(() => null)) as PairRequestBody | null
     if (!body) throw new HttpError(400, 'INVALID BODY')

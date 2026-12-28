@@ -123,26 +123,38 @@ export async function DELETE(req: NextRequest) {
         })
       : []
 
+    // ISA-018/F4: refresh surviving peers' mirrors AFTER the User row (and
+    // my messages via cascade) is gone, so no deleted-account ciphertext is
+    // left in their JSONC mirrors.
+    const refreshMailboxes = new Set<string>()
+    const refreshGroups = new Set<string>()
+
     for (const conv of conversations) {
       if (conv.type === 'DIRECT') {
-        // The whole conversation dies with the account: messages, keys,
-        // members and referenced media assets.
+        // ISA-018: deleting my account must not destroy the peer's copy of
+        // the conversation history. Leave the conversation in place for the
+        // other member: only MY membership, wrapped keys and (via the User
+        // cascade below) MY messages are removed; the peer's messages stay.
         const members = await db.conversationMember.findMany({
           where: { conversationId: conv.id },
           select: { userId: true },
         })
         const otherIds = members.map((m) => m.userId).filter((uid) => uid !== me.id)
-        const messages = await db.message.findMany({
-          where: { conversationId: conv.id },
-          select: { mediaId: true },
+        await db.conversationMember.deleteMany({
+          where: { conversationId: conv.id, userId: me.id },
         })
-        const mediaIds = [
-          ...new Set(messages.map((m) => m.mediaId).filter((x): x is string => !!x)),
-        ]
-        await db.conversation.delete({ where: { id: conv.id } }) // cascades members/keys/messages
-        await purgeMediaAssets(mediaIds)
-        // Refresh the surviving peer's mailbox mirror (conversation gone).
-        for (const otherId of otherIds) await writeMailboxFile(otherId)
+        await db.conversationKey.deleteMany({
+          where: { conversationId: conv.id, OR: [{ forUserId: me.id }, { fromUserId: me.id }] },
+        })
+        const remaining = await db.conversationMember.count({
+          where: { conversationId: conv.id },
+        })
+        if (remaining === 0) {
+          // Nobody left in the chat — safe to remove the empty shell.
+          await db.conversation.delete({ where: { id: conv.id } })
+        }
+        // Refresh the surviving peer's mailbox mirror after deletion.
+        for (const otherId of otherIds) refreshMailboxes.add(otherId)
       } else {
         // GROUP — drop the membership + their wrapped keys, bump the epoch
         // (rotation signal for the remaining members), refresh the mirror.
@@ -163,7 +175,7 @@ export async function DELETE(req: NextRequest) {
             data: { keyEpoch: { increment: 1 }, updatedAt: new Date() },
           })
         }
-        await writeGroupFile(conv.id)
+        refreshGroups.add(conv.id)
       }
     }
 
@@ -179,7 +191,7 @@ export async function DELETE(req: NextRequest) {
       where: { OR: [{ ownerId: me.id }, { targetUserId: me.id }] },
     })
     for (const row of contactOwners) {
-      if (row.ownerId !== me.id) await writeMailboxFile(row.ownerId)
+      if (row.ownerId !== me.id) refreshMailboxes.add(row.ownerId)
     }
 
     // ── Owned media assets + in-flight uploads (with disk files) ──
@@ -223,6 +235,12 @@ export async function DELETE(req: NextRequest) {
 
     // ── The row itself (cascades anything left behind) ─────────
     await db.user.delete({ where: { id: me.id } })
+
+    // Refresh surviving peers' mirrors now that my messages are gone.
+    for (const uid of refreshMailboxes) {
+      if (uid !== me.id) await writeMailboxFile(uid)
+    }
+    for (const cid of refreshGroups) await writeGroupFile(cid)
 
     const res = NextResponse.json({ deleted: true })
     return clearSessionCookie(res, req)

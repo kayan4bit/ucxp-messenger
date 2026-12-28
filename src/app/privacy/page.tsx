@@ -29,7 +29,7 @@ export default function PrivacyPage() {
 
       <LegalSection heading="2. What we do not collect">
         <ul className="list-disc space-y-1.5 pl-5">
-          <li>No email addresses. Accounts are username-only by design.</li>
+          <li>No email is required. Accounts are username-only by design; an optional private sign-in alias may be set, but recovery works through your 24-word kit.</li>
           <li>No IP addresses, geolocation or raw browser user-agent strings in application records.</li>
           <li>No plaintext message content and no private encryption keys for personal chats.</li>
           <li>No advertising identifiers and no third-party analytics trackers.</li>
@@ -69,7 +69,7 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1.5 pl-5">
           <li>Personal messages persist until you delete them, their self-destruct timer expires, or the conversation is removed.</li>
           <li>Team messages follow the retention window and default self-destruct timer the team manager configures.</li>
-          <li>Deleting your account erases your profile, sessions, memberships and your direct conversations, and writes a deletion tombstone so the account cannot be resurrected.</li>
+          <li>Deleting your account erases your profile, sessions, group memberships, wrapped keys and your own messages and media. In direct chats the other person keeps their copy of the conversation. A deletion tombstone is written so the account cannot be resurrected.</li>
           <li>Key-transparency chain entries and ban records are retained because they contain no plaintext content and are required for integrity and abuse enforcement.</li>
         </ul>
       </LegalSection>

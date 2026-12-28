@@ -1151,16 +1151,23 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       // Old ciphertexts sealed to the previous identity keys stay
       // unreadable (that is what end-to-end encryption guarantees).
       const keys = await e2ee.generateIdentityKeys()
-      const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password)
+      // Re-provisioning also issues a fresh ML-KEM-1024 pair so the account
+      // keeps hybrid post-quantum wraps after a vault-less login.
+      const pq = pqGenerate()
+      const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password, pq)
       await api.reprovision({
         publicIdentityKey: keys.identityPubJwk,
         signingPublicKey: keys.signingPubJwk,
         vaultBlob: packed.blob,
         vaultSalt: packed.salt,
+        password,
+        pqPublicKey: pq.pub,
       })
       const freshVault: Vault = {
         identityPrivJwk: keys.identityPrivJwk,
         signingPrivJwk: keys.signingPrivJwk,
+        pqPub: pq.pub,
+        pqPriv: pq.priv,
         userId: payload.user.id,
         savedAt: Date.now(),
       }
@@ -2607,7 +2614,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   },
 
   async loadMediaUrl(msgId) {
-    const { activeId, threads } = get()
+    const { activeId, threads, me } = get()
     if (!activeId) return null
     const thread = threads[activeId]
     const cached = thread?.mediaUrls?.[msgId]
@@ -2633,7 +2640,20 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       }
       const mediaKey = await getMediaKey(set, get, conv, pinnedKv)
       if (!mediaKey) return null
-      const bytes = await e2ee.decryptBytes(mediaKey, media.iv, media.ciphertext)
+      let bytes: ArrayBuffer
+      try {
+        bytes = await e2ee.decryptBytes(mediaKey, media.iv, media.ciphertext)
+      } catch (decErr) {
+        // Legacy DIRECT media was sealed under the static-ECDH media key.
+        // Fall back to it once so old images/voice notes stay readable; new
+        // media uses the session-seed key above.
+        if (conv.type !== 'DIRECT') throw decErr
+        const peer = conv.members.find((m) => m.id !== me?.id) ?? conv.members[0]
+        const { vault } = get()
+        if (!peer || !vault) throw decErr
+        const legacyKey = await e2ee.deriveMediaKey(vault.identityPrivJwk, peer.publicIdentityKey, conv.id)
+        bytes = await e2ee.decryptBytes(legacyKey, media.iv, media.ciphertext)
+      }
       let mime = 'application/octet-stream'
       const raw = thread?.plaintext?.[msgId]
       if (raw) {
@@ -2713,8 +2733,23 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
         if (vault && me && peer) {
           try {
             await initiateX3dh(set, get, conversation.id, peer)
-          } catch {
-            /* static-root fallback — still fully ratcheted */
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : ''
+            // ISA-004: never silently fall back to a static root on a key
+            // mismatch — surface the possible MITM loudly. ISA-006: no
+            // static-root fallback for new chats at all; resolveSealState
+            // retries initiation on send.
+            if (/KEY MISMATCH/i.test(msg)) {
+              get().pushToast(
+                'error',
+                'PEER KEY CHANGED — SESSION REFUSED. COMPARE THE SAFETY CODE BEFORE CONTINUING.',
+              )
+            } else {
+              get().pushToast(
+                'error',
+                'E2EE HANDSHAKE PENDING — ASK THEM TO SIGN IN ONCE, THEN SEND AGAIN.',
+              )
+            }
           }
         }
       }
@@ -4304,18 +4339,32 @@ async function getRatchetSeedInner(
     const adopted = await adoptDirectSeed(set, get, conv)
     if (adopted) return adopted
 
-    // Deterministic static root (identical on both peers, never transmitted).
     const peer = conv.members.find((m) => m.id !== me.id) ?? conv.members[0]
     if (!peer) return null
-    const seedB64 = await e2ee.deriveRatchetSeedStatic(
-      vault.identityPrivJwk,
-      peer.publicIdentityKey,
-      conv.id,
-    )
-    const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: 0 } }
-    set({ roomKeys })
-    persistRoomKeys(get().me?.id, roomKeys)
-    return { seedB64, version: 0 }
+
+    // ISA-006: new conversations (created from 2026-12-28) NEVER use the
+    // static deterministic root. The only remaining use is read-compat for
+    // legacy v0 conversations that predate X3DH enforcement.
+    if (conv.keyVersion === 0 && new Date(conv.createdAt).getTime() < LEGACY_STATIC_ROOT_CUTOFF) {
+      const seedB64 = await e2ee.deriveRatchetSeedStatic(
+        vault.identityPrivJwk,
+        peer.publicIdentityKey,
+        conv.id,
+      )
+      const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: 0 } }
+      set({ roomKeys })
+      persistRoomKeys(get().me?.id, roomKeys)
+      return { seedB64, version: 0 }
+    }
+
+    // Fresh conversation with no session yet — initiate PQXDH/X3DH now and
+    // use the derived root. Throws (→ null) when the peer has no prekey
+    // bundle; the UI then reports NO CONTENT KEY instead of downgrading.
+    try {
+      return await initiateX3dh(set, get, conv.id, peer)
+    } catch {
+      return null
+    }
   } catch {
     return null
   }
@@ -4345,6 +4394,23 @@ async function adoptDirectSeed(
       // DOWNGRADE GUARD — never move to an OLDER session than the one this
       // device already holds (the old rows stay server-side forever).
       if (currentVersion !== undefined && k.keyVersion < currentVersion) continue
+      // ISA-006: self-recovery rows use the dual-key wrap (identity +
+      // signing). Try that first; legacy self rows fall through to KEK.
+      if (k.fromUserId === me.id) {
+        const selfSeed = await e2ee.unwrapSelfSeed(
+          k.wrappedKey,
+          k.iv,
+          vault.identityPrivJwk,
+          vault.signingPrivJwk,
+          conv.id,
+        )
+        if (selfSeed) {
+          const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: selfSeed, version: k.keyVersion } }
+          set({ roomKeys })
+          persistRoomKeys(get().me?.id, roomKeys)
+          return { seedB64: selfSeed, version: k.keyVersion }
+        }
+      }
       let fromUser = get().users[k.fromUserId]
       if (!fromUser) {
         fromUser = await api.getUser(k.fromUserId)
@@ -4454,10 +4520,27 @@ async function initiateX3dh(
   get: GetState,
   conversationId: string,
   peer: PublicUser,
-): Promise<void> {
+): Promise<{ seedB64: string; version: number }> {
   const { vault, me } = get()
-  if (!vault || !me) return
+  if (!vault || !me) throw new Error('[x3dh] NOT SIGNED IN')
   const bundle = await api.fetchPrekeys(peer.id)
+  // ISA-004: the prekey bundle MUST be bound to the peer identity keys we
+  // already know. Without this check a malicious server could substitute
+  // its own bundle (identity/signing key + prekeys) and sit in the middle.
+  if (!peer.publicIdentityKey || !peer.signingPublicKey) {
+    throw new Error('[x3dh] peer identity keys unavailable — refusing handshake')
+  }
+  let bundleMatchesPeer = false
+  try {
+    bundleMatchesPeer =
+      e2ee.canonicalJWK(bundle.identityKey) === e2ee.canonicalJWK(peer.publicIdentityKey) &&
+      e2ee.canonicalJWK(bundle.signingKey) === e2ee.canonicalJWK(peer.signingPublicKey)
+  } catch {
+    bundleMatchesPeer = false
+  }
+  if (!bundleMatchesPeer) {
+    throw new Error('[x3dh] PEER KEY MISMATCH — bundle identity differs from the directory identity')
+  }
   const sigOk = await e2ee.verifyPrekey(
     bundle.signingKey,
     peer.id,
@@ -4519,9 +4602,15 @@ async function initiateX3dh(
   // KEK whenever the peer published an ML-KEM-1024 key — the session root
   // distribution then has the same must-break-both property as groups.
   const forPeer = await e2ee.wrapBytesFor(initPayload, vault.identityPrivJwk, peer.publicIdentityKey, conversationId, peer.pqPublicKey ?? null)
-  // Recovery row → myself: the raw root, wrapped under my own identity KEK
-  // (same durability model as group session distribution).
-  const forMe = await e2ee.wrapKeyFor(root, vault.identityPrivJwk, me.publicIdentityKey ?? peer.publicIdentityKey, conversationId, vault.pqPub ?? null)
+  // Recovery row → myself: the raw root, wrapped under BOTH private keys
+  // (identity + signing, HKDF) so my own reloads can resume the session
+  // without exposing it to a static-identity-only compromise (ISA-006).
+  const forMe = await e2ee.wrapSelfSeed(
+    root,
+    vault.identityPrivJwk,
+    vault.signingPrivJwk,
+    conversationId,
+  )
   // BUGFIX (session version collision): the handshake used to be posted at
   // a hardcoded v1. Re-initiating against a conversation that ALREADY had a
   // v1 (or v0 static) session produced TWO rows claiming v1 with DIFFERENT
@@ -4533,7 +4622,7 @@ async function initiateX3dh(
   await api.postKeys(conversationId, {
     keys: [
       { forUserId: peer.id, wrappedKey: forPeer.wrappedKey, iv: forPeer.iv, keyVersion: sessionVersion, pqCt: forPeer.pqCt },
-      { forUserId: me.id, wrappedKey: forMe.wrappedKey, iv: forMe.iv, keyVersion: sessionVersion, pqCt: forMe.pqCt },
+      { forUserId: me.id, wrappedKey: forMe.wrappedKey, iv: forMe.iv, keyVersion: sessionVersion },
     ],
   })
 
@@ -4544,6 +4633,7 @@ async function initiateX3dh(
     'ok',
     pqCt ? 'PQXDH SESSION ESTABLISHED [OLM::TRIPLE-DH + ML-KEM-1024]' : 'X3DH SESSION ESTABLISHED [OLM::TRIPLE-DH]',
   )
+  return { seedB64: root, version: sessionVersion }
 }
 
 /** Media key: dedicated HKDF domain for DIRECT, group key for GROUP.
@@ -4564,10 +4654,15 @@ async function getMediaKey(
     if (conv.type === 'DIRECT') {
       const peer = conv.members.find((m) => m.id !== me.id) ?? conv.members[0]
       if (!peer) return null
-      const cacheId = `${conv.id}::media::i::${stableKeyHash(peer.publicIdentityKey)}`
+      // ISA-006: new DIRECT media is encrypted under a key derived from the
+      // CURRENT session seed (rotated on re-key), not the static identity
+      // ECDH. Legacy media still decrypts through the fallback in loadMediaUrl.
+      const seed = await getRatchetSeed(set, get, conv)
+      if (!seed) return null
+      const cacheId = `${conv.id}::media::s::v${seed.version}::${stableKeyHash(seed.seedB64)}::${stableKeyHash(peer.publicIdentityKey)}`
       const cached = keyCache[cacheId]
       if (cached) return cached
-      const key = await e2ee.deriveMediaKey(vault.identityPrivJwk, peer.publicIdentityKey, conv.id)
+      const key = await e2ee.deriveMediaKeyFromSeed(seed.seedB64, conv.id)
       set({ keyCache: { ...get().keyCache, [cacheId]: key } })
       return key
     }
@@ -4623,6 +4718,14 @@ async function getMediaKey(
  * session is rotated FIRST (GROUP: fresh room key wrapped for the roster;
  * DIRECT: directRekey) and sealing continues on the new chain. */
 const RATCHET_ROTATE_AT = e2ee.RATCHET_MAX_INDEX - 128
+/** DIRECT session re-key interval (ISA-006): bound the lifetime of any one
+ *  session seed so a later device compromise exposes at most the current
+ *  short session, not the whole conversation. GROUP rotation stays at the
+ *  ceiling because only room governors may publish new group versions. */
+const RATCHET_ROTATE_AT_DIRECT = 2048
+/** Conversations created before this instant may still use the legacy
+ *  static-static root (v0); newer conversations require X3DH/PQXDH. */
+const LEGACY_STATIC_ROOT_CUTOFF = Date.parse('2026-12-28T00:00:00Z')
 
 async function resolveSealState(
   set: SetState,
@@ -4641,7 +4744,8 @@ async function resolveSealState(
   let st = get().ratchetOut[conv.id]
   if (!st || st.seedB64 !== seed.seedB64) st = e2ee.newRatchetState(seed.seedB64)
 
-  if (st.index >= RATCHET_ROTATE_AT) {
+  const rotateAt = conv.type === 'DIRECT' ? RATCHET_ROTATE_AT_DIRECT : RATCHET_ROTATE_AT
+  if (st.index >= rotateAt) {
     let next: { seedB64: string; version: number } | null = null
     if (conv.type === 'GROUP') {
       try {

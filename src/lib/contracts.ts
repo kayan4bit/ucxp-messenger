@@ -407,6 +407,11 @@ export interface ReprovisionBody {
   signingPublicKey: ErJWK
   vaultBlob: string
   vaultSalt: string
+  /** ISA-003: re-authentication — login password (and TOTP if enabled). */
+  password: string
+  totp?: string
+  /** Optional ML-KEM-1024 public key generated with the new identity. */
+  pqPublicKey?: { k: string; pk: string } | null
 }
 
 export interface ProfilePatchBody {
@@ -816,7 +821,14 @@ export interface RotateKeysBody {
     wrappedKey: string
     iv: string
     keyVersion: number
+    /** ML-KEM-1024 ciphertext when the member has a PQ public key. */
+    pqCt?: string
   }>
+  /** ISA-003: re-authentication — current login password (and TOTP if enabled). */
+  password: string
+  totp?: string
+  /** Optional ML-KEM-1024 public key (preserved or freshly generated). */
+  pqPublicKey?: { k: string; pk: string } | null
   /** Optionally also refresh the downloadable passphrase backup in the same action. */
   backupBlob?: string
   backupSalt?: string

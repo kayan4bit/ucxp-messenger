@@ -439,8 +439,22 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ action }),
     }),
-  /** Download link for the personal recovery file (.ucxpaccount). */
-  durabilityExportUrl: '/api/account/durability/export',
+  /** Download the personal recovery envelope (POST + password re-auth). */
+  durabilityExport: async (body: { password: string; totp?: string }): Promise<Blob> => {
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    if (authToken) headers.Authorization = `Bearer ${authToken}`
+    const res = await fetch('/api/account/durability/export', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      throw new ApiError(res.status, data?.error ?? `HTTP ${res.status}`)
+    }
+    return res.blob()
+  },
 
   // ── Public secure-chat community directory ──
   community: (q?: string) =>
