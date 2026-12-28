@@ -1053,7 +1053,11 @@ function ChatBubbleInner({
         </div>
       ) : null}
 
-      <div className="max-w-[80%] md:max-w-[68%]">
+      {/* The action column (reply/delete, ~36px incl. gap) always occupies
+          layout space — on mobile the icons are always visible, so the
+          bubble must shrink by that width or the row overflows the pane
+          and the icons get clipped at the edge. */}
+      <div className="max-w-[calc(80%-36px)] md:max-w-[68%]">
         {showSender && !isOwn && convType === 'GROUP' ? (
           <div className="mb-1 flex items-baseline gap-2 pl-1">
             <span className="text-[12px] font-bold" style={{ color: senderAccent }}>

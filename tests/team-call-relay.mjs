@@ -248,6 +248,30 @@ try {
   sockMgr.emit('erk:call:hangup', { callId, reason: 'TEAM TEST END' })
   sockMgr.close()
   sockAlice.close()
+
+  // Throwaway-team cleanup: the signup above writes into the app's real
+  // database (the relay resolves through it), so the run-tagged team is
+  // disbanded here — repeated runs must not accumulate rows.
+  try {
+    const { PrismaClient } = await import('@prisma/client')
+    const db = new PrismaClient()
+    const team = await db.team.findUnique({ where: { slug } })
+    if (team) {
+      await db.teamKeyWrap.deleteMany({ where: { teamId: team.id } })
+      await db.teamMessage.deleteMany({ where: { teamId: team.id } })
+      for (const c of await db.teamConversation.findMany({ where: { teamId: team.id }, select: { id: true } })) {
+        await db.teamConversationMember.deleteMany({ where: { conversationId: c.id } })
+      }
+      await db.teamConversation.deleteMany({ where: { teamId: team.id } })
+      await db.teamAudit.deleteMany({ where: { teamId: team.id } })
+      await db.teamSession.deleteMany({ where: { teamId: team.id } })
+      await db.teamMember.deleteMany({ where: { teamId: team.id } })
+      await db.team.delete({ where: { id: team.id } })
+      console.log(`  ok   throwaway team ${slug} disbanded (DB cleanup)`)
+    }
+  } catch (err) {
+    console.log(`  note team cleanup skipped — ${err instanceof Error ? err.message : err}`)
+  }
 } catch (err) {
   fail++
   console.log(`  FAIL harness — ${err.message}`)

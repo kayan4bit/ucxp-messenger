@@ -49,6 +49,48 @@ export interface TeamDirectoryEntry {
   role: string
 }
 
+// ── TEAM REALTIME (chat messages + typing over the same socket) ──
+// The team socket authenticates with the HMAC relay token and the relay
+// resolves the member's channel memberships from /api/team/socket-auth —
+// so `erk:message:new` and `erk:typing` fan-out works for team channels
+// exactly like personal conversations. The chat page registers handlers
+// here; the call engine owns the socket lifecycle.
+
+export interface TeamRealtimeHandlers {
+  /** A teammate posted a message into any channel this member belongs to. */
+  onMessageNew?: (d: { conversationId: string; message: unknown }) => void
+  /** A teammate started / stopped typing in a shared channel. */
+  onTyping?: (d: { conversationId: string; userId: string; isTyping: boolean }) => void
+}
+
+let teamRealtimeHandlers: TeamRealtimeHandlers | null = null
+
+/** Register (or replace with {} to clear) the chat realtime handlers. */
+export function onTeamRealtimeEvent(handlers: TeamRealtimeHandlers): void {
+  teamRealtimeHandlers = handlers
+}
+
+/** True when the team socket is live — the chat page can skip HTTP beacons. */
+export function teamRtConnected(): boolean {
+  return !!socket?.connected
+}
+
+/** Relay a freshly-posted E2EE message envelope to channel peers. */
+export function teamRtMessage(conversationId: string, message: unknown): void {
+  socket?.emit('erk:message', { conversationId, message })
+}
+
+/** Instant typing signal to channel peers (server beacon still fires for pollers). */
+export function teamRtTyping(conversationId: string, isTyping: boolean): void {
+  socket?.emit('erk:typing', { conversationId, isTyping })
+}
+
+/** Resolve a member id to a display name from the loaded directory (best effort). */
+export function teamDisplayNameFor(memberId: string): string | null {
+  return directory[memberId]?.displayName ?? null
+}
+
+
 interface PeerConn {
   userId: string
   pc: RTCPeerConnection
@@ -749,6 +791,10 @@ export const useTeamCall = create<TeamCallState>()((set, get) => ({
       }
     })
     s.on('erk:auth:error', () => set({ realtimeOk: false }))
+
+    // ── Chat realtime fan-in (opaque E2EE envelopes + typing) ──
+    s.on('erk:message:new', (d) => teamRealtimeHandlers?.onMessageNew?.(d))
+    s.on('erk:typing', (d) => teamRealtimeHandlers?.onTyping?.(d))
 
     // ── Call event fan-in (same six events as personal calls) ──
     s.on('erk:call:ring', (p) => {

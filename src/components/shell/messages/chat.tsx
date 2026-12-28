@@ -1738,7 +1738,7 @@ export default function ChatPane({
                 <div
                   className={`ucxp-msg ${mine ? 'out' : 'in'}${streakFirst ? ' is-streak-first' : ''}${
                     streakLast ? ' is-streak-end' : ''
-                  }`}
+                  }${i === visibleMessages.length - 1 ? ' is-last' : ''}`}
                   onDoubleClick={() => {
                     // DOUBLE-CLICK → REPLY (WhatsApp muscle memory). The
                     // hover action stays for single-pointer/touch users.

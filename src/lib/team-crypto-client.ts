@@ -173,7 +173,22 @@ async function managerMaintain(first: TeamKeysPayload, _password: string): Promi
   // Late joiners for the current epoch (they registered a key after the
   // epoch was created). The manager seals the current key to them here.
   if (keys.currentEpoch > 0) {
-    const current = teamCryptoSession.getKey(keys.currentEpoch)
+    // FRESH-PAGE FIX: on a reload (no same-session bootstrap) the channel
+    // key is not in memory yet — open the manager's OWN wrap for the
+    // current epoch first, otherwise late-joiner sealing silently never
+    // runs and new members stay locked out of the workspace.
+    let current = teamCryptoSession.getKey(keys.currentEpoch)
+    if (!current) {
+      const myWrap = keys.wraps.find((w) => w.epoch === keys.currentEpoch)
+      if (myWrap) {
+        try {
+          current = await openChannelKeyWrap(priv, myWrap)
+          teamCryptoSession.setKey(keys.currentEpoch, current)
+        } catch {
+          /* a wrap sealed to an older key pair — cannot maintain */
+        }
+      }
+    }
     if (current) {
       for (const m of keys.unwrappedMembers) {
         if (!m.hasPublicKey) continue

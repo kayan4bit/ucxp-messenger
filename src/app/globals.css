@@ -726,10 +726,14 @@ html.light .ucxp-panel {
 
 .ucxp-chips {
   display: flex;
-  flex-wrap: wrap;
-  row-gap: 6px;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-top: 14px;
+  overflow-x: auto;
+  scrollbar-width: none; /* one clean row; swipe instead of an awkward wrap */
+}
+.ucxp-chips::-webkit-scrollbar {
+  display: none;
 }
 .ucxp-chip {
   height: 32px;
@@ -1120,15 +1124,25 @@ html.light .ucxp-panel {
   }
 }
 /* narrow chat column — the side-docked toolbar would overflow the chat
-   column and force a horizontal scrollbar; dock it above the bubble edge
-   (WhatsApp mobile pattern: visible, small, never covering text). */
+   column and force a horizontal scrollbar. On touch widths the toolbar is
+   shown ONLY on the newest message (older messages keep the long-press
+   glass menu with reply / copy / delete), so consecutive bubbles never
+   overlap each other's text. */
 @media (max-width: 640px) {
   .ucxp-msg-actions {
-    top: -30px;
-    right: 0;
+    display: none;
+  }
+  .ucxp-msg.is-last .ucxp-msg-actions {
+    display: flex;
+    top: auto;
+    bottom: -12px;
+    right: 2px;
     transform: none;
-    scale: 0.82;
-    transform-origin: top right;
+    scale: 0.78;
+    transform-origin: bottom right;
+    background: color-mix(in srgb, var(--card-strong) 82%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
   }
   .ucxp-msg.out .ucxp-msg-actions {
     left: auto;

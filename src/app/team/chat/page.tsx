@@ -9,7 +9,13 @@ import { teamApi, TeamApiError } from '@/lib/team-api'
 import { useI18n } from '@/lib/i18n'
 import { registerSW } from '@/lib/pwa'
 import { ensureTeamPushSubscription, listenForNotifyOpen } from '@/lib/notify'
-import { useTeamCall } from '@/lib/team-calls'
+import {
+  onTeamRealtimeEvent,
+  teamDisplayNameFor,
+  teamRtMessage,
+  teamRtTyping,
+  useTeamCall,
+} from '@/lib/team-calls'
 import TeamCallOverlay from '@/components/team/team-call'
 import {
   clearTeamCrypto,
@@ -70,6 +76,9 @@ export default function TeamChatPage() {
   const [newChannel, setNewChannel] = useState('')
   // ── presence + in-channel search ──
   const [typing, setTyping] = useState<TeamTypingDTO[]>([])
+  /** Socket-driven typing overlay: memberId → expiry (ms). Instant signals
+   *  from online teammates; expires after 4s without a refresh. */
+  const [typingOverlay, setTypingOverlay] = useState<Record<string, number>>({})
   const [search, setSearch] = useState('')
   const lastTypingBeaconRef = useRef(0)
   // ── change password (with E2EE key re-seal) ──
@@ -374,14 +383,88 @@ export default function TeamChatPage() {
 
   // Typing beacon — leading-edge throttle: the first keystroke fires at
   // once, anything within the next 2.5s is swallowed, fire-and-forget so a
-  // dead network never blocks the composer.
+  // dead network never blocks the composer. The socket event reaches
+  // online peers instantly; the HTTP beacon keeps the server-side list
+  // fresh for pollers without a live socket.
   const signalTyping = useCallback(() => {
     if (!activeId) return
     const now = Date.now()
     if (now - lastTypingBeaconRef.current < TYPING_BEACON_MS) return
     lastTypingBeaconRef.current = now
+    teamRtTyping(activeId, true)
     void teamApi.typing(activeId).catch(() => undefined)
   }, [activeId])
+
+  // ── REALTIME FAN-IN (socket events via the team relay) ──
+  // Instant delivery: a teammate's send reaches this tab in milliseconds
+  // instead of the next 5s poll tick. The thread refresh only fires for
+  // the OPEN channel; the conversation list (unread badges, order)
+  // refreshes for messages in any channel.
+  useEffect(() => {
+    onTeamRealtimeEvent({
+      onMessageNew: (d) => {
+        if (d.conversationId === activeIdRef.current) {
+          void loadMessages(d.conversationId, true)
+        }
+        void teamApi
+          .conversations()
+          .then((list) => setConversations(list.conversations))
+          .catch(() => undefined)
+      },
+      onTyping: (d) => {
+        if (d.conversationId !== activeIdRef.current) return
+        if (d.isTyping) {
+          setTypingOverlay((prev) => ({ ...prev, [d.userId]: Date.now() + 4000 }))
+        } else {
+          setTypingOverlay((prev) => {
+            if (!(d.userId in prev)) return prev
+            const next = { ...prev }
+            delete next[d.userId]
+            return next
+          })
+        }
+      },
+    })
+    return () => onTeamRealtimeEvent({})
+  }, [loadMessages])
+
+  // Socket typing overlay expiry — entries vanish 4s after the last
+  // signal; the 5s poll then re-publishes the server view (beacon TTL 5s)
+  // so the two sources converge without flicker.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setTypingOverlay((prev) => {
+        const now = Date.now()
+        const next: Record<string, number> = {}
+        let changed = false
+        for (const [id, exp] of Object.entries(prev)) {
+          if (exp > now) next[id] = exp
+          else changed = true
+        }
+        return changed ? next : prev
+      })
+    }, 1500)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  // Merged typing view: server beacons + live socket overlay (self excluded).
+  const liveTyping = useMemo(() => {
+    const now = Date.now()
+    const byId = new Map<string, TeamTypingDTO>()
+    for (const t of typing) {
+      if (t.memberId !== me?.id) byId.set(t.memberId, t)
+    }
+    for (const [memberId, exp] of Object.entries(typingOverlay)) {
+      if (exp <= now || memberId === me?.id) continue
+      if (!byId.has(memberId)) {
+        byId.set(memberId, {
+          memberId,
+          displayName: teamDisplayNameFor(memberId) ?? 'Teammate',
+        })
+      }
+    }
+    return [...byId.values()]
+  }, [typing, typingOverlay, me])
 
   // In-channel search — DERIVED over `messages` (never a copied list), so
   // the 5s poll simply re-derives it and the two can never fight: the filter
@@ -443,6 +526,9 @@ export default function TeamChatPage() {
         id: prev.id,
         items: prev.items.map((m) => (m.id === optimistic.id ? result.message : m)),
       }))
+      // RELAY FAN-OUT — push the sealed envelope to online channel peers
+      // so their thread + unread badges refresh instantly (no 5s wait).
+      teamRtMessage(conversationId, result.message)
       setConversations((prev) =>
         prev.map((conversation) =>
           conversation.id === conversationId
@@ -832,11 +918,11 @@ export default function TeamChatPage() {
             </p>
           ) : (
             <>
-              {typing.length > 0 && (
+              {liveTyping.length > 0 && (
                 <p className="mt-3 text-[11.5px] italic text-[#c9bcff]">
-                  {typing.length === 1
-                    ? t('team.isTyping', { name: typing[0].displayName })
-                    : t('team.andMoreTyping', { name: typing[0].displayName, n: typing.length - 1 })}
+                  {liveTyping.length === 1
+                    ? t('team.isTyping', { name: liveTyping[0].displayName })
+                    : t('team.andMoreTyping', { name: liveTyping[0].displayName, n: liveTyping.length - 1 })}
                 </p>
               )}
               <div className="mt-3 h-[42vh] space-y-2.5 overflow-y-auto rounded-2xl bg-white/[0.02] p-3 ring-1 ring-white/[0.05]">

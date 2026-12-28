@@ -59,14 +59,38 @@ export function GallerySection() {
                   className="aspect-[16/10] w-full object-cover object-top transition duration-500 group-hover:scale-[1.02]"
                 />
               </button>
-              <figcaption className="mt-2.5 flex items-baseline justify-between gap-3 px-1">
-                <span className="text-[13.5px] font-extrabold tracking-tight text-[#18232f]">
+              <figcaption className="mt-2.5 px-1">
+                <span className="block text-[13.5px] font-extrabold tracking-tight text-[#18232f]">
                   {shot.title}
                 </span>
-                <span className="text-right text-[12px] font-semibold text-[#7a8497]">{shot.note}</span>
+                <span className="mt-0.5 block text-[12px] leading-snug text-[#7a8497]">{shot.note}</span>
               </figcaption>
             </figure>
           ))}
+          {/* CTA tile — balances the grid (8 tiles = 3+3+2 / 4+4) and gives
+              the gallery an action instead of a ragged last row. */}
+          <figure>
+            <a
+              href="/signup"
+              className="flex aspect-[16/10] w-full flex-col items-start justify-between rounded-2xl p-5 ring-1 ring-[#0078fc]/25 transition duration-300 motion-safe:hover:-translate-y-1 motion-safe:hover:shadow-[0_34px_60px_-38px_rgba(0,120,252,0.55)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078fc]"
+              style={{ background: 'linear-gradient(150deg,#18232f 0%,#0d2c56 55%,#0a3f7a 100%)' }}
+            >
+              <span className="text-[10.5px] font-black uppercase tracking-[0.18em] text-[#7db4ff]">
+                Live build
+              </span>
+              <span className="text-left">
+                <span className="block text-[19px] font-extrabold leading-tight tracking-tight text-white">
+                  This one runs in your browser.
+                </span>
+                <span className="mt-1.5 block text-[12.5px] leading-relaxed text-white/60">
+                  Create an account and open a real E2EE conversation — no app install.
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#0078fc] px-3.5 py-2 text-[12.5px] font-bold text-white">
+                See it live →
+              </span>
+            </a>
+          </figure>
         </div>
       </div>
 

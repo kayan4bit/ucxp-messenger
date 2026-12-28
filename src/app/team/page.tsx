@@ -178,7 +178,7 @@ export default function TeamsPage() {
               {GOVERNANCE.map((g) => (
                 <article
                   key={g.step}
-                  className="rounded-2xl border border-[#e3e9f2] bg-white p-5 shadow-[0_16px_40px_-30px_rgba(24,35,47,0.4)]"
+                  className="flex h-full flex-col rounded-2xl border border-[#e3e9f2] bg-white p-5 shadow-[0_16px_40px_-30px_rgba(24,35,47,0.4)]"
                 >
                   <p className="text-[11px] font-bold tracking-[0.2em] text-[#0078fc]">{g.step}</p>
                   <h3 className="mt-2 text-[15px] font-bold">{g.title}</h3>

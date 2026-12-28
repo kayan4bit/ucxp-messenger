@@ -189,7 +189,7 @@ export default function Landing() {
 
       {session && (
         <div className="mx-auto mb-2 w-full max-w-6xl px-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#0078fc]/20 bg-white/80 px-4 py-3 text-[13px] font-semibold text-[#3c445e] shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#0078fc]/20 bg-white/80 px-5 py-3.5 text-[13px] font-semibold text-[#3c445e] shadow-sm">
             <span>
               Signed in as{' '}
               <span className="font-extrabold text-[#18232f]">
@@ -198,7 +198,7 @@ export default function Landing() {
             </span>
             <Link
               href="/signin"
-              className="rounded-xl bg-[#0078fc] px-4 py-2 text-[13px] font-bold text-white hover:bg-[#0068dc]"
+              className="shrink-0 rounded-xl bg-[#0078fc] px-4 py-2 text-[13px] font-bold text-white hover:bg-[#0068dc]"
             >
               Continue to your chats →
             </Link>
@@ -211,9 +211,19 @@ export default function Landing() {
         <section ref={stageRef} className={`${s.stage} relative mx-auto w-full max-w-6xl px-5 pb-16 pt-6 sm:pt-10`}>
           <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
             <div>
-              <p className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#0078fc] ring-1 ring-[#0078fc]/20 sm:text-[11px] sm:tracking-[0.16em]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#0078fc]" aria-hidden="true" />
-                Post-quantum E2EE · file-first vault · zero-trust messaging
+              <p className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-full bg-white/80 px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#0078fc] ring-1 ring-[#0078fc]/20 sm:gap-x-2.5 sm:text-[11px] sm:tracking-[0.16em]">
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#0078fc]" aria-hidden="true" />
+                  Post-quantum E2EE
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <span className="text-[#0078fc]/40" aria-hidden="true">·</span>
+                  File-first vault
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <span className="text-[#0078fc]/40" aria-hidden="true">·</span>
+                  Zero-trust messaging
+                </span>
               </p>
               <h1 className="mt-5 text-[40px] font-black leading-[1.03] tracking-[-0.03em] text-[#18232f] sm:text-[56px]">
                 Private chats.
@@ -246,13 +256,13 @@ export default function Landing() {
 
               <dl className="mt-9 grid max-w-lg grid-cols-3 gap-4">
                 {[
-                  ['PQ + E2EE', 'every direct chat'],
+                  ['PQ + E2EE', 'every DM'],
                   ['1 manager', 'per workspace'],
                   ['0 disk', 'dependencies'],
                 ].map(([big, small]) => (
                   <div key={big}>
                     <dt className="text-base font-extrabold tracking-tight text-[#18232f] sm:text-lg">{big}</dt>
-                    <dd className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#94a0b2] sm:text-[11px] sm:tracking-[0.12em]">
+                    <dd className="mt-0.5 text-[9.5px] font-bold uppercase leading-tight tracking-[0.08em] text-[#94a0b2] sm:text-[11px] sm:tracking-[0.12em]">
                       {small}
                     </dd>
                   </div>
@@ -648,7 +658,7 @@ export default function Landing() {
               </details>
             ))}
           </div>
-          <p className="mt-6 text-[13px] font-semibold text-[#667284]">
+          <p className="mt-8 border-t border-black/5 pt-6 text-[13px] font-semibold text-[#667284]">
             Want the full argument? Read{' '}
             <Link href="/why" className="font-bold text-[#0078fc] underline">
               why UCXP stands out

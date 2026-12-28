@@ -15,7 +15,10 @@ const ROOT = process.cwd()
 const ACCOUNTS_DIR = path.join(ROOT, 'db', 'accounts')
 const EXTERNAL_VAULT = process.env.UCXP_EXTERNAL_VAULT || path.join(ROOT, '..', 'ucxp-vault')
 const KEEP_USERS = new Set(['memo', 'ucxpproject'])
-const KEEP_TEAM_SLUGS = new Set(['ucxp']) // "Ucxp project" — ucxpofficial/mehmet
+// The hardcoded "Ucxp project" workspace (slug `ucxp`) was removed at the
+// owner's direction — teams now live in the DB exactly like personal
+// users, created only through /api/team/auth/signup.
+const KEEP_TEAM_SLUGS = new Set<string>([])
 
 function canonicalJson(value) {
   if (value === null || value === undefined) return 'null'

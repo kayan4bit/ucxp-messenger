@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // Messaging behaviour against a RUNNING instance.
 //
-//   BASE_URL=http://127.0.0.1:7860 node tests/messaging-behaviour.mjs
+//   BASE_URL=http://127.0.0.1:3000 node tests/messaging-behaviour.mjs
 //
 // Proves the two guarantees a messenger is judged on:
 //   1. a retried send never produces a duplicate message
@@ -16,7 +16,7 @@ import { assertTestDatabase } from './_guard.mjs'
 
 assertTestDatabase('messaging-behaviour.mjs')
 
-const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:7860'
+const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:3000'
 const RUN = Math.random().toString(36).slice(2, 8)
 
 let pass = 0

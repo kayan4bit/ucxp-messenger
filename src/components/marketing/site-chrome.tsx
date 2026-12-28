@@ -25,6 +25,9 @@ export function SiteHeader() {
         </span>
       </Link>
 
+      {/* Responsive tiers: 5 links at md, 7 at xl — never crowded. The
+          remaining pages (Themes showcase, Why UCXP, Vault explorer,
+          Investors) stay reachable from the footer. */}
       <nav aria-label="Primary" className="hidden items-center gap-0.5 md:flex">
         <Link href="/#features" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Product
@@ -32,23 +35,17 @@ export function SiteHeader() {
         <Link href="/team" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Teams
         </Link>
-        <Link href="/#themes" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
-          Themes
+        <Link href="/features" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
+          Features
         </Link>
         <Link href="/#privacy" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           Privacy
         </Link>
-        <Link href="/why" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
-          Why UCXP
-        </Link>
         <Link href="/about" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
           About
         </Link>
-        <Link href="/features" className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5">
-          Features
-        </Link>
-        <Link href="/vault" className="hidden whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5 xl:block">
-          Vault explorer
+        <Link href="/#themes" className="hidden whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5 lg:block">
+          Themes
         </Link>
         <Link href="/investors" className="hidden whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-[#3c445e] hover:bg-black/5 xl:block">
           Investors
@@ -76,8 +73,8 @@ export function SiteHeader() {
 export function SiteFooter() {
   return (
     <footer className="mt-auto border-t border-black/5 bg-white/60">
-      <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
+      <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="sm:col-span-2 lg:col-span-1">
           <p className="text-sm font-extrabold tracking-tight text-[#18232f]">ucxp.</p>
           <p className="mt-2 max-w-xs text-[13px] leading-relaxed text-[#667284]">
             A zero-trust messenger and an isolated team workspace, with a redeploy-proof file vault.
@@ -92,6 +89,7 @@ export function SiteFooter() {
             <li><Link className="hover:text-[#0078fc]" href="/signup">Create an account</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/#features">Features</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/#themes">Themes</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/why">Why UCXP</Link></li>
           </ul>
         </div>
         <div>
@@ -100,21 +98,27 @@ export function SiteFooter() {
             <li><Link className="hover:text-[#0078fc]" href="/team/signup">Create a workspace</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/team/signin">Sign in for Teams</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/#teams">Single-manager model</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/team/console">Manager console</Link></li>
           </ul>
         </div>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94a0b2]">Legal</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94a0b2]">Company</p>
           <ul className="mt-3 space-y-2 text-[13px] font-semibold text-[#3c445e]">
             <li><Link className="hover:text-[#0078fc]" href="/about">About</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/story">Build story</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/press">Press &amp; brand</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/investors">Investors</Link></li>
+            <li><Link className="hover:text-[#0078fc]" href="/changelog">Changelog</Link></li>
+          </ul>
+        </div>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#94a0b2]">Legal &amp; ops</p>
+          <ul className="mt-3 space-y-2 text-[13px] font-semibold text-[#3c445e]">
             <li><Link className="hover:text-[#0078fc]" href="/privacy">Privacy Policy</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/terms">Terms of Service</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/security">Security model</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/status">System status</Link></li>
             <li><Link className="hover:text-[#0078fc]" href="/vault">Vault explorer</Link></li>
-            <li><Link className="hover:text-[#0078fc]" href="/changelog">Changelog</Link></li>
-            <li><Link className="hover:text-[#0078fc]" href="/press">Press &amp; brand</Link></li>
-            <li><Link className="hover:text-[#0078fc]" href="/investors">Investors</Link></li>
           </ul>
         </div>
       </div>
