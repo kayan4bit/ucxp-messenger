@@ -274,26 +274,30 @@ reachable test database), and that is recorded below.
 
 ## 4. Executed vs. not executed (honest test ledger)
 
-Executed on 2026-12-28 (no database required):
+Executed on 2026-12-28 (crypto/build checks need no database; RLS/migration
+checks used a disposable local PostgreSQL 17 on 127.0.0.1, never production):
 
 | Check | Result |
 |---|---|
 | `npx tsc --noEmit` | PASS |
-| `npm run build` (prisma generate + next build + standalone staging) | PASS |
+| `npm run build` (prisma generate + next build + standalone staging) | PASS (re-run after final fixes and main merge) |
+| `scripts/local-supabase-shim.sql` → `prisma migrate deploy` → `prisma migrate diff` | PASS (9 migrations; empty diff after drift fix) |
+| `npm run test:rls` | 39/39 PASS |
 | `tsx scripts/verify-pqxdh.mjs` | 6/6 PASS (root agreement, KEM binding, tamper, downgrade, hybrid wrap, no-PQ-priv rejection) |
 | `tsx scripts/audit-ratchet-test.mjs` | PASS (in-order, out-of-order, cursor preservation) |
 | `tsx scripts/security-regression.mjs` | 61/61 PASS (14 crypto proofs: dual-key self wrap roundtrip/wrong-key/AAD/tamper, PQ hybrid wrap, session vs legacy media key; 45 source guards for ISA fixes, independent re-audit F1–F6 fixes and dependency pins; 2 secret-scan/ignore checks) |
 | `npm audit` | 0 vulnerabilities (after sharp ≥0.35.6, overrides deepmerge-ts 8.0.3 / effect 3.22.6 / terser 5.51.4, removal of unused vulnerable deps) |
-| Working-tree secret scan | No live credentials/private keys found |
+| Secret scan (git-tracked + non-ignored files) | No live credentials/private keys found |
 
 **Not executed (limitations):**
 
-- DB-backed tests: `tests/rls-policies.mjs`, `tests/team-e2e.mjs`,
-  `tests/messaging-behaviour.mjs`, `tests/api-security-e2e.mjs`,
-  `tests/realtime.mjs`, `tests/relay-revoke.mjs`, `tests/relay-auth-timeout.mjs`,
-  `tests/ip-shield.mjs`, `tests/team-call-relay.mjs` — no reachable isolated
-  PostgreSQL test database / running app+relay in this environment. These must
-  be run against a disposable database before production sign-off.
+- App-backed DB tests: `tests/team-e2e.mjs`, `tests/messaging-behaviour.mjs`,
+  `tests/api-security-e2e.mjs`, `tests/realtime.mjs`, `tests/relay-revoke.mjs`,
+  `tests/relay-auth-timeout.mjs`, `tests/ip-shield.mjs`,
+  `tests/team-call-relay.mjs` — the workspace hit its resource limit before
+  these ran against a booted app + relay. (`tests/rls-policies.mjs` ran and
+  passed 39/39 against disposable local PostgreSQL.) These remaining suites
+  must run against a disposable database before production sign-off.
 - Server-storage inspection tests proving absence of plaintext in DB/disk rows
   (messages, media, team `e2ee-v1`, backups) — to be run with the DB tests.
 - Browser E2E (Playwright) and real two-browser call tests.
@@ -307,7 +311,8 @@ Executed on 2026-12-28 (no database required):
 # Use a disposable PostgreSQL database and NEVER production.
 export DATABASE_URL='postgresql://<test-user>:<test-pass>@<test-host>:5432/<test-db>?sslmode=require'
 export UCXP_AT_REST_KEY="$(openssl rand -hex 32)"
-npx prisma db push           # or prisma migrate deploy in CI
+# On plain PostgreSQL: psql "$DATABASE_URL" -f scripts/local-supabase-shim.sql
+npx prisma migrate deploy    # 9 migrations; verified drift-free
 npm run build && npm run start   # plus relay: node mini-services/erkama-realtime/index.ts
 npm run test:crypto
 npm run test:security

@@ -48,9 +48,9 @@ kept **unchanged** as a record. This report supersedes their status columns.
 | Not reproducible (false positive) | 1 |
 | **Unresolved Critical** | **0** |
 | **Unresolved High without documented residual** | **0** (ISA-004 is partially fixed with residual limitation, see below) |
-| Tests executed and passed | 5 suites + dependency audit (see §6) |
+| Tests executed and passed | 6 suites + dependency audit + RLS 39/39 (see §6) |
 | Tests failed in executed suites | 0 |
-| Tests not executed | DB-backed suites, browser E2E, load tests, SAST/DAST, fuzzing, restore drill, production deploy (see §6) |
+| Tests not executed | Remaining app-backed DB suites (team E2E, messaging, realtime, API E2E), browser E2E, load tests, SAST/DAST, fuzzing, restore drill, production deploy (see §6) |
 
 Severity/status break-down:
 
@@ -159,13 +159,16 @@ vulnerability without documented residual):
 
 ## 6. Verification results (2026-12-28)
 
-Executed in the Linux workspace (Node v24.22.1, no reachable database /
-`DATABASE_URL` test secret):
+Executed in the Linux workspace (Node v24.x; local disposable PostgreSQL on
+127.0.0.1 after the main merge, never the production database):
 
 | Check | Command | Result |
 |---|---|---|
 | TypeScript strict | `npx tsc --noEmit` | **PASS** (re-run after final F1–F6 fixes) |
-| Production build | `npm run build` | **PASS** (executed earlier in the session, before the final small F1–F6 edits; not re-run after them) |
+| Production build | `npm run build` | **PASS** (re-run after final F1–F6 fixes and after merging main `3cf7c14`; standalone staging completed) |
+| Fresh DB migration | `prisma migrate deploy` on empty local PostgreSQL (shim + 9 migrations) | **PASS** — schema drift fixed by `20261228190000_schema_drift_sync`; `prisma migrate diff` is now empty |
+| RLS / DB isolation policies | `npm run test:rls` against disposable local PostgreSQL | **39/39 PASS** |
+| Release APK build | `bash scripts/apk-build.sh` → `apksigner verify` | **PASS** (BUILD SUCCESSFUL, v2 signature verifies; see Appendix C) |
 | PQXDH / hybrid PQ proofs | `npx tsx scripts/verify-pqxdh.mjs` | **6/6 PASS** |
 | Ratchet ordering proofs | `npx tsx scripts/audit-ratchet-test.mjs` | **ALL PASS** |
 | Security regression suite | `npx tsx scripts/security-regression.mjs` | **61/61 PASS** (14 crypto + 45 source + 2 secret-scan; re-run after final fixes) |
@@ -174,10 +177,10 @@ Executed in the Linux workspace (Node v24.22.1, no reachable database /
 
 **NOT EXECUTED (not claimed as passing):**
 
-- DB-backed suites: `tests/rls-policies.mjs`, `tests/team-e2e.mjs`,
-  `tests/messaging-behaviour.mjs`, `tests/realtime.mjs`,
-  `tests/api-security-e2e.mjs`, relay tests, IP-shield test, debug suites —
-  no isolated PostgreSQL/app/relay in this sandbox and no `DATABASE_URL`.
+- App-backed DB suites: `tests/team-e2e.mjs`, `tests/messaging-behaviour.mjs`,
+  `tests/realtime.mjs`, `tests/api-security-e2e.mjs`, relay tests, IP-shield
+  test, debug suites — the workspace hit its resource limit before these ran
+  against a booted app + relay. (`tests/rls-policies.mjs` did run: 39/39.)
 - Server-storage inspection test (DB rows contain no plaintext).
 - Browser E2E (Playwright) and real two-browser call tests.
 - Load tests at 100 / 500 / 1,000 concurrent connections (no load script).
@@ -204,6 +207,37 @@ run the DB-backed suites.
 - **Docs/env:** `.env.example` rewritten for PostgreSQL primary + strict
   at-rest key; run instruction that a pasted DB URL is compromised and must be
   rotated; all eight `docs/security/*.md` required docs created.
+- **Merge with main (2026-12-28):** merged `20e5764`, `99850e4` and `3cf7c14`
+  (native call/message notifications, ring sound, `scripts/serve.mjs`). The
+  cron commit `3cf7c14` had committed 103 MB of local PostgreSQL binaries/data
+  under `.pg/`; those files were untracked and `.pg/` added to `.gitignore`.
+- **Database migration drift (new finding, FIXED):** the 8 existing migrations
+  did not create columns/tables used by `prisma/schema.prisma`
+  (`Team.currentKeyEpoch`, `TeamKeyWrap`, `PasswordResetToken`, etc.), so a
+  fresh `prisma migrate deploy` produced an unusable schema. Added migration
+  `20261228190000_schema_drift_sync` (RLS on, no client grants on new tables),
+  restored the six FK indexes in `schema.prisma`, and added the missing
+  `scripts/local-supabase-shim.sql` that docs already referenced.
+- **APK:** `bash scripts/apk-build.sh` builds a signed release APK into
+  `download/UCXP-Messenger.apk` with project-local JDK/SDK, a gitignored
+  keystore and random password (see Appendix C).
+
+---
+
+## Appendix C — Release APK (2026-12-28, rebuilt after main merge)
+
+| Item | Value |
+|---|---|
+| File | `download/UCXP-Messenger.apk` (gitignored artifact, 3.5 MB) |
+| Package | `space.z.ucxp.messenger`, versionCode 2, versionName 1.1.0, label "UCXP Messenger" |
+| SDK | minSdk 26, targetSdk/compileSdk 37 |
+| SHA-256 | `7c7ca2fb852da772f8d09fdb170dd583839011060f6c1c665c176b8ed7d6ecf2` |
+| Signing | APK Signature Scheme v2 verifies (RSA 4096, cert `CN=UCXP Messenger, OU=Erkama, O=UCXP, C=NL`, cert SHA-256 `c489ffa630c49409f5e393353458c0c42180689dcd4359ac54e5d92e87aa04a6`) |
+| Build | `bash scripts/apk-build.sh` → `BUILD SUCCESSFUL in 34s`; includes merged main native shell (`UcxpCallBridge`, notification channels, ring/effects) |
+| Keystore | `ucxp-release.keystore` + `android/keystore.properties` are local and gitignored (`chmod 600`, random password). Back them up — the same keystore is needed for future updates. |
+
+Not verified on a physical device or emulator: runtime behaviour of the Android
+shell (call screen, notifications, ring) was not exercised in this sandbox.
 
 ---
 

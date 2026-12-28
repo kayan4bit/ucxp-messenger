@@ -14,19 +14,22 @@ devDependency. No database reachable; no `DATABASE_URL` test secret configured.
 | # | Suite | Command | Result | Count |
 |---|---|---|---|---|
 | 1 | TypeScript strict check | `npx tsc --noEmit` | **PASS** (exit 0) | whole `src/` |
-| 2 | Production build | `npm run build` | **PASS** (exit 0, earlier in session before final audit fixes) | Prisma generate + Next build + standalone staging |
+| 2 | Production build | `npm run build` | **PASS** (exit 0, re-run after final fixes and main merge) | Prisma generate + Next build + standalone staging |
 | 3 | PQXDH / hybrid post-quantum vectors | `npx tsx scripts/verify-pqxdh.mjs` | **PASS** | 6 / 6 |
 | 4 | Ratchet in-order / out-of-order / cursor | `npx tsx scripts/audit-ratchet-test.mjs` | **PASS** | all assertions |
 | 5 | Security regression suite | `npx tsx scripts/security-regression.mjs` | **PASS** | 61 / 61 (14 crypto + 45 source guards + 2 secret-scan) |
 | 6 | Dependency audit | `npm audit` | **PASS** | 0 vulnerabilities (was 14: 6 high, 8 moderate) |
+| 7 | RLS / DB isolation (disposable local PostgreSQL) | `npm run test:rls` | **PASS** | 39 / 39 |
+| 8 | Fresh schema migration | `prisma migrate deploy` + `prisma migrate diff` | **PASS** | shim + 9 migrations; diff empty |
 
 Executed suites failed: **0**. Tests not executed are listed in §3.
 
-Note on ordering: `npm run build` was run after the main code changes
-(ISA fixes + crypto changes) but **before** the final six small fixes from the
-independent re-audit (F1–F6). `tsc --noEmit` and
-`scripts/security-regression.mjs` were re-run after those fixes and pass
-(61/61). Re-run `npm run build` in CI or locally before release.
+Note on ordering: `npm run build`, `tsc --noEmit`, the crypto suites and the
+security regression suite were re-run **after** the final F1–F6 fixes and after
+merging main (`3cf7c14`), so those results match the current tree. The RLS run
+used a fresh local PostgreSQL 17 database (`scripts/local-supabase-shim.sql` →
+`prisma migrate deploy`) on 127.0.0.1; it exposed and verified the fix for
+schema drift (new migration `20261228190000_schema_drift_sync`).
 
 ---
 
@@ -133,7 +136,7 @@ point-in-time on 2026-12-28.
 
 | Suite / check | Command / file | Why not run | Status |
 |---|---|---|---|
-| RLS / DB isolation policies | `npm run test:rls` → `tests/rls-policies.mjs` | Needs running app + isolated PostgreSQL; none reachable | NOT EXECUTED |
+| RLS / DB isolation policies | `npm run test:rls` → `tests/rls-policies.mjs` | **Now PASS 39/39** on disposable local PostgreSQL (see §2.6) | PASS |
 | Team E2E | `npm run test:e2e` → `tests/team-e2e.mjs` | Same | NOT EXECUTED |
 | Messaging behaviour | `npm run test:messaging` → `tests/messaging-behaviour.mjs` | Same | NOT EXECUTED |
 | Realtime relay smoke | `npm run test:realtime` → `tests/realtime.mjs` | Needs app + relay running | NOT EXECUTED |
@@ -197,8 +200,9 @@ The DB job must point at a **disposable/staging** database, never production.
    export UCXP_AT_REST_KEY="$(openssl rand -hex 32)"
    export UCXP_SYNC_TOKEN="$(openssl rand -hex 32)"
    ```
-3. Apply schema: `npx prisma db push` (or `prisma migrate deploy` where
-   migrations exist).
+3. Apply schema on plain PostgreSQL: run `scripts/local-supabase-shim.sql`
+   first, then `npx prisma migrate deploy` (9 migrations, verified drift-free).
+   Do not use `prisma db push` against production.
 4. Start the app and the realtime relay in test terminals
    (`npm run dev` or build + start; relay:
    `node mini-services/erkama-realtime/index.ts`), set `BASE_URL` for the HTTP

@@ -24,17 +24,21 @@ Golden rule: results below are only what was observed. Anything marked
 
 ## 2. Executed on 2026-12-28 (sandbox)
 
-Environment: Linux workspace, Node.js 24.x, no database reachable, no
-`DATABASE_URL` secret configured for tests.
+Environment: Linux workspace, Node.js 24.x. Earlier runs had no database;
+the RLS, migration and final build results below were run on a **disposable
+local PostgreSQL 17** on 127.0.0.1 (never production) after merging main.
 
 | Check | Command | Result |
 |---|---|---|
 | TypeScript | `npx tsc --noEmit` | **PASS** (exit 0) |
-| Build | `npm run build` | **PASS** (exit 0; standalone bundle pruned, Prisma/Postgres runtime staged) |
+| Build | `npm run build` | **PASS** (re-run after final fixes and main merge; standalone bundle pruned, Prisma/Postgres runtime staged) |
+| Fresh DB migrations | `scripts/local-supabase-shim.sql` → `prisma migrate deploy` → `prisma migrate diff` | **PASS** (9 migrations applied; diff empty after new `20261228190000_schema_drift_sync` fixed schema drift) |
+| RLS / DB isolation | `npm run test:rls` | **PASS 39/39** |
 | PQXDH + hybrid wrap | `npx tsx scripts/verify-pqxdh.mjs` | **PASS 6/6** |
 | Ratchet in-order/out-of-order | `npx tsx scripts/audit-ratchet-test.mjs` | **PASS** (all lines PASS) |
 | Security regression | `npx tsx scripts/security-regression.mjs` | **PASS 61/61** (14 crypto + 45 source/regression guards + 2 secret-scan guards) |
 | Dependency audit | `npm audit` | **0 vulnerabilities** (was 14: 6 high, 8 moderate before fixes) |
+| Release APK | `bash scripts/apk-build.sh` + `apksigner verify` | **PASS** — signed v2 APK 3.5 MB, package `space.z.ucxp.messenger` 1.1.0 (SDK 26–37); not run on a device |
 
 ### What `scripts/security-regression.mjs` proves (61 checks)
 
@@ -56,11 +60,14 @@ Environment: Linux workspace, Node.js 24.x, no database reachable, no
   ISA-007, ISA-008, ISA-010, ISA-011, ISA-012, ISA-014, ISA-018, ISA-019,
   ISA-020, CVE-2026-160211 relay socket handlers, dependency pins, removed
   unused packages.
-- **Part C — secret scan (2 checks)**: scans the working tree (excluding
-  `node_modules`, `.next`, `.git`, `db`, backups) for Postgres URLs with
-  inline passwords, Prisma `sk_` keys, private key blocks, AWS keys, GitHub
-  PATs, and confirms `.gitignore` keeps `.env`, `db/`, `node_modules`
-  untracked. Note: this is a pattern scan, not a full history scan.
+- **Part C — secret scan (2 checks)**: scans every git-tracked or
+  untracked-but-not-ignored file (via `git ls-files`; gitignored runtime files
+  such as `.env.local`, `.pg/`, `db/`, `www/`, keystores are excluded by
+  design) for Postgres URLs with inline passwords, Prisma `sk_` keys, private
+  key blocks, AWS keys and GitHub PATs. A tracked `.env*` file fails. Confirms
+  `.gitignore` keeps `.env`, `db/`, `node_modules`, `.pg/` and
+  `android/keystore.properties` untracked. Note: pattern scan, not a full
+  history scan.
 
 ### What `scripts/verify-pqxdh.mjs` proves (6 checks)
 
@@ -81,7 +88,7 @@ out-of-order sequence still opens.
 
 | Suite | Command | Why not run | Status |
 |---|---|---|---|
-| RLS / DB isolation policies | `npm run test:rls` (`tests/rls-policies.mjs`) | needs running app + reachable Postgres | **NOT EXECUTED** |
+| RLS / DB isolation policies | `npm run test:rls` (`tests/rls-policies.mjs`) | **now PASS 39/39** on disposable local PostgreSQL (see §2) | **PASS** |
 | Team E2E | `npm run test:e2e` (`tests/team-e2e.mjs`) | same | **NOT EXECUTED** |
 | Messaging behaviour | `npm run test:messaging` (`tests/messaging-behaviour.mjs`) | same | **NOT EXECUTED** |
 | Realtime relay smoke | `npm run test:realtime` (`tests/realtime.mjs`) | needs relay/gateway running | **NOT EXECUTED** |
