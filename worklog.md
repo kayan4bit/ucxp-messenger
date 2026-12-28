@@ -1282,3 +1282,66 @@ everything so it all works, add features, and improve the site UI/layout.
 Tests at sign-off: team-e2e 75/75 · messaging 17/17 · realtime 2/2 ·
 relay-revoke 13/13 · team-call-relay 14/14 · tsc clean · build clean ·
 lint 0 errors.
+
+---
+Task ID: walk-by-guard-v3-ui-polish
+Agent: Z.ai Code (orchestrator)
+Task: Walk-by guard v3 ("guard blocks ME" fix) + missing-CSS audit + animation polish + verified push.
+
+Work Log:
+- WALK-BY GUARD v3 (three new self-heal paths on top of v2's seats):
+  • COLD-START RESCUE: the WASM detector can take 1-4 s to warm up after
+    arming; v2's 4 s baseline clock expired on empty frames, so the first
+    detection of the SEATED user arrived as a "stranger" → veil. v3 keeps
+    the door open: while NO seat was ever registered, the first LONE face
+    seen within 12 s of arming is registered as the user without any
+    veil (a crowd still falls through to the bystander path — E-test).
+  • SEAT INHERITANCE: a fast lean/stand/stretch breaks the tracker's IoU
+    match → the user got a fresh id AT THE SAME SPOT → v2 called it a
+    bystander and veiled them mid-lean. v3 transfers the seat to a new id
+    whose box center sits within 0.5 normalized distance of the last
+    known seat and whose area ratio is within [0.35, 2.8] — no veil, no
+    probation. The dead seat's ghost id is pruned (seatId tracking).
+  • ACTIVITY FAST-TRACK: adoption probation drops 4000 → 1500 ms while
+    the person is demonstrably using THIS device (keydown/pointer/wheel
+    within 3 s; passive capture listeners, timestamps only, no data).
+  • relockInMs() + GuardStatus.relockMs — live countdown for the veil UI.
+  Tests: walkby-guard-logic.ts extended A–H (33 checks, all passing):
+  F cold-start never veils · G fast movement never veils (seat inherited)
+  · H activity re-lock heals in ≤1.5 s.
+- WALK-BY VEIL v2 UI: sweeping red scanline + breathing vignette + blur-in
+  + LIVE COUNTDOWN RING (SEAT RE-LOCKS IN x.xs) + status-chip breathing /
+  alert pulses. Fail-visible error chip verified live headless (camera
+  unavailable → GUARD ERROR + honest reason).
+- MISSING CSS BACKING (same class of bug the erk-* vocabulary had):
+  • shell-* vocabulary (rows/chips/icon buttons/search/typing-dot) — used
+    by the ucxp list surfaces, had ZERO rules. Backed with hover slides,
+    active rails, focus rings, chip toggle states, typing-dot bounce.
+  • shadcn token bridge: the live privacy view's Switch + Slider carry
+    shadcn color classes (bg-input, bg-primary, bg-muted, ring-ring…)
+    that were never defined — unchecked toggles rendered on transparent
+    tracks, slider range/thumbs invisible. Mapped primary/background/
+    foreground/muted/input/ring onto the live theme tokens.
+  • ucxp-online-dot: added breathing presence glow.
+- LIVE-SURFACE ANIMATION POLISH (the mounted shell/* views, not the legacy
+  ucxp ones): conversation rows get hover slide + inset glow on the active
+  rail; unread badges pop in (ucxp-pop-in-3d); search focus gets a 3px
+  accent ring; typing preview now renders THREE bouncing dots + label
+  (was italic text only); fresh messages (createdAt > pane mount) land
+  with the shallow 3D settle (ucxp-msg[data-fresh]); notification banner
+  springs up (erk-banner-in). All guarded by prefers-reduced-motion.
+- VERIFIED IN BROWSER (two real client sessions, prod build): message
+  send → data-fresh lands animated; peer typing → 3 dots render live;
+  unread badge pops; search ring on focus; guard toggle → chip appears.
+- Test batteries at sign-off: walkby 33/33 · messaging 17/17 · realtime
+  2/2 · relay-revoke 13/13 · team-e2e 75/75 · tsc clean · build clean ·
+  eslint 0 errors (70 react-hooks style warnings pre-existing).
+- THROWAWAY ACCOUNTS PURGED via the app's own DELETE + purge helpers
+  (uivis_*, a74z1un, b74z1un + ma/mb/mc, rva/rvb, aa/bb, ring batteries);
+  local SQLite + vault: 0 users, 0 conversations, qa-verify team intact.
+- DEPLOY: live site (ucxpmessenger-67kj) still on the previous version —
+  redeploy is BLOCKED by the project's own safety gate: .persistence.conf
+  (Prisma Postgres URL) was lost from the workspace and only the owner can
+  re-supply it; deploying without it would wipe live-only accounts (the
+  one outcome finish-deploy.sh exists to prevent). Code pushed to GitHub;
+  stage prepared so the live flip is one secret + one command.

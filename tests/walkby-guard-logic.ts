@@ -1,4 +1,4 @@
-// Walk-by guard v2 decision-logic test (no camera, no mediapipe).
+// Walk-by guard v3 decision-logic test (no camera, no mediapipe).
 // Drives the guard's evaluate() with synthetic detections while
 // faking Date.now, verifying the scenarios that matter:
 //   A. user moves freely in seat          → NEVER veiled
@@ -6,6 +6,9 @@
 //   C. genuine walk-by behind the user   → veiled, lifts after settle
 //   D. phantom single-poll face          → never veiled
 //   E. two unknown faces                 → veiled (no adoption)
+//   F. cold start (slow detector warmup) → user registered, NEVER veiled
+//   G. seat loss on fast movement        → seat inherited, NEVER veiled
+//   H. activity fast-track adoption      → veil lifts in ~1.5 s not 4 s
 // Run: npx tsx tests/walkby-guard-logic.ts
 import { walkByGuard } from '../src/lib/privacy/walk-by-guard'
 import type { DetectedFace } from '../src/lib/privacy/face-engine'
@@ -23,6 +26,11 @@ const g = walkByGuard as unknown as {
   faces: number
   adoptId: number
   baselineUntil: number
+  startedAt: number
+  everSeated: boolean
+  seatBox: { x: number; y: number; w: number; h: number } | null
+  seatAt: number
+  lastUserActivity: number
   clearSince: number
 }
 
@@ -35,6 +43,11 @@ function reset(): void {
   g.clearSince = 0
   g.state = 'watching'
   g.baselineUntil = fakeNow + 4000
+  g.startedAt = 0
+  g.everSeated = false
+  g.seatBox = null
+  g.seatAt = 0
+  g.lastUserActivity = 0
 }
 
 function face(box: { x: number; y: number; w: number; h: number }): DetectedFace {
@@ -82,7 +95,7 @@ for (let i = 0; i < 16; i++) poll([])
 check('B1 seat pruned after long absence', g.residents.size === 0, `residents=${g.residents.size}`)
 poll([face(CORNER)]) // return at a new position, streak 1, adoption candidate
 check('B2 not veiled on first sighting (debounce)', g.state === 'watching')
-poll([face(CORNER)]) // streak 2 → bystander
+poll([face(CORNER)]) // streak 2 → bystander (too far from old seat to inherit)
 check('B3 veiled (unknown face after baseline lost)', g.state === 'veiled', `state=${g.state}`)
 // stays alone, holding id — adoption after 4 s of continuous lone presence
 let t = 0
@@ -102,7 +115,7 @@ for (let i = 0; i < 7; i++) poll([face(CENTER)]) // baseline + beyond
 check('C1 watching before walk-by', g.state === 'watching')
 poll([face(CENTER), face(CORNER)]) // stranger enters, streak 1
 check('C2 debounce holds one poll', g.state === 'watching')
-poll([face(CENTER), face(CORNER)]) // streak 2 → veil
+poll([face(CENTER), face(CORNER)]) // streak 2 → veil (no seat theft: far + small)
 check('C3 veiled on walk-by', g.state === 'veiled')
 poll([face(CENTER), face(CORNER)])
 check('C4 veil persists while stranger present', g.state === 'veiled')
@@ -126,6 +139,52 @@ poll([]); poll([]); poll([]); poll([]); poll([]); poll([]); poll([]) // window p
 for (let i = 0; i < 12; i++) poll([face(CENTER), face(CORNER)])
 check('E1 veiled with two unknown faces', g.state === 'veiled')
 check('E2 nothing adopted while crowd present', g.residents.size === 0, `residents=${g.residents.size}`)
+
+console.log('F. Cold start — detector warmup misses the baseline clock, lone user arrives late')
+reset()
+// baseline window passes with ZERO detections (WASM still compiling)
+poll([]); poll([]); poll([]); poll([]); poll([]); poll([]); poll([]) // t=4200 > 4000
+check('F1 no seat from empty frames', g.residents.size === 0)
+// first LONE face appears at t=4800 — within the cold-start cap (12 s)
+poll([face(CENTER)])
+check('F2 no veil on first lone sighting', g.state === 'watching', `state=${g.state}`)
+poll([face(CENTER)]) // streak 2 → registered as the user, no veil ever
+check('F3 lone late user registered', g.residents.size === 1, `residents=${g.residents.size}`)
+check('F4 never veiled (cold-start rescue)', g.state === 'watching', `state=${g.state}`)
+poll([face(CENTER)])
+poll([face(CENTER)])
+check('F5 stays watching', g.state === 'watching')
+
+console.log('G. Seat loss on fast movement (lean breaks tracker IoU) — seat inherited, no veil')
+reset()
+for (let i = 0; i < 6; i++) poll([face(CENTER)]) // user registered at center
+check('G1 seat registered', g.residents.size === 1)
+// one-poll fast lean to the side: no IoU overlap → fresh tracker id
+const LEAN = { x: 0.75, y: 0.3, w: 0.22, h: 0.33 }
+poll([face(LEAN)]) // streak 1 — debounce holds
+check('G2 no veil while lean id is fresh', g.state === 'watching', `state=${g.state}`)
+poll([face(LEAN)]) // streak 2 → seat inheritance (same place, similar size)
+check('G3 new id inherited the seat', g.residents.size === 1, `residents=${g.residents.size}`)
+check('G4 NEVER veiled on fast movement', g.state === 'watching', `state=${g.state}`)
+poll([face(LEAN)])
+poll([face(LEAN)])
+check('G5 stays watching', g.state === 'watching')
+
+console.log('H. Activity fast-track — typing user re-locks in ~1.5 s instead of 4 s')
+reset()
+poll([face(CENTER)]) // resident registered
+for (let i = 0; i < 16; i++) poll([]) // away past grace — seat dies
+poll([face(CORNER)]) // return, streak 1
+poll([face(CORNER)]) // streak 2 → veiled (far from dead seat)
+check('H1 veiled before fast-track', g.state === 'veiled')
+g.lastUserActivity = fakeNow // user is at the keyboard
+let ht = 0
+do {
+  poll([face(CORNER)])
+  ht += 600
+} while (g.state === 'veiled' && ht < 5000)
+check('H2 veil lifted fast (active user)', g.state === 'watching', `t=${ht}ms state=${g.state}`)
+check('H3 fast-track healed within ~1.5-2 s', ht <= 1800, `took ${ht}ms`)
 
 console.log('')
 if (failures === 0) {

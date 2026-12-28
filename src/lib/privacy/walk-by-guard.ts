@@ -22,36 +22,46 @@
 //   4. Camera LED stays ON while the guard runs — there is no way
 //      (and no attempt) to hide camera use from the user.
 //
-// SEAT-TRACKED HEURISTIC (v2 — fixes "guard treats the user as a
-// bystander"). The v1 heuristic froze the user's face box during
-// the first 3.5 s and veiled ANY face that drifted from it. Any
-// natural movement — leaning, standing up, sitting back down,
-// a slow detector at startup — made the GUARD VEIL THE USER, and
-// there was no recovery path. v2 is geometric + temporal and
-// self-healing instead:
+// SEAT-TRACKED HEURISTIC (v3 — fixes "guard treats the user as a
+// bystander", the follow-up to v2). v2 already replaced the frozen
+// baseline box with tracked seats + self-healing adoption, but
+// three real-world paths still veiled the USER:
 //
-//   • TRACKED SEATS, not frozen boxes. Faces get stable tracker
-//     ids across polls (FaceTracker). The ids present at arm
-//     time are registered as "residents" (the user's seats). A
-//     resident id follows the user freely — move, lean, change
-//     distance — no veil, because identity persists through
-//     the tracker, not through a frozen rectangle.
-//   • WALK-BY = a NEW id appearing alongside (or after) the
-//     residents. A face needs two consecutive poll sightings
-//     (≈1.2 s) before it veils — single-poll phantom boxes from
-//     posters / reflections never trigger anything.
-//   • SELF-HEALING ADOPTION. A single face that keeps its id and
-//     stays alone in frame for ADOPT_MS becomes a resident. This
-//     is what rescues the user: seat lost (baseline empty),
-//     user returns from away, or simply moves so much the
-//     tracker re-issues an id — worst case is a ~4 s veil, then
-//     the seat re-locks and the veil lifts. It can NEVER lock
-//     the user out permanently like v1 did.
-//   • HONEST LIMITS: detection cannot tell twins apart, cannot
-//     tell "the user returned" from "a stranger sat down while
-//     the user is away" — the lone persistent face is trusted
-//     after the probation window. Multiple non-resident faces
-//     always veil and never auto-adopt.
+//   PATH 1 — COLD START. The WASM detector can take 1-4 s to warm
+//   up after arming. v2's 4 s baseline clock expired on empty
+//   frames, so the first real detection of the (seated!) user
+//   arrived as a "stranger" → veil → 4 s adoption wait. v3 keeps
+//   the door open: while NO seat was ever registered, the first
+//   LONE face seen (within COLD_START_MS of arming) is registered
+//   as the user without any veil. A lone face is the person who
+//   just toggled this switch from this keyboard.
+//
+//   PATH 2 — SEAT LOSS ON MOVEMENT. A fast lean / stand / stretch
+//   can break the tracker's IoU match → the user gets a FRESH id
+//   at (roughly) the SAME place → v2 called that id a bystander
+//   and veiled the user mid-lean. v3 adds SEAT INHERITANCE: a new
+//   id whose box center sits within a normalized radius of the
+//   last known seat (and whose area is plausibly the same face at
+//   a different distance) inherits the seat IMMEDIATELY — no
+//   veil, no adoption wait.
+//
+//   PATH 3 — SLOW SELF-HEAL. When adoption is genuinely needed
+//   (user stepped away and returned), v2 always waited ADOPT_MS.
+//   v3 shortens the probation to ADOPT_ACTIVE_MS whenever the
+//   person is DEMONSTRABLY interacting with this device (keyboard
+//   / pointer / wheel within the last ACTIVITY_FRESH_MS): a
+//   snoop who just sat down does not type; the user does.
+//
+// Kept from v2:
+//   • TRACKED SEATS, not frozen boxes — residents follow the user
+//     freely through the tracker.
+//   • WALK-BY = a NEW id appearing alongside the residents, with
+//     a 2-sighting phantom debounce (~1.2 s) so single-poll boxes
+//     from posters / reflections never trigger anything.
+//   • HONEST LIMITS: detection cannot tell twins apart, and a
+//     lone persistent face is eventually trusted after the
+//     probation window. Multiple non-resident faces always veil
+//     and never auto-adopt.
 // ─────────────────────────────────────────────────────────────
 
 import {
@@ -76,6 +86,12 @@ export interface GuardStatus {
   detail: string
   /** Faces currently seen (count only — boxes never leave this module's UI). */
   faces: number
+  /**
+   * While veiled with a lone-face re-lock running: approximate ms
+   * until the seat re-locks and the veil lifts (UI countdown).
+   * Absent when the veil is waiting for the frame to clear instead.
+   */
+  relockMs?: number
 }
 
 const POLL_MS = 600 // detection cadence — low power
@@ -83,6 +99,19 @@ const SETTLE_MS = 2200 // frame must be CLEAR this long before the veil lifts
 const BASELINE_MS = 4000 // startup window that registers present faces as the user
 /** A lone face must keep its tracker id this long (continuous) to be adopted as the user. */
 const ADOPT_MS = 4000
+/** Fast-track adoption while the person is actively using THIS device. */
+const ADOPT_ACTIVE_MS = 1500
+/** User input (keydown / pointer / wheel) counts as "actively using" for this long. */
+const ACTIVITY_FRESH_MS = 3000
+/** Lone-face registration cap after arming while no seat was EVER seen (detector warmup rescue). */
+const COLD_START_MS = 12000
+/** A fresh id may inherit a dead seat within this window of the seat's last sighting. */
+const SEAT_INHERIT_WINDOW_MS = 12000
+/** Normalized center distance for seat inheritance. */
+const SEAT_INHERIT_DIST = 0.5
+/** Seat-inheritance area ratio bounds (same face, different distance). */
+const SEAT_INHERIT_AREA_MIN = 0.35
+const SEAT_INHERIT_AREA_MAX = 2.8
 /** Consecutive poll sightings before a face counts as a bystander (kills phantom boxes). */
 const BYSTANDER_SIGHTINGS = 2
 /** Tracker match forgiveness — lower keeps the user's id through faster movement. */
@@ -99,6 +128,7 @@ class WalkByGuard {
   private state: GuardState = 'idle'
   private detail = ''
   private faces = 0
+  private relockMs: number | undefined = undefined
   private listeners = new Set<Listener>()
   private baselineUntil = 0
   private clearSince = 0
@@ -112,9 +142,26 @@ class WalkByGuard {
   private residents = new Set<number>()
   /** Consecutive-sighting streaks per tracked id (for phantom debounce). */
   private streaks = new Map<number, number>()
-  /** Current lone-face adoption candidate + when it was first seen alone. */
+  /** Current lone-face adoption candidate + its (monotonic) deadline. */
   private adoptId = -1
   private adoptSince = 0
+  private adoptDeadline = 0
+  /** True once ANY seat has ever been registered this session. */
+  private everSeated = false
+  /** Last box + time a resident seat was actually seen (for inheritance). */
+  private seatBox: { x: number; y: number; w: number; h: number } | null = null
+  private seatAt = 0
+  /** The resident id that owns the current seatBox (ghost-pruned on inheritance). */
+  private seatId = -1
+  /** Arm timestamp (cold-start window anchor). */
+  private startedAt = 0
+  /** Timestamp of the last user input on THIS device (adoption fast-track). */
+  private lastUserActivity = 0
+  private activityListenersInstalled = false
+
+  private readonly onUserActivity = () => {
+    this.lastUserActivity = Date.now()
+  }
 
   onState(fn: Listener): () => void {
     this.listeners.add(fn)
@@ -125,12 +172,13 @@ class WalkByGuard {
   }
 
   private snapshot(): GuardStatus {
-    return { state: this.state, detail: this.detail, faces: this.faces }
+    return { state: this.state, detail: this.detail, faces: this.faces, relockMs: this.relockMs }
   }
 
   private set(state: GuardState, detail = ''): void {
     this.state = state
     this.detail = detail
+    if (state !== 'veiled') this.relockMs = undefined
     const snap = this.snapshot()
     for (const l of this.listeners) l(snap)
   }
@@ -139,20 +187,39 @@ class WalkByGuard {
     return this.running
   }
 
+  /**
+   * Live countdown for the veil UI: ms left until a lone face re-locks
+   * its seat, or null when the veil is waiting on the frame clearing.
+   * Safe to poll from a render loop; costs nothing.
+   */
+  relockInMs(): number | null {
+    if (this.state !== 'veiled' || this.adoptId < 0) return null
+    const left = this.adoptDeadline - Date.now()
+    return left > 0 ? left : 0
+  }
+
   async start(onBystander?: () => void, onClear?: () => void): Promise<void> {
     if (this.running) return
     this.running = true
-    this.baselineUntil = Date.now() + BASELINE_MS
+    this.startedAt = Date.now()
+    this.baselineUntil = this.startedAt + BASELINE_MS
     this.clearSince = 0
     this.adoptId = -1
     this.adoptSince = 0
+    this.adoptDeadline = 0
     this.inFlight = false
     this.lastVideoTs = 0
+    this.everSeated = false
+    this.seatBox = null
+    this.seatAt = 0
+    this.seatId = -1
+    this.lastUserActivity = 0
     this.tracker.reset()
     this.residents.clear()
     this.streaks.clear()
     this.bystanderCb = onBystander ?? null
     this.clearCb = onClear ?? null
+    this.installActivityListeners()
     this.set('starting')
 
     try {
@@ -210,17 +277,61 @@ class WalkByGuard {
       this.video.srcObject = null
       this.video = null
     }
+    this.removeActivityListeners()
     this.tracker.reset()
     this.residents.clear()
     this.streaks.clear()
     this.adoptId = -1
+    this.adoptSince = 0
+    this.adoptDeadline = 0
+    this.everSeated = false
+    this.seatBox = null
+    this.seatAt = 0
+    this.seatId = -1
     this.baselineUntil = 0
     this.clearSince = 0
     this.inFlight = false
     this.running = false
     this.faces = 0
+    this.relockMs = undefined
     this.bystanderCb = null
     this.clearCb = null
+  }
+
+  /**
+   * Keyboard / pointer / wheel signals — the strongest "it's me"
+   * evidence available without recognition. Listeners are passive,
+   * capture-phase, store a timestamp ONLY, and are torn down with
+   * the guard. No input data is recorded anywhere.
+   */
+  private installActivityListeners(): void {
+    if (this.activityListenersInstalled || typeof window === 'undefined') return
+    window.addEventListener('keydown', this.onUserActivity, { passive: true, capture: true })
+    window.addEventListener('pointerdown', this.onUserActivity, { passive: true, capture: true })
+    window.addEventListener('wheel', this.onUserActivity, { passive: true, capture: true })
+    this.activityListenersInstalled = true
+  }
+
+  private removeActivityListeners(): void {
+    if (!this.activityListenersInstalled || typeof window === 'undefined') return
+    window.removeEventListener('keydown', this.onUserActivity, true)
+    window.removeEventListener('pointerdown', this.onUserActivity, true)
+    window.removeEventListener('wheel', this.onUserActivity, true)
+    this.activityListenersInstalled = false
+  }
+
+  /** Activity fast-track applies while input is this fresh. */
+  private activityIsFresh(now: number): boolean {
+    return now - this.lastUserActivity <= ACTIVITY_FRESH_MS
+  }
+
+  /** Register a tracked id as a resident seat (the user). */
+  private registerSeat(t: TrackedFace, now: number): void {
+    this.residents.add(t.id)
+    this.everSeated = true
+    this.seatBox = t.box
+    this.seatAt = now
+    this.seatId = t.id
   }
 
   private async poll(detector: NonNullable<Awaited<ReturnType<typeof getVideoFaceDetector>>>) {
@@ -257,22 +368,96 @@ class WalkByGuard {
     for (const id of this.streaks.keys()) if (!liveIds.has(id)) this.streaks.delete(id)
     for (const t of present) this.streaks.set(t.id, (this.streaks.get(t.id) ?? 0) + 1)
 
+    // ── v3: seat telemetry BEFORE any early return, so inheritance
+    // always knows where the user's seat was last actually seen.
+    for (const t of present) {
+      if (this.residents.has(t.id)) {
+        this.seatBox = t.box
+        this.seatAt = now
+        this.everSeated = true
+      }
+    }
+
     // ── Startup window: whoever is present at arm time is the user.
     // No veiling during this window (mirrors v1 semantics).
     if (now < this.baselineUntil) {
-      for (const t of present) this.residents.add(t.id)
+      for (const t of present) this.registerSeat(t, now)
       return
     }
 
+    // ── v3 PATH 1 — COLD-START RESCUE: the detector warmed up after
+    // the baseline clock expired (WASM load, slow camera, user
+    // looked away for the first seconds). While NO seat was EVER
+    // registered, the first LONE face seen within COLD_START_MS of
+    // arming is the user — they are sitting at the device that
+    // just toggled this guard on. No veil. A crowd that arrives
+    // instead (2+ faces) is NOT registered — it falls through to
+    // the bystander path and veils, exactly as before.
+    if (!this.everSeated && present.length === 1 && now - this.startedAt <= COLD_START_MS) {
+      const lone = present[0]
+      // Phantom debounce still applies — single-poll boxes (posters,
+      // reflections) never get a seat. While the candidate is still
+      // on its first sighting we simply DO NOT VEIL: with zero
+      // seats and one face there is no "user + stranger" pair yet.
+      if ((this.streaks.get(lone.id) ?? 0) >= BYSTANDER_SIGHTINGS) {
+        this.registerSeat(lone, now)
+      }
+      return
+    }
+
+    // ── v3 PATH 2 — SEAT INHERITANCE: a fresh id appearing where the
+    // seat just was (a lean / stand / stretch broke the tracker's
+    // IoU match) is the same person returning to their position.
+    // Inherit the seat immediately — no veil, no probation. Bounds
+    // on both center distance and area ratio keep walk-bys (small,
+    // edge-of-frame, far) from stealing a seat.
+    if (this.seatBox && now - this.seatAt <= SEAT_INHERIT_WINDOW_MS) {
+      for (const t of present) {
+        if (this.residents.has(t.id)) continue
+        if ((this.streaks.get(t.id) ?? 0) < BYSTANDER_SIGHTINGS) continue
+        if (WalkByGuard.sameSeat(t.box, this.seatBox)) {
+          // The old seat id is gone from the live frame (it is at
+          // best a grace-period ghost): the new id at the same spot is
+          // the same person — retire the ghost, hand over the seat.
+          if (
+            this.seatId >= 0 &&
+            this.seatId !== t.id &&
+            !present.some((p) => p.id === this.seatId)
+          ) {
+            this.residents.delete(this.seatId)
+          }
+          this.registerSeat(t, now)
+          // If the veil was about this face alone, it is now the
+          // user's own seat again — lift immediately.
+          if (this.state === 'veiled') {
+            const others = present.some(
+              (p) =>
+                !this.residents.has(p.id) &&
+                (this.streaks.get(p.id) ?? 0) >= BYSTANDER_SIGHTINGS,
+            )
+            if (!others) {
+              this.clearSince = 0
+              this.set('watching', 'SEAT RE-LOCKED')
+              this.clearCb?.()
+            }
+          }
+        }
+      }
+    }
+
     // ── Lone-face adoption: a single NON-resident face that holds
-    // its id alone in frame for ADOPT_MS becomes the user. This is
-    // the self-healing path that ends "the guard blocked me".
+    // its id alone in frame becomes the user. v3 fast-tracks the
+    // probation while the person is actively using THIS device.
     const lone = present.length === 1 && !this.residents.has(present[0].id) ? present[0] : null
     if (lone) {
+      const window = this.activityIsFresh(now) ? ADOPT_ACTIVE_MS : ADOPT_MS
       if (this.adoptId === lone.id) {
-        if (now - this.adoptSince >= ADOPT_MS) {
-          this.residents.add(lone.id)
+        // Monotonic deadline: activity can only shorten it.
+        const deadline = this.adoptSince + window
+        this.adoptDeadline = this.adoptDeadline ? Math.min(this.adoptDeadline, deadline) : deadline
+        if (now - this.adoptSince >= window || now >= this.adoptDeadline) {
           this.adoptId = -1
+          this.registerSeat(lone, now)
           // If the veil was about this lone face, it is now trusted:
           // lift immediately instead of making the user wait out
           // the settle window too.
@@ -285,9 +470,12 @@ class WalkByGuard {
       } else {
         this.adoptId = lone.id
         this.adoptSince = now
+        this.adoptDeadline = now + window
       }
     } else {
       this.adoptId = -1
+      this.adoptSince = 0
+      this.adoptDeadline = 0
     }
 
     // ── Walk-by decision: present faces that are not residents and
@@ -304,6 +492,14 @@ class WalkByGuard {
           `BYSTANDER SEEN (${this.faces} FACE${this.faces === 1 ? '' : 'S'} IN FRAME)`,
         )
         this.bystanderCb?.()
+      } else if (this.adoptId >= 0 && this.adoptDeadline > 0) {
+        // Publish a live countdown for the veil UI (update BEFORE the
+        // snapshot push so listeners see the new value).
+        const left = Math.max(0, this.adoptDeadline - now)
+        if (left !== this.relockMs) {
+          this.relockMs = left
+          this.set('veiled', this.detail)
+        }
       }
     } else {
       if (!this.clearSince) this.clearSince = now
@@ -312,6 +508,29 @@ class WalkByGuard {
         this.clearCb?.()
       }
     }
+  }
+
+  /**
+   * Seat-inheritance geometry: same face, same chair, new tracker id.
+   * Center distance is normalized euclidean (0..1 across the frame
+   * diagonal axis space); area ratio bounds tolerate leaning in and
+   * sitting back without letting a distant walk-by inherit.
+   */
+  private static sameSeat(
+    a: { x: number; y: number; w: number; h: number },
+    b: { x: number; y: number; w: number; h: number },
+  ): boolean {
+    const acx = a.x + a.w / 2
+    const acy = a.y + a.h / 2
+    const bcx = b.x + b.w / 2
+    const bcy = b.y + b.h / 2
+    const dist = Math.hypot(acx - bcx, acy - bcy)
+    if (dist > SEAT_INHERIT_DIST) return false
+    const areaA = a.w * a.h
+    const areaB = b.w * b.h
+    if (areaB <= 0) return false
+    const ratio = areaA / areaB
+    return ratio >= SEAT_INHERIT_AREA_MIN && ratio <= SEAT_INHERIT_AREA_MAX
   }
 }
 

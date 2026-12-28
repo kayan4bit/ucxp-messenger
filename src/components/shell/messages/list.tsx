@@ -328,7 +328,14 @@ function ConversationRow({
         </span>
         <span className="ucxp-row-line2">
           <span className={`ucxp-row-preview${isTyping ? ' is-typing' : ''}`}>
-            {isTyping ? t('common.typing') : (
+            {isTyping ? (
+              <>
+                <span className="typing-dot" aria-hidden />
+                <span className="typing-dot" aria-hidden />
+                <span className="typing-dot" aria-hidden />
+                <span className="ucxp-typing-label">{t('common.typing')}</span>
+              </>
+            ) : (
               <>
                 {hasDraft ? (
                   <span

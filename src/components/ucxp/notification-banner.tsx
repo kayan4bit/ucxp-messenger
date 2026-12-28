@@ -186,7 +186,7 @@ function NoticeCard({
   return (
     <div
       role="status"
-      className="pointer-events-auto flex max-w-[560px] items-center gap-3 rounded-2xl border border-black/10 bg-white/95 px-4 py-3 shadow-[0_10px_34px_rgba(16,24,40,0.16)] backdrop-blur"
+      className="erk-banner-in pointer-events-auto flex max-w-[560px] items-center gap-3 rounded-2xl border border-black/10 bg-white/95 px-4 py-3 shadow-[0_10px_34px_rgba(16,24,40,0.16)] backdrop-blur"
     >
       {body}
     </div>

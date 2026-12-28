@@ -1258,6 +1258,12 @@ export default function ChatPane({
   const applyConvPrefs = useErkama((s) => s.applyConvPrefs)
   const forwardTextTo = useErkama((s) => s.forwardTextTo)
   const [forwarding, setForwarding] = React.useState<{ id: string; text: string } | null>(null)
+  // FRESH-MESSAGE ENTRANCE anchor: messages with createdAt AFTER this
+  // timestamp animate in (3D settle). History loaded before/around mount
+  // never animates; only genuinely live arrivals and optimistic sends do.
+  const mountedAtRef = React.useRef(0)
+  if (!mountedAtRef.current) mountedAtRef.current = Date.now()
+  const mountedAt = mountedAtRef.current
   // SEND LATER outbox sheet + this conversation's queued sends (hooks are
   // ABOVE the early return — rules-of-hooks).
   const scheduledAll = useErkama((s) => s.scheduled)
@@ -1736,6 +1742,7 @@ export default function ChatPane({
                 <span className="ucxp-syspill">{pt ?? t('bubble.systemEvent')}</span>
               ) : (
                 <div
+                  data-fresh={new Date(m.createdAt).getTime() > mountedAt || undefined}
                   className={`ucxp-msg ${mine ? 'out' : 'in'}${streakFirst ? ' is-streak-first' : ''}${
                     streakLast ? ' is-streak-end' : ''
                   }${i === visibleMessages.length - 1 ? ' is-last' : ''}`}
