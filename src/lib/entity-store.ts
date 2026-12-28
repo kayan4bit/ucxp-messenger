@@ -262,6 +262,16 @@ function userSpacePath(username: string | null | undefined, id: string): string 
 function upsertIndex(scope: 'users' | 'teams', key: string, id: string): void {
   if (!diskMirrorEnabled()) return
   try {
+    // TAMPER GUARD: a digest-mismatched or unparseable index must NEVER be
+    // "healed" by this incremental writer — the `?? {}` default used to
+    // rewrite the WHOLE registry as empty the first time any user row was
+    // touched after an external edit, silently destroying the map (the
+    // digest check exists precisely so tampering is noticed, not erased).
+    // Fail loudly and leave the file alone; the operator decides.
+    if (existsSync(INDEX_PATH) && readJsonc(INDEX_PATH) === null) {
+      console.error('[ENTITY-STORE] index.jsonc unreadable (digest mismatch?) — refusing to rewrite it from an empty registry')
+      return
+    }
     const current = (readJsonc(INDEX_PATH) ?? {}) as Record<string, unknown>
     const users = (current.users as Record<string, string> | undefined) ?? {}
     const teams = (current.teams as Record<string, string> | undefined) ?? {}
@@ -281,6 +291,12 @@ function upsertIndex(scope: 'users' | 'teams', key: string, id: string): void {
 function removeFromIndex(scope: 'users' | 'teams', key: string): void {
   if (!diskMirrorEnabled()) return
   try {
+    // Same tamper guard as upsertIndex: never rewrite a broken-but-present
+    // index from an empty base — removal of one key must not wipe the rest.
+    if (existsSync(INDEX_PATH) && readJsonc(INDEX_PATH) === null) {
+      console.error('[ENTITY-STORE] index.jsonc unreadable (digest mismatch?) — refusing to rewrite it from an empty registry')
+      return
+    }
     const current = (readJsonc(INDEX_PATH) ?? {}) as Record<string, unknown>
     const users = (current.users as Record<string, string> | undefined) ?? {}
     const teams = (current.teams as Record<string, string> | undefined) ?? {}
