@@ -1236,3 +1236,49 @@ stage .vault-at-rest.key so sealed data stays readable).
 
 **Probes added:** scripts/ws-upgrade-probe.mjs, turn-alloc-probe.mjs,
   turn-tcp-probe.mjs.
+
+## Session 2026-12-28 (afternoon) — direct-commit integration wave
+
+Owner directive: NO pull requests — commit directly like before; then fix
+everything so it all works, add features, and improve the site UI/layout.
+
+- MERGED teams-db-parity-and-purge directly into main (the PR #7 branch
+  content + 16 channel-management i18n keys translated into all 21
+  non-English dictionaries — the branch only had en, which did not
+  typecheck: tsc failed on 5 dicts).
+- UCXP TEAM REMOVED EVERYWHERE: DB rows, data/teams/ucxp vault folder,
+  and the Postgres mirror (3 vault rows tombstoned; the boot purge list
+  keeps it dead across redeploys). Only qa-verify + 3 real users
+  (kayan_erkama_real, memo, ucxpproject) survive; 39+10 stale test
+  users/teams tombstoned in Postgres after purge via the app's own
+  helpers (hash-chained ledger tombstone + vault purge).
+- TEAMS-AS-DB-ROW PARITY PROVEN: verify-vault-parity.mjs (20 checks —
+  channel members, read markers, lastLoginAt, rename/archive/delete all
+  mirror into the vault) + hydrate-verify.mts (fresh SQLite + vault-only
+  hydration restores teams/members/channels/messages/read markers —
+  ALL PASS). Found + fixed en route: the dev server served stale
+  compiled routes after the merge (archived-channel POST enforcement
+  looked broken until restart).
+- MESSAGE DELAY ROOT CAUSE: bare `next dev` never starts the :3005
+  relay, so browsers sat "REALTIME OFFLINE" — nothing arrived live.
+  scripts/dev-all.mjs (npm run dev) now spawns bun relay + next dev
+  as one group. Verified in-browser: two users, message + notification
+  banner delivered in real time, zero reloads.
+- VAULT INDEX HARDENED: upsertIndex/removeFromIndex no longer "reset" a
+  digest-broken index.jsonc to an empty registry (silent full-map wipe);
+  they refuse and log. scripts/rebuild-vault-index.mjs regenerates the
+  index from the vault with a valid digest.
+- UI POLISH (VLM-reviewed, before/after): hero CTAs collapsed to two +
+  Teams link row, solid-blue headline (was blue→red gradient), nowrap
+  eyebrow pill, softened glows, WCAG-contrast stat labels; teams landing
+  ghost secondary CTA + readable role chips; features page real
+  sentence headline + equal-height cards + aligned bullets; auth gate
+  remember-me toggle de-emphasized. Screenshots verified desktop+mobile.
+- DEPLOYED: stage rebuilt (custom-server + bundled relay + vault seed),
+  zcode-site check live 200, deployed as function version 51.
+  Post-deploy live verification: /api/health ok, homepage/team 200,
+  realtime 2/2, full team e2e 75/75 against the LIVE site.
+
+Tests at sign-off: team-e2e 75/75 · messaging 17/17 · realtime 2/2 ·
+relay-revoke 13/13 · team-call-relay 14/14 · tsc clean · build clean ·
+lint 0 errors.
