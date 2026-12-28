@@ -520,12 +520,27 @@ class WalkByGuard {
         present.length === 1 && !this.residents.has(present[0].id) && this.activityBurst(now)
           ? present[0]
           : null
-      if (solo && (this.streaks.get(solo.id) ?? 0) >= BYSTANDER_SIGHTINGS) {
-        this.registerSeat(solo, now)
-        this.adoptId = -1
-        this.adoptSince = 0
-        this.adoptDeadline = 0
-        if (this.state === 'veiled') this.liftVeil('SEAT RE-LOCKED — ACTIVE OPERATOR')
+      if (solo) {
+        // v4b — SEAT-ALIGNED INSTANT RE-LOCK: the phantom debounce
+        // (2 sightings ≈ 1.2 s) left one residual self-veil window:
+        // id churn while the user is typing veiled them for ~1.2 s
+        // before PATH 4 could re-lock. A face at the USER'S OWN SEAT
+        // POSITION while a sustained input burst is running is the
+        // operator by the same "a passer-by never types" evidence
+        // bar — a bystander cannot drive this keyboard AND sit in
+        // the user's chair simultaneously. First sighting re-locks.
+        const debounced = (this.streaks.get(solo.id) ?? 0) >= BYSTANDER_SIGHTINGS
+        const seatAligned =
+          this.seatBox !== null &&
+          now - this.seatAt <= SEAT_INHERIT_WINDOW_MS &&
+          WalkByGuard.sameSeat(solo.box, this.seatBox)
+        if (debounced || seatAligned) {
+          this.registerSeat(solo, now)
+          this.adoptId = -1
+          this.adoptSince = 0
+          this.adoptDeadline = 0
+          if (this.state === 'veiled') this.liftVeil('SEAT RE-LOCKED — ACTIVE OPERATOR')
+        }
       }
     }
 

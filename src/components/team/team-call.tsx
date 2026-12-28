@@ -260,6 +260,10 @@ function RingingIn() {
         <div>
           <h1 className="text-[30px] font-extrabold tracking-tight text-white">{fromDisplayName}</h1>
           <p className="mt-1.5 text-[13px] font-medium text-white/45">workspace encrypted call</p>
+          {/* v5 CALL WAVES — voice-print equalizer under the caller name */}
+          <span className="erk-callwaves mt-3" aria-hidden>
+            <i /><i /><i /><i /><i />
+          </span>
         </div>
 
         <span className="rounded-full bg-white/[0.06] px-3 py-1 text-[12px] font-bold tabular-nums text-white/55 ring-1 ring-white/[0.08]">

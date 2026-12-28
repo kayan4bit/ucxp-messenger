@@ -24,7 +24,7 @@ import type {
 import { candidatePassesShield, sanitizeCandidate } from '@/lib/calls'
 import { recordCallLog, type CallLogOutcome } from '@/lib/call-log'
 import { playSound, startRingtone, vibratePattern, primeNotifications } from '@/lib/sound'
-import { nativeIncomingCall, nativeCallStarted, nativeCallEnded } from '@/lib/native-bridge'
+import { nativeIncomingCall, nativeCallStarted, nativeCallEnded, nativeNotification } from '@/lib/native-bridge'
 import type { CallAnonymizerHandle, CallPrivacyStats } from '@/lib/privacy/call-anonymizer'
 import { io, type Socket } from 'socket.io-client'
 
@@ -954,7 +954,13 @@ export const useTeamCall = create<TeamCallState>()((set, get) => ({
       vibratePattern('end')
       if (reason === 'DECLINED') playSound('ghost', { volume: 0.4 })
       if (wasRinging && ['MISSED', 'NO ANSWER'].includes(reason)) {
-        // silent — team calls intentionally keep no local call log
+        // silent — team calls intentionally keep no local call log.
+        // APK shell: still surface a native missed-call alert (no SW
+        // push loop exists in the WebView to do it).
+        nativeNotification(
+          'UCXP — MISSED CALL',
+          `${st.conversationName ?? 'CHANNEL'}${st.kind === 'video' ? ' (VIDEO)' : ' (AUDIO)'}`,
+        )
       }
     })
 

@@ -502,6 +502,12 @@ function RingingIn() {
             className="ucxp-tk-rin-bggrad"
             style={{ background: `radial-gradient(80% 60% at 50% 38%, ${peer?.accent || '#0A66E9'}55, transparent 70%)` }}
           />
+          {/* v5 AURORA — two slow light blobs orbiting the backdrop so the
+              ring surface always feels alive (reduced-motion safe). */}
+          <span className="erk-aurora" aria-hidden>
+            <i />
+            <i />
+          </span>
         </div>
 
         <span className="ucxp-tk-rin-badge">
@@ -517,6 +523,11 @@ function RingingIn() {
         </div>
 
         <h1 className="ucxp-tk-rin-title">{fromDisplayName}</h1>
+        {/* v5 CALL WAVES — voice-print equalizer under the caller name;
+            the ring surface "speaks" while it rings. */}
+        <span className="erk-callwaves" aria-hidden>
+          <i /><i /><i /><i /><i />
+        </span>
         <p className="ucxp-tk-rin-sub">
           {conv?.name ? t('call.inChannel', { name: conv.name }) : t('call.directChannel')}
         </p>

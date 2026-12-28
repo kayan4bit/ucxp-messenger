@@ -157,3 +157,7 @@ www/
 ucxp-release.keystore
 *.apk.idsig
 .jdk/
+# APK signing credentials (owner-only)
+android/keystore.properties
+# abandoned half-written experiment (references non-existent models)
+attic/

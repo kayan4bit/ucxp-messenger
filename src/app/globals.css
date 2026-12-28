@@ -7631,3 +7631,118 @@ textarea.lg-input:focus {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   v5 EFFECTS PACK — second "cooler stuff" wave.
+   Same contract as v4: opt-in by class, transform/opacity/filter
+   only (never layout), brand easings, reduced-motion safe.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── 1. CALL WAVES — live audio equalizer bars for the call screen.
+   Five bars breathing in a voice-print rhythm; sits under the caller
+   name while the phone rings and on audio-only live stages. Pure CSS
+   (no canvas, no JS tick) — five staggered scaleY loops. */
+.erk-callwaves {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 18px;
+  pointer-events: none;
+}
+.erk-callwaves > i {
+  display: block;
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--erk-fg, #fff) 62%, transparent);
+  transform-origin: bottom center;
+  animation: erk-wave 1.05s ease-in-out infinite;
+}
+.erk-callwaves > i:nth-child(1) { animation-delay: -0.00s; --w-h: 42%; }
+.erk-callwaves > i:nth-child(2) { animation-delay: -0.18s; --w-h: 88%; }
+.erk-callwaves > i:nth-child(3) { animation-delay: -0.36s; --w-h: 64%; }
+.erk-callwaves > i:nth-child(4) { animation-delay: -0.54s; --w-h: 92%; }
+.erk-callwaves > i:nth-child(5) { animation-delay: -0.72s; --w-h: 48%; }
+@keyframes erk-wave {
+  0%, 100% { transform: scaleY(0.28); opacity: 0.55; }
+  50%      { transform: scaleY(1);    opacity: 1; }
+}
+
+/* ── 2. AURORA — slow drifting light curtain behind the ringing
+   screen. Two radial blobs orbit the backdrop at very different
+   speeds so the surface always feels alive without strobing. */
+.erk-aurora { position: absolute; inset: -12%; overflow: hidden; pointer-events: none; }
+.erk-aurora > i {
+  position: absolute;
+  width: 55%;
+  height: 55%;
+  border-radius: 50%;
+  filter: blur(46px);
+  opacity: 0.4;
+  will-change: transform;
+}
+.erk-aurora > i:nth-child(1) {
+  background: radial-gradient(circle, color-mix(in srgb, var(--blue, #0A66E9) 55%, transparent), transparent 70%);
+  top: -12%; left: -8%;
+  animation: erk-aurora-a 13s ease-in-out infinite alternate;
+}
+.erk-aurora > i:nth-child(2) {
+  background: radial-gradient(circle, color-mix(in srgb, var(--erk-fg, #ffffff) 16%, transparent), transparent 70%);
+  bottom: -14%; right: -10%;
+  animation: erk-aurora-b 19s ease-in-out infinite alternate;
+}
+@keyframes erk-aurora-a {
+  from { transform: translate3d(-6%, -4%, 0) scale(1); }
+  to   { transform: translate3d(14%, 10%, 0) scale(1.25); }
+}
+@keyframes erk-aurora-b {
+  from { transform: translate3d(8%, 6%, 0) scale(1.2); }
+  to   { transform: translate3d(-10%, -8%, 0) scale(0.95); }
+}
+
+/* ── 3. FOCUS ORBIT — the compose field gets a rotating conic
+   highlight ring while focused. The input keeps its own inset
+   styling; the orbit is a border-image-free pseudo element that
+   spins behind the caret glow. */
+.ucxp-compose-orbit { position: relative; }
+.ucxp-compose-orbit::before {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--orbit-a, 0deg),
+    transparent 0deg,
+    color-mix(in srgb, var(--blue, #3b82f6) 75%, transparent) 40deg,
+    transparent 90deg,
+    transparent 180deg,
+    color-mix(in srgb, var(--blue, #3b82f6) 45%, transparent) 230deg,
+    transparent 280deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  animation: erk-orbit-spin 2.6s linear infinite;
+  pointer-events: none;
+}
+.ucxp-compose-orbit:focus-within::before { opacity: 1; }
+@property --orbit-a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes erk-orbit-spin {
+  to { --orbit-a: 360deg; }
+}
+
+/* v5 pack — reduced-motion contract (mirror of v4) */
+@media (prefers-reduced-motion: reduce) {
+  .erk-callwaves > i,
+  .erk-aurora > i,
+  .ucxp-compose-orbit::before {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

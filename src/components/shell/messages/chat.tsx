@@ -847,7 +847,7 @@ function Composer({
           </span>
         </div>
       ) : (
-        <div className="ucxp-composer">
+        <div className="ucxp-composer ucxp-compose-orbit">
           <div style={{ position: 'relative' }}>
             <button
               type="button"

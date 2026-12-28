@@ -7,8 +7,11 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.provider.Settings;
 
 import androidx.core.app.NotificationCompat;
@@ -41,8 +44,70 @@ public class UcxpCallBridge {
 
     private final MainActivity activity;
 
+    /** LOOPING native ring — a channel sound plays ONCE; a real phone call
+     *  rings until answered. Owned here, stopped by callStarted/callEnded. */
+    private MediaPlayer ringPlayer;
+    /** Repeating ring vibration — same lifecycle as the ring loop. */
+    private Vibrator ringVibrator;
+
     public UcxpCallBridge(MainActivity activity) {
         this.activity = activity;
+    }
+
+    // ── native ring loop (the REAL call sound) ────────────────
+
+    private synchronized void startRing() {
+        stopRing();
+        try {
+            MediaPlayer mp = new MediaPlayer();
+            try (android.content.res.AssetFileDescriptor afd =
+                         activity.getResources().openRawResourceFd(R.raw.ucxp_ring)) {
+                mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+            }
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build());
+            mp.setLooping(true);
+            mp.prepare();
+            mp.start();
+            ringPlayer = mp;
+        } catch (Exception e) {
+            // looped ring is best-effort — the channel sound already fired
+            ringPlayer = null;
+        }
+        try {
+            Vibrator v = (Vibrator) activity.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    v.vibrate(VibrationEffect.createWaveform(
+                            new long[]{0, 420, 180, 420, 180, 420, 900}, 0));
+                } else {
+                    v.vibrate(new long[]{0, 420, 180, 420, 180, 420, 900}, 0);
+                }
+                ringVibrator = v;
+            }
+        } catch (Exception e) {
+            ringVibrator = null;
+        }
+    }
+
+    private synchronized void stopRing() {
+        try {
+            if (ringPlayer != null) {
+                if (ringPlayer.isPlaying()) ringPlayer.stop();
+                ringPlayer.release();
+            }
+        } catch (Exception ignore) {
+            // already stopped
+        }
+        ringPlayer = null;
+        try {
+            if (ringVibrator != null) ringVibrator.cancel();
+        } catch (Exception ignore) {
+            // ignore
+        }
+        ringVibrator = null;
     }
 
     // ── Channels (create once; sound choice is baked in at creation) ──
@@ -142,6 +207,9 @@ public class UcxpCallBridge {
                     .setContentIntent(fullScreen);
 
             NotificationManagerCompat.from(activity).notify(CALL_NOTIFICATION_ID, b.build());
+            // LOOP the real ring until the call is answered or ends — the
+            // channel sound alone plays once, which is not a phone call.
+            startRing();
         } catch (Exception e) {
             // never break the web call flow
         }
@@ -152,6 +220,7 @@ public class UcxpCallBridge {
     @android.webkit.JavascriptInterface
     public void callStarted() {
         try {
+            stopRing(); // answered — silence the incoming ring
             activity.runOnUiThread(() -> activity.keepScreenAwake(true));
             ensureChannels(activity);
             Intent svc = new Intent(activity, CallKeepService.class);
@@ -170,6 +239,7 @@ public class UcxpCallBridge {
     @android.webkit.JavascriptInterface
     public void callEnded() {
         try {
+            stopRing(); // declined / missed / caller gave up
             activity.runOnUiThread(() -> activity.keepScreenAwake(false));
             NotificationManagerCompat.from(activity).cancel(CALL_NOTIFICATION_ID);
             try {
