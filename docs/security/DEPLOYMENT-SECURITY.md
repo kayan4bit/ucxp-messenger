@@ -222,3 +222,24 @@ Restore outline (disposable/test first):
 - Load tests (100/500/1,000 connections) were not run; the CI-referenced
   `scripts/load-baseline.mjs` does not exist yet.
 - No third-party penetration test has been performed.
+
+## Clean install is mandatory (R3-001)
+
+Always install from the lockfile: `npm ci`. Never reuse a `node_modules`
+directory across branches or commits, and never `npm install --no-save` on a
+host.
+
+A stale dependency tree produces a build that compiles but fails to resolve
+runtime imports. Reproduced on 2026-12-27 with a tree left over from an older
+branch:
+
+```
+Module not found: Can't resolve '@noble/post-quantum/ml-kem.js'
+Module not found: Can't resolve '@scure/bip39'
+```
+
+Both packages are declared in `package.json` and pinned in
+`package-lock.json`; only the install was wrong. `npm ci && npm run build`
+exits 0 on the same commit. CI (`.github/workflows/security.yml`) enforces
+`npm ci` + build on every push, and runs `node scripts/osv-scan.mjs` so the
+advisory sweep is not a manual step.

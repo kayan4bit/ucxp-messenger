@@ -40,6 +40,12 @@ jobs:
       - name: Dependency audit (fail on high/critical)
         run: npm audit --audit-level=high
 
+      # npm audit only sees the registry feed. OSV aggregates GHSA/CVE and
+      # ecosystem feeds, so this catches advisories the registry has not
+      # mirrored yet — over every installed package, not just direct deps.
+      - name: OSV advisory sweep (all installed packages)
+        run: node scripts/osv-scan.mjs
+
       - name: PQXDH / hybrid post-quantum tests
         run: npx tsx scripts/verify-pqxdh.mjs
 

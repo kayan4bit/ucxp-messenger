@@ -282,3 +282,36 @@ advisory yet, nor the hosting platform, browser, OS or reverse proxy.
 `src/app/privacy/page.tsx`, `scripts/backup-db.sh`, `scripts/security-regression.mjs`,
 `package.json`, `package-lock.json`, `.env.example`,
 `.github/workflows/security.yml`, plus `docs/security/*` and this audit set.
+
+---
+
+## Round 3 — 2026-12-27 (`main` @ `9011e51`)
+
+Independent re-audit of the latest tree. Full detail:
+[`INDEPENDENT-SECURITY-AUDIT-2026-12-27-ROUND3.md`](./INDEPENDENT-SECURITY-AUDIT-2026-12-27-ROUND3.md).
+
+**Executed, not assumed:** `npm ci` → `npm run build` (exit 0, standalone) →
+boot → `GET /api/health` (`status: ok`) → `npm run test:crypto`
+(**61 pass, 0 fail**) → `npm audit` (0) → OSV `querybatch` over **1,102**
+installed packages (**0 advisories**).
+
+**Previous findings:** all 21 ISA findings and 9 ISA2 findings re-verified
+against the current source. 26 fixed/superseded, 2 partially fixed with the
+residual documented (ISA-006 legacy static-ECDH root cutoff; ISA-017 sealed room
+keys with a `sessionStorage` fallback), 3 accepted risks (ISA-014 in-memory
+limiter, ISA-015 metadata set, ISA-016 server-sealed team messages).
+
+**New this round**
+
+| ID | Severity | Title | Status |
+|---|---|---|---|
+| R3-001 | Medium | A stale `node_modules` breaks the production build (`@noble/post-quantum`, `@scure/bip39` unresolved) — reproduced, then cleared by `npm ci` | FIXED by process; CI already gates `npm ci` + build, `DEPLOYMENT-SECURITY.md` now says it explicitly |
+| R3-002 | Low | Access token embedded in the operator's `ghfetch` remote URL (`.git/config`) | FIXED — remote URL is credential-free; token should be rotated if the checkout was ever copied |
+| R3-003 | Low | Test-team residue tracked under `data/teams/*` (ciphertext only, but test metadata is published) | OPEN — deliberately not deleted; needs a reviewed prune after a backup |
+| R3-004 | Info | `/api/internal/{presence,vault-sync}` have no same-origin guard | ACCEPTED — token-authenticated, no cookie auth, so CSRF does not apply |
+
+**Automation added:** `scripts/osv-scan.mjs` + a CI step, so the advisory sweep
+runs on every push instead of only when someone remembers to run it.
+
+**Outstanding:** 0 critical, 0 high. 1 medium (process, gated), 1 low (R3-003),
+1 info (accepted).
