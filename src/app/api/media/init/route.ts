@@ -11,10 +11,15 @@ import { requireUser, HttpError, errorResponse, checkRate, assertBoundedBody } f
 import { MAX_UPLOAD_BYTES } from '@/lib/contracts'
 import { randomBytes } from 'crypto'
 import { mkdirSync, writeFileSync, rmSync } from 'fs'
+import { join } from 'path'
 import { db } from '@/lib/db'
 import { uploadStorageMode, DISK_UPLOAD_DISABLED_MESSAGE } from '@/lib/storage-mode'
+import { dbDir } from '@/lib/paths'
 
-export const UPLOAD_DIR = `${process.cwd()}/db/uploads`
+// BUGFIX (standalone cwd): resolve through the project root — the
+// standalone server chdir's into .next/standalone, where every
+// rebuild would wipe process.cwd()-relative uploads.
+export const UPLOAD_DIR = join(dbDir(), 'uploads')
 
 /** SECURITY (audit M-2): a user may hold at most this many ACTIVE upload
  *  sessions — init used to be unlimited, so one account could reserve

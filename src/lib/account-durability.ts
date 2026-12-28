@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'crypto'
 import { mkdir, readFile, readdir, rm, writeFile } from 'fs/promises'
 import path from 'path'
 import { db } from '@/lib/db'
+import { dbDir, projectRoot } from '@/lib/paths'
 import { sealAtRest, openAtRest } from '@/lib/at-rest'
 import { hashPassword, serializedAppend } from '@/lib/auth'
 import { diskMirrorEnabled } from '@/lib/storage-mode'
@@ -96,20 +97,25 @@ export interface DurabilityStatus {
   isTest: boolean
 }
 
-const ACCOUNTS_DIR = path.join(process.cwd(), 'db', 'accounts')
+// BUGFIX (standalone cwd): the standalone production server chdir's
+// into .next/standalone, so process.cwd()-relative paths silently
+// relocated the account mirror + external vault into the build
+// output — where every rebuild wiped them. Resolve through the
+// project root instead.
+const ACCOUNTS_DIR = path.join(dbDir(), 'accounts')
 // ── EXTERNAL VAULT MIRROR (live-site redeploy durability) ────
 // The user demanded: "when a new user registers on the live site the user
 // gets its own encrypted JSON on the machine, STILL THERE AFTER REDEPLOY".
 // db/ lives INSIDE the workspace — a redeploy/reprovision of the workspace
 // can replace it wholesale, and only the ledger INSIDE the same SQLite file
 // would remember the accounts (which dies with the workspace too).
-// The mirror lives OUTSIDE the project directory (sibling of cwd, or the
-// UCXP_EXTERNAL_VAULT env override) and holds the SAME sealed snapshots.
+// The mirror lives OUTSIDE the project directory (sibling of the root, or
+// the UCXP_EXTERNAL_VAULT env override) and holds the SAME sealed snapshots.
 // Boot reconcile treats it as layer 3: even after a total workspace wipe
 // (DB + db/accounts/ gone), every account is rebuilt from the external
 // mirror exactly — username, password, keys, vault, settings.
 const EXTERNAL_VAULT_DIR =
-  process.env.UCXP_EXTERNAL_VAULT || path.join(process.cwd(), '..', 'ucxp-vault')
+  process.env.UCXP_EXTERNAL_VAULT || path.join(projectRoot(), '..', 'ucxp-vault')
 const SYNC_THROTTLE_MS = 6 * 60 * 60 * 1000 // one SYNC per 6h per account (signals beyond that are no-ops)
 
 function chainHash(prevHash: string, kind: string, userId: string, payload: string): string {

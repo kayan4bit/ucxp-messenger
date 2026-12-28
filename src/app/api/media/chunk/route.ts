@@ -18,10 +18,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireUser, HttpError, errorResponse, checkRate } from '@/lib/auth'
 import { appendFileSync } from 'fs'
+import { join } from 'path'
 import { db } from '@/lib/db'
 import { uploadStorageMode, DISK_UPLOAD_DISABLED_MESSAGE } from '@/lib/storage-mode'
+import { dbDir } from '@/lib/paths'
 
-const UPLOAD_DIR = `${process.cwd()}/db/uploads`
+// BUGFIX (standalone cwd): resolve through the project root — the
+// standalone server chdir's into .next/standalone, where every
+// rebuild would wipe process.cwd()-relative uploads.
+const UPLOAD_DIR = join(dbDir(), 'uploads')
 const MAX_CHUNK = 8 * 1024 * 1024 // 8 MiB per request
 /** Tolerance over the declared size (chunk retries/edge cases). */
 const SIZE_BUDGET_SLACK = 1024 * 1024

@@ -12,15 +12,23 @@
 // Fails closed: empty string → every gated route 401s. No committed
 // default (audit C-1). The file lives inside db/ — the same trust
 // boundary as the database itself (scrypt hashes + sealed vaults).
+//
+// BUGFIX (standalone cwd): the standalone production server
+// chdir's into .next/standalone, so process.cwd()-relative reads
+// missed the ROOT .env and token file — instant revocation
+// silently degraded to the relay TTL (observed in the relay-revoke
+// battery). Both reads now resolve through projectRoot(), which
+// walks up from cwd and honours UCXP_PROJECT_ROOT.
 // ─────────────────────────────────────────────────────────────
 import { readFileSync } from 'fs'
 import { join } from 'path'
+import { projectRoot } from '@/lib/paths'
 
 let cached: string | null = null
 
 function readEnvFile(): string | null {
   try {
-    const m = /^UCXP_SYNC_TOKEN=(.+)$/m.exec(readFileSync(join(process.cwd(), '.env'), 'utf8'))
+    const m = /^UCXP_SYNC_TOKEN=(.+)$/m.exec(readFileSync(join(projectRoot(), '.env'), 'utf8'))
     const t = m?.[1]?.trim()
     return t || null
   } catch {
@@ -30,7 +38,7 @@ function readEnvFile(): string | null {
 
 function readTokenFile(): string | null {
   try {
-    const t = readFileSync(join(process.cwd(), 'db', 'sync', 'sync-token'), 'utf8').trim()
+    const t = readFileSync(join(projectRoot(), 'db', 'sync', 'sync-token'), 'utf8').trim()
     return t || null
   } catch {
     return null

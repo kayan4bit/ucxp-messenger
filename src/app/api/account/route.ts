@@ -34,8 +34,11 @@ import { writeGroupFile, writeMailboxFile, purgeUserFiles } from '@/lib/entity-s
 import { join } from 'path'
 import { rmSync } from 'fs'
 import { db } from '@/lib/db'
+import { dbDir } from '@/lib/paths'
 
-const UPLOADS_DIR = join(process.cwd(), 'db', 'uploads')
+// BUGFIX (standalone cwd): resolve through the project root — the
+// standalone server chdir's into .next/standalone (wiped on rebuild).
+const UPLOADS_DIR = join(dbDir(), 'uploads')
 
 /** Best-effort disk unlink for a storage-backed media asset. */
 function unlinkBestEffort(storagePath: string | null | undefined): void {

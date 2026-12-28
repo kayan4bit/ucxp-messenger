@@ -37,6 +37,7 @@ export function WalkByGuardLayer() {
     }
 
     let lastVeil = false
+    let lastState: string = 'idle'
     const unsub = walkByGuard.onState((s) => {
       setStatus(s)
       const nowVeiled = s.state === 'veiled'
@@ -47,6 +48,11 @@ export function WalkByGuardLayer() {
           nowVeiled ? `WALK-BY GUARD — ${s.detail}` : 'WALK-BY GUARD — FRAME CLEAR AGAIN',
         )
       }
+      // Fail-visible: errors get logged with their honest reason.
+      if (s.state === 'error' && s.state !== lastState) {
+        logLocalSystemEvent(`WALK-BY GUARD ERROR — ${s.detail}`)
+      }
+      lastState = s.state
     })
 
     if (!walkByGuard.isRunning()) {
@@ -81,6 +87,13 @@ export function WalkByGuardLayer() {
           color: status.state === 'veiled' ? '#FF5A5F' : 'rgba(255,255,255,0.75)',
         }}
         role="status"
+        title={
+          status.state === 'error' && status.detail
+            ? `Walk-by guard error: ${status.detail}`
+            : status.state === 'veiled' && status.detail
+              ? status.detail
+              : 'Walk-by guard is watching for bystanders (on-device detection only)'
+        }
         aria-label={
           status.state === 'veiled'
             ? 'Walk-by guard: bystander detected, screen veiled'
@@ -88,7 +101,9 @@ export function WalkByGuardLayer() {
               ? 'Walk-by guard watching'
               : status.state === 'starting'
                 ? 'Walk-by guard starting'
-                : 'Walk-by guard error'
+                : status.state === 'error'
+                  ? `Walk-by guard error: ${status.detail}`
+                  : 'Walk-by guard idle'
         }
       >
         {status.state === 'veiled' ? (
@@ -106,8 +121,10 @@ export function WalkByGuardLayer() {
               : status.state === 'starting'
                 ? 'GUARD STARTING…'
                 : status.state === 'error'
-                  ? 'GUARD OFF'
-                  : 'GUARD IDLE'}
+                  ? 'GUARD ERROR'
+                  : status.state === 'stopped'
+                    ? 'GUARD OFF'
+                    : 'GUARD IDLE'}
         </span>
       </div>
 
@@ -122,6 +139,9 @@ export function WalkByGuardLayer() {
             <div className="text-[12px] text-white/80">{status.detail}</div>
             <div className="text-[10px] text-white/50">
               CONTENT VEILED UNTIL THE FRAME IS CLEAR
+            </div>
+            <div className="text-[10px] text-white/40">
+              IF THIS IS JUST YOU, STAY IN FRAME — YOUR SEAT RE-LOCKS IN A FEW SECONDS
             </div>
           </div>
         </div>

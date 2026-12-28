@@ -8,10 +8,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireUser, HttpError, errorResponse, assertBoundedBody } from '@/lib/auth'
 import { CHUNK_BYTES } from '@/lib/contracts'
 import { statSync } from 'fs'
+import { join } from 'path'
 import { db } from '@/lib/db'
 import { uploadStorageMode, DISK_UPLOAD_DISABLED_MESSAGE } from '@/lib/storage-mode'
+import { dbDir } from '@/lib/paths'
 
-const UPLOAD_DIR = `${process.cwd()}/db/uploads`
+// BUGFIX (standalone cwd): the standalone server chdir's into
+// .next/standalone — process.cwd()-relative uploads were wiped by
+// every rebuild. Resolve through the project root instead.
+const UPLOAD_DIR = join(dbDir(), 'uploads')
 
 export async function POST(req: NextRequest) {
   try {

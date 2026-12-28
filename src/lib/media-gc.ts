@@ -10,9 +10,14 @@
 // ─────────────────────────────────────────────────────────────
 import 'server-only'
 import { readdirSync, rmSync, statSync } from 'fs'
+import { join } from 'path'
 import { db } from '@/lib/db'
+import { dbDir } from '@/lib/paths'
 
-const UPLOAD_DIR = `${process.cwd()}/db/uploads`
+// BUGFIX (standalone cwd): resolve through the project root — the
+// standalone server chdir's into .next/standalone, where every
+// rebuild would wipe process.cwd()-relative uploads.
+const UPLOAD_DIR = join(dbDir(), 'uploads')
 const STALE_SESSION_MS = 6 * 60 * 60 * 1000
 
 const g = globalThis as unknown as { ucxUploadGcBooted?: boolean; ucxUploadGcTimer?: NodeJS.Timeout }

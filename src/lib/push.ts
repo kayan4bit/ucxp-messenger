@@ -24,6 +24,7 @@ import path from 'path'
 // `import webpush from 'web-push'`; named imports are the safe interop.
 import { sendNotification as webpushSend, setVapidDetails } from 'web-push'
 import { db } from '@/lib/db'
+import { dbDir } from '@/lib/paths'
 
 export interface VapidCredentials {
   publicKey: string
@@ -52,7 +53,11 @@ export function getVapid(): VapidCredentials | null {
       )
       return cachedVapid
     }
-    const file = path.join(process.cwd(), 'db', 'sync', 'vapid.json')
+    // BUGFIX (standalone cwd): resolve through the project root — the
+    // standalone server chdir's into .next/standalone, so a
+    // process.cwd()-relative read never found db/sync/vapid.json and
+    // web push silently regenerated keys on every boot.
+    const file = path.join(dbDir(), 'sync', 'vapid.json')
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<VapidCredentials>
     if (raw.publicKey && raw.privateKey) {
       cachedVapid = {
