@@ -93,6 +93,15 @@ Before ANY future redeploy: extract `.vault-at-rest.key` from the live
 container first (owner shell access), or consciously accept that sealed
 at-rest data is lost and users must re-enter TOTP/team secrets.
 
+## Status 2026-12-28 10:10 UTC (fake-account purge + clean redeploy)
+
+- `.persistence.conf` — RECOVERED from the /tmp workspace copy (POSTGRES-CONNECTION.txt), mode 600.
+- `.sync-token` — REGENERATED (root + db/sync/sync-token, 0600).
+- `.vault-at-rest.key` — STILL unavailable (live-container only). Shipped WITHOUT it after verifying the restored vault contains NO at-rest-sealed keeper data: teams/ucxp has zero messages, no TOTP enabled anywhere, personal mailboxes are client-side E2EE (key-independent). Fresh machine key is harmless this time.
+- FAKE ACCOUNTS PURGED in the Postgres mirror directly (78 rows tombstoned: 26 test users, 8 test teams, 2 test groups). Live rows left: ucxpproject (owner), kayan_erkama_real, memo (Mehmet), teams/ucxp (manager ucxpofficial + member mehmet). Restore skips tombstones, so they can never resurrect.
+- index.jsonc rewritten in Postgres with keepers only + recomputed digest.
+- FIXED LATENT BOOT BUG: src/lib/db-bootstrap.ts was stale (missing User.pqPubKey / Team.currentKeyEpoch) — a fresh empty SQLite failed hydration with P2022. Regenerated via gen-db-bootstrap.mjs (99 statements). ALWAYS regenerate after schema changes.
+
 ## Status 2026-12-28 (calls/revocation wave)
 
 - `.persistence.conf` — present (mode 600).

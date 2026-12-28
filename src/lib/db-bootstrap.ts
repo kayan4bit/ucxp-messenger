@@ -26,6 +26,16 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "keyBackupSalt" TEXT,
     "keyBackupHint" TEXT,
     "keyBackupAt" DATETIME,
+    "pqPubKey" TEXT,
+    "recoveryVerifier" TEXT,
+    "recoveryVerifierSalt" TEXT,
+    "recoveryWrapBlob" TEXT,
+    "recoveryWrapSalt" TEXT,
+    "recoveryWrapAt" DATETIME,
+    "resetFailedCount" INTEGER NOT NULL DEFAULT 0,
+    "resetLockedUntil" DATETIME,
+    "duressVerifier" TEXT,
+    "duressSalt" TEXT,
     "failedLoginCount" INTEGER NOT NULL DEFAULT 0,
     "lockedUntil" DATETIME,
     "isTest" BOOLEAN NOT NULL DEFAULT false,
@@ -38,6 +48,15 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "totpSecret" TEXT,
     "totpEnabled" BOOLEAN NOT NULL DEFAULT false,
     "totpPending" TEXT
+)`,
+  `CREATE TABLE "PasswordResetToken" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "userId" TEXT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "expiresAt" DATETIME NOT NULL,
+    "usedAt" DATETIME,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "PasswordResetToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 )`,
   `CREATE TABLE "Prekey" (
     "id" TEXT NOT NULL PRIMARY KEY,
@@ -93,6 +112,7 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "seq" INTEGER NOT NULL,
     "identityKey" TEXT NOT NULL,
     "signingKey" TEXT NOT NULL,
+    "pqKey" TEXT NOT NULL DEFAULT 'none',
     "prevHash" TEXT NOT NULL,
     "hash" TEXT NOT NULL,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -143,6 +163,7 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "ttlSeconds" INTEGER,
     "expiresAt" DATETIME,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "editedAt" DATETIME,
     CONSTRAINT "Message_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "Conversation" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "Message_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "Message_replyToId_fkey" FOREIGN KEY ("replyToId") REFERENCES "Message" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
@@ -177,6 +198,7 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "forUserId" TEXT NOT NULL,
     "wrappedKey" TEXT NOT NULL,
     "iv" TEXT NOT NULL,
+    "pqCt" TEXT,
     "keyVersion" INTEGER NOT NULL DEFAULT 1,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "ConversationKey_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "Conversation" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
@@ -286,6 +308,18 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "updatedAt" DATETIME NOT NULL,
     CONSTRAINT "Profile_id_fkey" FOREIGN KEY ("id") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 )`,
+  `CREATE TABLE "TeamKeyWrap" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "teamId" TEXT NOT NULL,
+    "epoch" INTEGER NOT NULL,
+    "memberId" TEXT NOT NULL,
+    "ephPub" TEXT NOT NULL,
+    "iv" TEXT NOT NULL,
+    "ct" TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "TeamKeyWrap_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "TeamKeyWrap_memberId_fkey" FOREIGN KEY ("memberId") REFERENCES "TeamMember" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+)`,
   `CREATE TABLE "Team" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "slug" TEXT NOT NULL,
@@ -296,6 +330,8 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "allowMemberChannelCreate" BOOLEAN NOT NULL DEFAULT false,
     "maxMembers" INTEGER NOT NULL DEFAULT 50,
     "defaultMessageTtlSeconds" INTEGER NOT NULL DEFAULT 0,
+    "currentKeyEpoch" INTEGER NOT NULL DEFAULT 0,
+    "rotationRequired" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
 )`,
@@ -315,6 +351,9 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "lastLoginAt" DATETIME,
     "failedLoginCount" INTEGER NOT NULL DEFAULT 0,
     "lockedUntil" DATETIME,
+    "e2eePubKey" TEXT,
+    "e2eePrivWrapped" TEXT,
+    "e2eePrivSalt" TEXT,
     CONSTRAINT "TeamMember_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 )`,
   `CREATE TABLE "TeamSession" (
@@ -328,6 +367,16 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "expiresAt" DATETIME NOT NULL,
     "revokedAt" DATETIME,
     CONSTRAINT "TeamSession_memberId_fkey" FOREIGN KEY ("memberId") REFERENCES "TeamMember" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+)`,
+  `CREATE TABLE "TeamPushSubscription" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "teamMemberId" TEXT NOT NULL,
+    "endpoint" TEXT NOT NULL,
+    "p256dh" TEXT NOT NULL,
+    "auth" TEXT NOT NULL,
+    "userAgent" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "TeamPushSubscription_teamMemberId_fkey" FOREIGN KEY ("teamMemberId") REFERENCES "TeamMember" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 )`,
   `CREATE TABLE "TeamConversation" (
     "id" TEXT NOT NULL PRIMARY KEY,
@@ -358,6 +407,7 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     "kind" TEXT NOT NULL DEFAULT 'TEXT',
     "body" TEXT NOT NULL,
     "bodyFormat" TEXT NOT NULL DEFAULT 'sealed-v1',
+    "keyEpoch" INTEGER,
     "replyToId" TEXT,
     "ttlSeconds" INTEGER,
     "expiresAt" DATETIME,
@@ -377,6 +427,9 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
     CONSTRAINT "TeamAudit_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 )`,
   `CREATE UNIQUE INDEX "User_username_key" ON "User"("username")`,
+  `CREATE UNIQUE INDEX "PasswordResetToken_tokenHash_key" ON "PasswordResetToken"("tokenHash")`,
+  `CREATE INDEX "PasswordResetToken_userId_idx" ON "PasswordResetToken"("userId")`,
+  `CREATE INDEX "PasswordResetToken_expiresAt_idx" ON "PasswordResetToken"("expiresAt")`,
   `CREATE INDEX "Prekey_userId_isOneTime_consumedAt_idx" ON "Prekey"("userId", "isOneTime", "consumedAt")`,
   `CREATE UNIQUE INDEX "Prekey_userId_keyId_key" ON "Prekey"("userId", "keyId")`,
   `CREATE UNIQUE INDEX "PushSubscription_endpoint_key" ON "PushSubscription"("endpoint")`,
@@ -420,6 +473,8 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
   `CREATE INDEX "WebAuthnCredential_userId_idx" ON "WebAuthnCredential"("userId")`,
   `CREATE UNIQUE INDEX "Profile_authUid_key" ON "Profile"("authUid")`,
   `CREATE INDEX "Profile_authUid_idx" ON "Profile"("authUid")`,
+  `CREATE INDEX "TeamKeyWrap_teamId_epoch_idx" ON "TeamKeyWrap"("teamId", "epoch")`,
+  `CREATE UNIQUE INDEX "TeamKeyWrap_teamId_epoch_memberId_key" ON "TeamKeyWrap"("teamId", "epoch", "memberId")`,
   `CREATE UNIQUE INDEX "Team_slug_key" ON "Team"("slug")`,
   `CREATE UNIQUE INDEX "TeamMember_authUid_key" ON "TeamMember"("authUid")`,
   `CREATE INDEX "TeamMember_teamId_status_idx" ON "TeamMember"("teamId", "status")`,
@@ -428,6 +483,8 @@ export const BOOTSTRAP_STATEMENTS: string[] = [
   `CREATE INDEX "TeamSession_memberId_idx" ON "TeamSession"("memberId")`,
   `CREATE INDEX "TeamSession_teamId_idx" ON "TeamSession"("teamId")`,
   `CREATE INDEX "TeamSession_expiresAt_idx" ON "TeamSession"("expiresAt")`,
+  `CREATE UNIQUE INDEX "TeamPushSubscription_endpoint_key" ON "TeamPushSubscription"("endpoint")`,
+  `CREATE INDEX "TeamPushSubscription_teamMemberId_idx" ON "TeamPushSubscription"("teamMemberId")`,
   `CREATE INDEX "TeamConversation_teamId_updatedAt_idx" ON "TeamConversation"("teamId", "updatedAt")`,
   `CREATE INDEX "TeamConversationMember_memberId_idx" ON "TeamConversationMember"("memberId")`,
   `CREATE UNIQUE INDEX "TeamConversationMember_conversationId_memberId_key" ON "TeamConversationMember"("conversationId", "memberId")`,
