@@ -101,6 +101,7 @@ export const ur: Partial<Dict> = {
   'gate.stepInside': 'اندر آئیں',
   'gate.heroSubSoft': 'اینڈ ٹو اینڈ انکرپٹڈ پیام رسانی اور کالز، تھوڑی سی سکون میں لپیٹی ہوئیں۔',
   'chat.pickConversation': 'کسی گفتگو کا انتخاب کریں',
+  'chat.windowedHistory': 'آخری {{shown}} از {{total}} دکھائے جا رہے ہیں — پرانے پیغامات کے لیے اوپر سکرول کریں',
   'chat.pickHint': 'ہر پیغام آپ کے ڈیوائس سے نکلنے سے پہلے AES-256-GCM سے مہربند ہوتا ہے۔',
   'chat.membersEncrypted': '{{count}} ارکان · مرموز',
   'chat.lastSeen': 'آخری بار نظر {{time}}',

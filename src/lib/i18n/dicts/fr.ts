@@ -110,6 +110,7 @@ export const fr: Partial<Dict> = {
   'gate.heroSubSoft': 'Messagerie et appels chiffrés de bout en bout, enveloppés d’un peu de calme.',
 
   'chat.pickConversation': 'Choisissez une conversation',
+  'chat.windowedHistory': 'Affichage des {{shown}} derniers sur {{total}} — faites défiler vers le haut',
   'chat.pickHint': 'Chaque message est scellé avec AES-256-GCM avant de quitter votre appareil.',
   'chat.membersEncrypted': '{{count}} membres · chiffré',
   'chat.lastSeen': 'vu(e) {{time}}',

@@ -4,9 +4,11 @@
 // Verifies the SHA-256 recorded in the file name comments below, so a
 // corrupted mirror is caught before anyone installs it.
 //
-// Current committed build: v1.1.0 (versionCode 2)
-//   sha256 f55d5ddbbe8599c8076c7a95f2331a9a26512f3ed43db04bd1806e49a080dcc0
-//   size   3566014 bytes
+// Current committed build: v1.2.0 (versionCode 3)
+//   sha256 0830ea6623513094c8c134db82fa3be5ed505ed59e804598ad0404598122fefa
+//   size   3566722 bytes
+//   new: ConnectionKeeperService (background connector for calling — the
+//   WebView socket never freezes, incoming calls ring with the screen off).
 //   signed with the operator-local ucxp-release.keystore (random password,
 //   never committed — scripts/apk-build.sh regenerates it if missing; note
 //   a regenerated keystore means a different signature, so users must
@@ -15,10 +17,17 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname } from 'node:path'
 
-const EXPECTED_SHA256 = 'f55d5ddbbe8599c8076c7a95f2331a9a26512f3ed43db04bd1806e49a080dcc0'
-const out = process.argv[2] ?? 'download/UCXP-Messenger.apk'
+const EXPECTED_SHA256 = '0830ea6623513094c8c134db82fa3be5ed505ed59e804598ad0404598122fefa'
+const out = process.argv[2] ?? 'download/UCXP-Messenger-v1.2.0.apk'
 
-const b64 = readFileSync('binary-assets/UCXP-Messenger-v1.1.0.apk.b64', 'utf8').trim()
+const raw = readFileSync('binary-assets/UCXP-Messenger-v1.2.0.apk.b64', 'utf8')
+// the mirror carries leading `//` comment lines (sha/size provenance) —
+// strip them so only the base64 payload is decoded.
+const b64 = raw
+  .split('\n')
+  .filter((l) => l.trim() !== '' && !l.trim().startsWith('//'))
+  .join('')
+  .trim()
 const buf = Buffer.from(b64, 'base64')
 const sha = createHash('sha256').update(buf).digest('hex')
 if (sha !== EXPECTED_SHA256) {

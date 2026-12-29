@@ -111,6 +111,7 @@ export const pl: Partial<Dict> = {
   'gate.heroSubSoft': 'Wiadomości i rozmowy szyfrowane od końca do końca, owinięte w odrobinę spokoju.',
 
   'chat.pickConversation': 'Wybierz rozmowę',
+  'chat.windowedHistory': 'Pokazuję ostatnie {{shown}} z {{total}} — przewiń w górę, aby zobaczyć starsze',
   'chat.pickHint': 'Każda wiadomość jest pieczętowana AES-256-GCM, zanim opuści twoje urządzenie.',
   'chat.membersEncrypted': '{{count}} członków · szyfrowane',
   'chat.lastSeen': 'ostatnio widziany {{time}}',

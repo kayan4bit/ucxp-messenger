@@ -1452,3 +1452,50 @@ Work Log:
   401-clean · /signin serves the new gate. tsc clean, eslint clean
   (one pre-existing warning), production build green,
   db-url-pooler 19/19.
+
+## 2026-12-29 (later) — owner-directed account purge, background call connector, thread render window
+
+- ACCOUNTS (owner directive: "Remove ucxp Kayan and kaylove Game… keep
+  ucxpproject en kayb erkama Real and keep memo"): purged @ucxp, @kayan,
+  @kaylovegame (+ the QA probe accounts from verification runs) from the
+  Postgres primary with DELETED ledger tombstones — they can never
+  resurrect from any snapshot. Keepers: @ucxpproject (owner), @kay
+  ("Kayan Erkama"), @memo (Mehmet), @nova. One orphaned zero-member
+  conversation swept in the same pass. purge-test-accounts-pg.mjs keep
+  list updated to the new directive + orphan-conversation cleanup added
+  (a conversation with no member rows at all now rides the wave).
+  Post-purge live: 4 registered, 2 conversations, 9 messages.
+- SIGN-IN re-verified END-TO-END on production (not just API probes):
+  full browser flow — register → /chat, sign-out → sign-in → /chat, plus
+  /api/auth/login probes 401-clean with anti-enumeration timing intact.
+  Server events show @ucxpproject LOGIN_OK all week; the wave-2 report
+  "signing still doesn't work" matches attempts on the now-purged test
+  handles (forgotten credentials), not the sign-in machinery.
+- BACKGROUND CALL CONNECTOR (the "make calls ring when the app is
+  backgrounded" gap): new ConnectionKeeperService — a dataSync foreground
+  service started by the web app the moment the user signs in
+  (postAuthInit → nativeConnectKeeper()) and stopped on sign-out. While
+  signed in, the app process stays foreground-important so Android never
+  freezes the WebView: the socket stays connected and an incoming call
+  fires the full-screen-intent ring (screen wakes over the lock screen,
+  looping native ring, vibration) even with the screen off or the app in
+  the background — the same contract as WhatsApp's persistent service.
+  Battery contract: silent IMPORTANCE_MIN notification, 12 h
+  self-healing wake-lock ceiling, no busy work. Bridge surface:
+  window.UcxpNative.connectKeeper()/disconnectKeeper(); web side
+  native-bridge.ts exports the safe no-op wrappers.
+- THREAD RENDER WINDOW (make it faster): long threads rendered every
+  bubble in the DOM; now the most recent 120 messages render, scrolling
+  near the top widens the window in 120-message chunks with the scroll
+  offset preserved (no jump), and a localized honesty pill
+  (chat.windowedHistory, all 22 dictionaries) shows the windowed count.
+- APK v1.2.0 (versionCode 3) BUILT + COMMITTED: BUILD SUCCESSFUL, lint
+  vital clean, 3,566,722 bytes, sha256
+  0830ea6623513094c8c134db82fa3be5ed505ed59e804598ad0404598122fefa.
+  Carries the connection keeper on top of v1.1.0's lock-screen call UI,
+  full-screen ringing, looping native ring + real sounds. NOTE: the
+  v1.1.0 keystore was sandbox-local and is gone; v1.2.0 is signed with a
+  fresh keystore — Android requires a one-time uninstall/reinstall to
+  move from v1.1.0 to v1.2.0 (documented in restore-apk-from-repo.mjs).
+  Mirror: binary-assets/UCXP-Messenger-v1.2.0.apk.b64 (comment header
+  now stripped on decode — restore verified byte-identical).

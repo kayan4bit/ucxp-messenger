@@ -165,3 +165,6 @@ attic/
 
 # local Postgres runtime/data (cron artifact — never commit binaries or DB data)
 .pg/
+
+# operator-local DB audit helper (carries the connection secret — never commit)
+.db-audit.env

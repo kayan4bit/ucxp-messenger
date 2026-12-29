@@ -929,6 +929,7 @@ export const tr: Dict = {
   'chat.isTyping': 'yazıyor',
   'chat.newChat': 'Yeni sohbet',
   'chat.e2eeGroup': 'Uçtan uca şifreli · Bu gruptaki herkes',
+  'chat.windowedHistory': 'Son {{shown}}/{{total}} gösteriliyor — eskiler için yukarı kaydırın',
   'chat.e2eeOnlyBetween': 'Uçtan uca şifreli · Yalnızca ikiniz arasında',
   'chat.encryptedChannel': 'Uçtan uca şifreli',
   'chat.attach': 'Ekle',

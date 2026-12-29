@@ -110,6 +110,7 @@ export const id: Partial<Dict> = {
   'gate.heroSubSoft': 'Perpesanan dan panggilan terenkripsi ujung-ke-ujung, dibalut sedikit ketenangan.',
 
   'chat.pickConversation': 'Pilih percakapan',
+  'chat.windowedHistory': 'Menampilkan {{shown}} terakhir dari {{total}} — gulir ke atas untuk yang lebih lama',
   'chat.pickHint': 'Setiap pesan disegel dengan AES-256-GCM sebelum meninggalkan perangkat Anda.',
   'chat.membersEncrypted': '{{count}} anggota · terenkripsi',
   'chat.lastSeen': 'terakhir terlihat {{time}}',

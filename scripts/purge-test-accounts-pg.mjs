@@ -4,9 +4,12 @@
 //   node scripts/purge-test-accounts-pg.mjs <postgres-url> --apply      # really purge
 //   node scripts/purge-test-accounts-pg.mjs <postgres-url> --apply --keep a,b,c
 //
-// Keeps by default: the owner roster (ucxpproject, ucxpofficial, ucxp),
-// every real human account seen so far (kayan, nova, kay, kaylovegame,
-// ucxpproject, memo) — plus anything passed via --keep.
+// Keeps by default (owner directive 2026-12-29: "Remove ucxp Kayan and
+// kaylove Game… keep ucxpproject en kayb erkama Real and keep memo"):
+// the owner roster (ucxpproject, ucxpofficial) and every real human
+// account (kay = "Kayan Erkama", nova, memo) — plus anything passed
+// via --keep. Explicitly REMOVED from keepers by the same directive:
+// ucxp, kayan, kaylovegame (zero-activity test seeds).
 // Purges: every OTHER account, with tombstones first (latest DELETED
 // ledger entry wins in every future sync merge, so a stale snapshot can
 // never resurrect a purged user), full manual cascade in FK-safe order.
@@ -31,10 +34,10 @@ if (!url) {
 }
 
 const KEEP = new Set([
-  // owner roster (auth.ts OWNER_USERNAMES)
-  'ucxpproject', 'ucxpofficial', 'ucxp',
-  // real human accounts (kept by every previous cleanup wave)
-  'kayan', 'nova', 'kay', 'kaylovegame', 'memo',
+  // owner roster (auth.ts OWNER_USERNAMES) — minus the purged seeds
+  'ucxpproject', 'ucxpofficial',
+  // real human accounts (owner directive 2026-12-29)
+  'kay', 'nova', 'memo',
   ...EXTRA_KEEP,
 ])
 
@@ -80,12 +83,21 @@ try {
     if (!convMembers.has(m.conversationId)) convMembers.set(m.conversationId, [])
     convMembers.get(m.conversationId).push(m.userId)
   }
+  // conversations with NO member rows at all are orphans too
+  const allConvIds = (await q(`SELECT "id" FROM "Conversation"`)).rows.map((r) => r.id)
+  for (const cid of allConvIds) if (!convMembers.has(cid)) convMembers.set(cid, [])
   const doomedIds = new Set(ids)
   const doomedConvs = [...convMembers.entries()]
     .filter(([, members]) => members.length > 0 && members.every((id) => doomedIds.has(id)))
     .map(([cid]) => cid)
+  // Orphan conversations (zero live members — leftovers from earlier
+  // account purges) ride the same wave.
+  const orphanConvs = [...convMembers.entries()]
+    .filter(([, members]) => members.length === 0)
+    .map(([cid]) => cid)
 
   console.log(`doomed conversations (no keeper is a member): ${doomedConvs.length}`)
+  console.log(`orphan conversations (zero members): ${orphanConvs.length}`)
 
   if (!APPLY) {
     for (const u of all) console.log(`  would purge @${u.username ?? '(no-username)'} "${u.displayName}" (${u.id})`)
@@ -109,6 +121,13 @@ try {
     await q(`DELETE FROM "Message" WHERE "conversationId" = $1`, [cid])
     await q(`DELETE FROM "ConversationMember" WHERE "conversationId" = $1`, [cid])
     await q(`DELETE FROM "Conversation" WHERE "id" = $1`, [cid]).catch(() => {})
+  }
+
+  for (const cid of orphanConvs) {
+    await q(`DELETE FROM "ConversationKey" WHERE "conversationId" = $1`, [cid]).catch(() => {})
+    await q(`DELETE FROM "Message" WHERE "conversationId" = $1`, [cid]).catch(() => {})
+    await q(`DELETE FROM "Conversation" WHERE "id" = $1`, [cid]).catch(() => {})
+    console.log(`  purged orphan conversation ${cid}`)
   }
 
   for (const u of all) {

@@ -101,6 +101,7 @@ export const he: Partial<Dict> = {
   'gate.stepInside': 'היכנס פנימה',
   'gate.heroSubSoft': 'הודעות ושיחות מוצפנות מקצה לקצה, עטופות בקצת שלווה.',
   'chat.pickConversation': 'בחר שיחה',
+  'chat.windowedHistory': 'מציג אחרונים {{shown}} מתוך {{total}} — גלול למעלה לישנים',
   'chat.pickHint': 'כל הודעה נחתמת ב-AES-256-GCM לפני שהיא עוזבת את המכשיר שלך.',
   'chat.membersEncrypted': '{{count}} חברים · מוצפן',
   'chat.lastSeen': 'נראה לאחרונה {{time}}',

@@ -907,6 +907,7 @@ export const en = {
   'chat.isTyping': 'is typing',
   'chat.newChat': 'New conversation',
   'chat.e2eeGroup': 'End-to-end encrypted · Everyone in this group',
+  'chat.windowedHistory': 'Showing last {{shown}} of {{total}} — scroll up for older',
   'chat.e2eeOnlyBetween': 'End-to-end encrypted · Only between you',
   'chat.encryptedChannel': 'End-to-end encrypted',
   'chat.attach': 'Attach',

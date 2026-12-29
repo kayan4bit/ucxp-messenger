@@ -40,6 +40,7 @@ import { ensurePersistentStorage } from '@/lib/pwa'
 import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs, type ServerPrivacy } from '@/lib/privacy/contracts'
 import { guardOutgoingText, guardOutgoingMedia, deviceToken as getDeviceToken } from '@/lib/safety-guard'
 import { ensureAudioCtx, notifyIncomingMessage, primeNotifications } from '@/lib/sound'
+import { nativeConnectKeeper, nativeDisconnectKeeper } from '@/lib/native-bridge'
 import {
   clearUnreadBadge,
   ensurePushSubscription,
@@ -1303,6 +1304,9 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       /* best effort */
     }
     disconnectRealtime()
+    // APK BACKGROUND CONNECTOR — sign-out stops the keep-alive service
+    // (no rings for a signed-out device).
+    nativeDisconnectKeeper()
     // CALL TEARDOWN — WebRTC media does NOT ride the realtime socket:
     // disconnectRealtime() killed the socket but an ACTIVE CALL kept its
     // getUserMedia tracks + peer connections hot through logout (mic/cam
@@ -3415,6 +3419,12 @@ async function postAuthInit(set: SetState, get: GetState) {
   set({ scheduled: loadScheduled(me.id) })
   bindScheduledTicker(get)
   void get().dispatchDueScheduled()
+
+  // APK BACKGROUND CONNECTOR — start the Android connection keeper
+  // (foreground service + wake lock) so the WebView and its socket never
+  // freeze in the background: incoming calls ring with the screen off.
+  // No-op in a normal browser.
+  nativeConnectKeeper()
 
   connectRealtime(sessionToken, {
     onAuthOk: (d) => {

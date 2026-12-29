@@ -101,6 +101,7 @@ export const fa: Partial<Dict> = {
   'gate.stepInside': 'قدم به درون بگذارید',
   'gate.heroSubSoft': 'پیام‌رسانی و تماس رمزنگاری‌شده سرتاسری، پیچیده در کمی آرامش.',
   'chat.pickConversation': 'گفت‌وگویی را انتخاب کنید',
+  'chat.windowedHistory': 'نمایش آخرین {{shown}} از {{total}} — برای قدیمی‌ها به بالا بروید',
   'chat.pickHint': 'هر پیام پیش از خروج از دستگاه شما با AES-256-GCM مهر می‌شود.',
   'chat.membersEncrypted': '{{count}} عضو · رمزنگاری‌شده',
   'chat.lastSeen': 'آخرین حضور {{time}}',

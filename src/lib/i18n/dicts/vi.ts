@@ -110,6 +110,7 @@ export const vi: Partial<Dict> = {
   'gate.heroSubSoft': 'Tin nhắn và cuộc gọi mã hóa đầu-cuối, được gói trong chút bình yên.',
 
   'chat.pickConversation': 'Chọn một cuộc trò chuyện',
+  'chat.windowedHistory': 'Đang hiển thị {{shown}}/{{total}} tin nhắn gần nhất — cuộn lên để xem cũ hơn',
   'chat.pickHint': 'Mỗi tin nhắn được niêm bằng AES-256-GCM trước khi rời thiết bị của bạn.',
   'chat.membersEncrypted': '{{count}} thành viên · đã mã hóa',
   'chat.lastSeen': 'lần cuối {{time}}',

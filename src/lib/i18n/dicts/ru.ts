@@ -930,6 +930,7 @@ export const ru: Dict = {
   'chat.isTyping': 'печатает',
   'chat.newChat': 'Новый чат',
   'chat.e2eeGroup': 'Сквозное шифрование · Все в этой группе',
+  'chat.windowedHistory': 'Показаны последние {{shown}} из {{total}} — прокрутите вверх для более старых',
   'chat.e2eeOnlyBetween': 'Сквозное шифрование · Только между вами',
   'chat.encryptedChannel': 'Сквозное шифрование',
   'chat.attach': 'Прикрепить',

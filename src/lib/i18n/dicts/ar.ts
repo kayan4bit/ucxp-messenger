@@ -931,6 +931,7 @@ export const ar: Dict = {
   'chat.isTyping': 'يكتب الآن',
   'chat.newChat': 'محادثة جديدة',
   'chat.e2eeGroup': 'مشفر من الطرف إلى الطرف · كل من في هذه المجموعة',
+  'chat.windowedHistory': 'يُعرض آخر {{shown}} من {{total}} — مرر لأعلى للأقدم',
   'chat.e2eeOnlyBetween': 'مشفر من الطرف إلى الطرف · بينكما وحدكما',
   'chat.encryptedChannel': 'مشفر من الطرف إلى الطرف',
   'chat.attach': 'إرفاق',

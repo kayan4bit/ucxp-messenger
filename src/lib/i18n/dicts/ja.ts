@@ -110,6 +110,7 @@ export const ja: Partial<Dict> = {
   'gate.heroSubSoft': 'エンドツーエンド暗号化のメッセージと通話に、静けさをまとわせました。',
 
   'chat.pickConversation': '会話を選択',
+  'chat.windowedHistory': '最新 {{shown}}／{{total}} 件を表示 — 上にスクロールで過去の履歴',
   'chat.pickHint': 'すべてのメッセージは、デバイスを離れる前にAES-256-GCMで封印されます。',
   'chat.membersEncrypted': '{{count}} 名のメンバー · 暗号化',
   'chat.lastSeen': '最終オンライン {{time}}',

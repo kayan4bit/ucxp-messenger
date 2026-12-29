@@ -930,6 +930,7 @@ export const nl: Dict = {
   'chat.isTyping': 'typt',
   'chat.newChat': 'Nieuw gesprek',
   'chat.e2eeGroup': 'End-to-end versleuteld · Iedereen in deze groep',
+  'chat.windowedHistory': 'Laatste {{shown}} van {{total}} — scroll omhoog voor ouder',
   'chat.e2eeOnlyBetween': 'End-to-end versleuteld · Alleen tussen jullie',
   'chat.encryptedChannel': 'End-to-end versleuteld',
   'chat.attach': 'Bijvoegen',

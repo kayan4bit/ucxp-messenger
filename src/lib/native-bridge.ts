@@ -1,4 +1,4 @@
-'use client'
+"use client";
 
 // ─────────────────────────────────────────────────────────────
 // UCXP NATIVE BRIDGE — Android APK shell hooks.
@@ -21,21 +21,23 @@
 // ─────────────────────────────────────────────────────────────
 
 interface UcxpNativeBridge {
-  incomingCall?: (displayName: string, kind: string) => void
-  callStarted?: () => void
-  callEnded?: () => void
-  notification?: (title: string, body: string) => void
+  incomingCall?: (displayName: string, kind: string) => void;
+  callStarted?: () => void;
+  callEnded?: () => void;
+  notification?: (title: string, body: string) => void;
+  connectKeeper?: () => void;
+  disconnectKeeper?: () => void;
 }
 
 function bridge(): UcxpNativeBridge | null {
-  if (typeof window === 'undefined') return null
-  const n = (window as unknown as { UcxpNative?: UcxpNativeBridge }).UcxpNative
-  return n ?? null
+  if (typeof window === "undefined") return null;
+  const n = (window as unknown as { UcxpNative?: UcxpNativeBridge }).UcxpNative;
+  return n ?? null;
 }
 
 /** True when running inside the Android APK shell. */
 export function isNativeShell(): boolean {
-  return bridge() !== null
+  return bridge() !== null;
 }
 
 /**
@@ -45,7 +47,10 @@ export function isNativeShell(): boolean {
  */
 export function nativeIncomingCall(displayName: string, kind: string): void {
   try {
-    bridge()?.incomingCall?.(String(displayName ?? ''), String(kind ?? 'audio'))
+    bridge()?.incomingCall?.(
+      String(displayName ?? ""),
+      String(kind ?? "audio"),
+    );
   } catch {
     // native bridge is best-effort
   }
@@ -54,7 +59,7 @@ export function nativeIncomingCall(displayName: string, kind: string): void {
 /** Call went live — start the foreground call service + wake locks. */
 export function nativeCallStarted(): void {
   try {
-    bridge()?.callStarted?.()
+    bridge()?.callStarted?.();
   } catch {
     // native bridge is best-effort
   }
@@ -63,7 +68,7 @@ export function nativeCallStarted(): void {
 /** Call over — stop the foreground service, clear call notifications. */
 export function nativeCallEnded(): void {
   try {
-    bridge()?.callEnded?.()
+    bridge()?.callEnded?.();
   } catch {
     // native bridge is best-effort
   }
@@ -72,7 +77,30 @@ export function nativeCallEnded(): void {
 /** Generic native notification (message alerts when web pushes are unavailable). */
 export function nativeNotification(title: string, body: string): void {
   try {
-    bridge()?.notification?.(String(title ?? ''), String(body ?? ''))
+    bridge()?.notification?.(String(title ?? ""), String(body ?? ""));
+  } catch {
+    // native bridge is best-effort
+  }
+}
+
+/**
+ * Background connector for calling (APK): start the Android connection
+ * keeper so the WebView — and its socket — never freeze in the background.
+ * Call right after sign-in/boot; incoming calls then ring with the screen
+ * off. No-op in a browser.
+ */
+export function nativeConnectKeeper(): void {
+  try {
+    bridge()?.connectKeeper?.();
+  } catch {
+    // native bridge is best-effort
+  }
+}
+
+/** Stop the background connector (sign-out — no rings while signed out). */
+export function nativeDisconnectKeeper(): void {
+  try {
+    bridge()?.disconnectKeeper?.();
   } catch {
     // native bridge is best-effort
   }

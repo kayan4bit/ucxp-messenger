@@ -101,6 +101,7 @@ export const sw: Partial<Dict> = {
   'gate.stepInside': 'INGIA NDANI',
   'gate.heroSubSoft': 'Ujumbe na simu zilizosimbwa kuanzia mwanzo hadi mwisho, zimefungwa kwa utulivu kidogo.',
   'chat.pickConversation': 'Chagua mazungumzo',
+  'chat.windowedHistory': 'Inaonyesha {{shown}} ya mwisho kati ya {{total}} — songa juu kwa zamani',
   'chat.pickHint': 'Kila ujumbe unafungwa kwa AES-256-GCM kabla ya kutoka kwenye kifaa chako.',
   'chat.membersEncrypted': 'Wanachama {{count}} · wamesimbwa',
   'chat.lastSeen': 'alionekana mara ya mwisho {{time}}',

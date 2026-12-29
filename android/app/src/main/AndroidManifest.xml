@@ -34,6 +34,14 @@
             android:exported="false"
             android:foregroundServiceType="camera|microphone" />
 
+        <!-- Background connector for calling: keeps the app process
+             foreground-important while signed in so the WebView (socket)
+             never freezes in the background — incoming calls ring. -->
+        <service
+            android:name=".ConnectionKeeperService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -64,6 +72,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Notifications with real sounds (API 33+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

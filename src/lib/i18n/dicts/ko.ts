@@ -110,6 +110,7 @@ export const ko: Partial<Dict> = {
   'gate.heroSubSoft': '종단간 암호화 메시지와 통화를 약간의 고요함에 담아서.',
 
   'chat.pickConversation': '대화 선택',
+  'chat.windowedHistory': '최근 {{shown}}/{{total}}개 표시 중 — 위로 스크롤하면 이전 기록',
   'chat.pickHint': '모든 메시지는 기기를 떠나기 전에 AES-256-GCM으로 봉인됩니다.',
   'chat.membersEncrypted': '멤버 {{count}}명 · 암호화됨',
   'chat.lastSeen': '마지막 접속 {{time}}',

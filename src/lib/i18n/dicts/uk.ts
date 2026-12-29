@@ -111,6 +111,7 @@ export const uk: Partial<Dict> = {
   'gate.heroSubSoft': 'Повідомлення й дзвінки з наскрізним шифруванням, загорнуті в трохи спокою.',
 
   'chat.pickConversation': 'Виберіть розмову',
+  'chat.windowedHistory': 'Показано останні {{shown}} із {{total}} — гортайте вгору для старіших',
   'chat.pickHint': 'Кожне повідомлення запечатується AES-256-GCM, перш ніж покине ваш пристрій.',
   'chat.membersEncrypted': '{{count}} учасників · зашифровано',
   'chat.lastSeen': 'останній раз у мережі {{time}}',

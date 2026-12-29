@@ -43,6 +43,7 @@ public class UcxpCallBridge {
 
     public static final int CALL_NOTIFICATION_ID = 4211;
     public static final int ONGOING_NOTIFICATION_ID = 4212;
+    public static final int KEEPER_NOTIFICATION_ID = 4214;
 
     private final MainActivity activity;
 
@@ -305,6 +306,41 @@ public class UcxpCallBridge {
             }
         } catch (Exception e) {
             // never break the web call flow
+        }
+    }
+
+    // ── window.UcxpNative.connectKeeper() ──────────────────────
+    // Background connector for calling: keeps the app process
+    // foreground-important while the user is signed in so Android
+    // never freezes the WebView — the socket stays connected and an
+    // incoming call rings through incomingCall() even with the app in
+    // the background and the screen off.
+
+    @android.webkit.JavascriptInterface
+    public void connectKeeper() {
+        try {
+            Intent svc = new Intent(activity, ConnectionKeeperService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                activity.startForegroundService(svc);
+            } else {
+                activity.startService(svc);
+            }
+        } catch (Exception e) {
+            // never break the web flow
+        }
+    }
+
+    // ── window.UcxpNative.disconnectKeeper() ───────────────────
+    // Sign-out: stop the background connector (no rings while signed out).
+
+    @android.webkit.JavascriptInterface
+    public void disconnectKeeper() {
+        try {
+            Intent svc = new Intent(activity, ConnectionKeeperService.class);
+            svc.setAction(ConnectionKeeperService.ACTION_STOP);
+            activity.startService(svc);
+        } catch (Exception e) {
+            // never break the web flow
         }
     }
 

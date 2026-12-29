@@ -930,6 +930,7 @@ export const de: Dict = {
   'chat.isTyping': 'tippt',
   'chat.newChat': 'Neue Unterhaltung',
   'chat.e2eeGroup': 'Ende-zu-Ende-verschlüsselt · Alle in dieser Gruppe',
+  'chat.windowedHistory': 'Zeige letzte {{shown}} von {{total}} — nach oben scrollen für Ältere',
   'chat.e2eeOnlyBetween': 'Ende-zu-Ende-verschlüsselt · Nur zwischen euch',
   'chat.encryptedChannel': 'Ende-zu-Ende-verschlüsselt',
   'chat.attach': 'Anhängen',

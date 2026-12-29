@@ -110,6 +110,7 @@ export const it: Partial<Dict> = {
   'gate.heroSubSoft': 'Messaggistica e chiamate cifrate end-to-end, avvolte in un po’ di calma.',
 
   'chat.pickConversation': 'Scegli una conversazione',
+  'chat.windowedHistory': 'Ultimi {{shown}} di {{total}} — scorri verso l\'alto per i precedenti',
   'chat.pickHint': 'Ogni messaggio viene sigillato con AES-256-GCM prima di lasciare il tuo dispositivo.',
   'chat.membersEncrypted': '{{count}} membri · cifrato',
   'chat.lastSeen': 'visto l’ultima volta {{time}}',
