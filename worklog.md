@@ -1398,3 +1398,57 @@ Work Log:
   sqlite engine exclusion was flipped to keep postgresql (dialect reality).
 - DEPLOYED: finish-deploy flow with .persistence.conf staged; live site
   now runs on the remote PostgreSQL primary (verify below).
+
+## 2026-12-29 — sign-in fix wave: purge, monitor truth, schema repair, APK v1.1.0
+
+- SIGN-IN DIAGNOSED (executed, not guessed): the 2 GB / 200 K-op theory
+  is dead — hosted Postgres is 10 MB; login probe end-to-end against
+  production returns a clean 401 after a full scrypt pass (routing,
+  origin guard, rate limits, DB read, anti-enumeration dummy verify all
+  functional). @ucxpproject signs in fine (LOGIN_OK events all week).
+  The failing account was @kayan_erkama_real: one LOGIN_FAIL Dec 28,
+  never a successful login, zero data — a bad credential on a 3-day-old
+  empty account. Purged so it can be re-registered cleanly.
+- PURGE (applied, then scripted): 7 accounts gone from the Postgres
+  primary (alphatest, betatest, probealpha, probebeta, qatester1795466388,
+  qapeer1795466456, kayan_erkama_real) with DELETED ledger tombstones
+  (retroactive script for the first wave — the Postgres AccountLedger has
+  no email column; the SQLite-era INSERT was fixed). qa-verify test team
+  purged too (alice + manager1, 4 sealed test messages) — this also made
+  the redeploy safe without the live .vault-at-rest.key (zero at-rest
+  sealed rows remain: TOTP none, team messages 0, key wraps 0).
+  Keepers: ucxp, kayan, nova, kay, kaylovegame, ucxpproject, memo (7).
+  Vault seed pruned to match: 9 test-team folders + 4 orphaned group
+  files removed, teams/ucxp + 3 live conversations kept (R3-003's
+  "reviewed prune"). New tooling committed: purge-test-accounts-pg.mjs
+  (dry-run default, tombstones-first, FK-safe cascade, empty-team sweep,
+  size report), db-inspect-live.mjs, db-events-live.mjs,
+  predeploy-safety-check.mjs.
+- MONITOR TRUTH: persistence-status understands Postgres-primary mode
+  now — the app IS the persistence layer there, so liveness is a real
+  SELECT 1 (60 s global cache so probe storms cannot burn the op
+  budget) and monitors get daemon:alive / connected:true instead of the
+  bridge daemon's meaningless "no-lock". Verified live after deploy.
+  SQLite-primary hosts keep the legacy bridge diagnostics.
+- SCHEMA REPAIR (real latent bug): prisma/schema.prisma carried 9
+  corrupted fragments from d121b2d ("fields: emberId]",
+  "@@index(emberId])") — any future prisma migrate/db push would fail to
+  parse. Repaired + prisma validate passes; client regenerated.
+- AUTH GATE (make it nice): machine verdicts translated into guidance
+  (429 network vs identifier, 423 lockdown with recovery-phrase path,
+  401 wrong handle/password, cross-origin), show-password toggle,
+  Caps Lock hint. Verified live on /signin (SSR shows the new control).
+- APK v1.1.0 BUILT + COMMITTED: BUILD SUCCESSFUL, lint vital clean,
+  3,566,014 bytes,
+  sha256 f55d5ddbbe8599c8076c7a95f2331a9a26512f3ed43db04bd1806e49a080dcc0.
+  New in this build: native call audio focus (MODE_IN_COMMUNICATION voice
+  path, music pauses, focus abandoned + MODE_NORMAL on call end) on top
+  of the existing lock-screen call UI, full-screen-intent ringing,
+  looping native ring, keep-alive foreground service, real sounds.
+  Committed as binary-assets/UCXP-Messenger-v1.1.0.apk.b64 +
+  scripts/restore-apk-from-repo.mjs (SHA-256 checked decode).
+- DEPLOY: v55 live (17:51 UTC+8). health ok · persistence-status
+  postgres-primary alive/connected · stats 7 registered · login probe
+  401-clean · /signin serves the new gate. tsc clean, eslint clean
+  (one pre-existing warning), production build green,
+  db-url-pooler 19/19.
