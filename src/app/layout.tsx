@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import { headers } from 'next/headers'
 import { DegradedBanner } from '@/components/shell/degraded-banner'
 import './globals.css'
 
@@ -52,11 +53,15 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // CSP NONCE (2026-12-30): minted by src/middleware.ts — stamped on the
+  // inline theme bootstrap so 'strict-dynamic' policies let it run while
+  // any injected inline script is blocked.
+  const nonce = (await headers()).get('x-nonce') ?? undefined
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -64,6 +69,7 @@ export default function RootLayout({
             lives in localStorage['ucxp.theme']; the [data-theme] token
             blocks in globals.css do the rest. Runs before first paint. */}
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `try{var t=localStorage.getItem('ucxp.theme')||'silk';document.documentElement.dataset.theme=t;var m=localStorage.getItem('ucxp.theme-mode')||'light';document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(m)}catch(e){}`,
           }}

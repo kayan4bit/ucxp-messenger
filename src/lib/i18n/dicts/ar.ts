@@ -414,6 +414,8 @@ export const ar: Dict = {
   'bubble.playVoice': 'تشغيل الرسالة الصوتية المشفّرة',
   'bubble.pauseVoice': 'إيقاف الرسالة الصوتية مؤقتًا',
   'chat.searchPlaceholder': 'ابحث في هذه المحادثة…',
+  'chat.searchMatches': '{{found}} من {{total}} رسالة',
+  'chat.searchNoMatches': 'لا توجد نتائج',
   'chat.searchHits': '{{count}} نتيجة',
   'chat.pinned': 'الرسائل المثبّتة',
   'chat.pinLimit': 'بلغت حد التثبيت (5) — أزل تثبيتًا أولًا',

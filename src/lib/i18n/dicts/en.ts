@@ -412,6 +412,8 @@ export const en = {
   'bubble.playVoice': 'Play encrypted voice note',
   'bubble.pauseVoice': 'Pause voice note',
   'chat.searchPlaceholder': 'Search this conversation…',
+  'chat.searchMatches': '{{found}} of {{total}} messages',
+  'chat.searchNoMatches': 'No matches in this chat',
   'chat.searchHits': '{{count}} HITS',
   'chat.pinned': 'Pinned messages',
   'chat.pinLimit': 'PIN LIMIT REACHED (5) — UNPIN ONE FIRST',

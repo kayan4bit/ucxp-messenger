@@ -111,6 +111,9 @@ export const ko: Partial<Dict> = {
 
   'chat.pickConversation': '대화 선택',
   'chat.windowedHistory': '최근 {{shown}}/{{total}}개 표시 중 — 위로 스크롤하면 이전 기록',
+  'chat.searchPlaceholder': '이 채팅에서 검색',
+  'chat.searchMatches': '{{total}}개 중 {{found}}개',
+  'chat.searchNoMatches': '일치 항목 없음',
   'chat.pickHint': '모든 메시지는 기기를 떠나기 전에 AES-256-GCM으로 봉인됩니다.',
   'chat.membersEncrypted': '멤버 {{count}}명 · 암호화됨',
   'chat.lastSeen': '마지막 접속 {{time}}',

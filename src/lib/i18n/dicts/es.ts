@@ -111,6 +111,9 @@ export const es: Partial<Dict> = {
 
   'chat.pickConversation': 'Elige una conversación',
   'chat.windowedHistory': 'Mostrando últimos {{shown}} de {{total}} — desplázate hacia arriba para ver más',
+  'chat.searchPlaceholder': 'Buscar en este chat',
+  'chat.searchMatches': '{{found}} de {{total}} mensajes',
+  'chat.searchNoMatches': 'Sin coincidencias',
   'chat.pickHint': 'Cada mensaje se sella con AES-256-GCM antes de salir de tu dispositivo.',
   'chat.membersEncrypted': '{{count}} miembros · cifrado',
   'chat.lastSeen': 'visto por última vez {{time}}',

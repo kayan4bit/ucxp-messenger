@@ -58,10 +58,18 @@ export async function POST(req: NextRequest) {
       }
       // AT-REST: the TOTP secret is sealed with the machine key (enc1:).
       const secretPlain = openAtRest(user.totpSecret)
-      if (!secretPlain || !verifyTotp(secretPlain, code)) {
+      // REPLAY PROTECTION (audit M-6): reject steps at/below the last
+      // accepted one, then persist the newly used step.
+      const matchedStep = secretPlain
+        ? verifyTotp(secretPlain, code, 1, user.totpLastStep)
+        : null
+      if (secretPlain === null || matchedStep === null) {
         logSecurityEvent(user.id, 'TOTP_FAIL')
         throw new HttpError(401, 'INVALID CODE')
       }
+      await db.user
+        .update({ where: { id: user.id }, data: { totpLastStep: matchedStep } })
+        .catch(() => undefined)
       logSecurityEvent(user.id, 'LOGIN_OK', 'TOTP SECOND FACTOR VERIFIED')
       // BUGFIX (audit, same as password login): the prior-device lookup must
       // run BEFORE createSession inserts the Session row with this
@@ -117,10 +125,11 @@ export async function POST(req: NextRequest) {
       const code = typeof body.code === 'string' ? body.code : ''
       const pendingPlain = openAtRest(me.totpPending)
       if (!pendingPlain) throw new HttpError(400, 'RUN SETUP FIRST')
-      if (!verifyTotp(pendingPlain, code)) throw new HttpError(401, 'INVALID CODE')
+      const enableStep = verifyTotp(pendingPlain, code, 1, me.totpLastStep)
+      if (enableStep === null) throw new HttpError(401, 'INVALID CODE')
       await db.user.update({
         where: { id: me.id },
-        data: { totpSecret: sealAtRest(pendingPlain), totpEnabled: true, totpPending: null },
+        data: { totpSecret: sealAtRest(pendingPlain), totpEnabled: true, totpPending: null, totpLastStep: enableStep },
       })
       logSecurityEvent(me.id, 'TOTP_ENABLED')
       return NextResponse.json({ ok: true })
@@ -133,7 +142,13 @@ export async function POST(req: NextRequest) {
       if (me.totpEnabled && me.totpSecret) {
         const code = typeof body.code === 'string' ? body.code : ''
         const secretPlain = openAtRest(me.totpSecret)
-        if (!secretPlain || !verifyTotp(secretPlain, code)) throw new HttpError(401, 'INVALID CODE')
+        const disableStep = secretPlain
+          ? verifyTotp(secretPlain, code, 1, me.totpLastStep)
+          : null
+        if (secretPlain === null || disableStep === null) throw new HttpError(401, 'INVALID CODE')
+        await db.user
+          .update({ where: { id: me.id }, data: { totpLastStep: disableStep } })
+          .catch(() => undefined)
       }
       await db.user.update({
         where: { id: me.id },

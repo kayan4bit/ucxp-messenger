@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
       if (user) {
         const outcome = await registerFailedLogin(user)
         if (outcome === 'lockdown') {
-          throw new HttpError(423, `AUTO-LOCKDOWN ENGAGED — ALL SESSIONS SHUT DOWN FOR ${Math.round(LOCKOUT_MS / 60000)} MIN`)
+          throw new HttpError(423, `AUTO-LOCKDOWN ENGAGED — NEW SIGN-INS DENIED FOR ${Math.round(LOCKOUT_MS / 60000)} MIN`)
         }
       }
       throw new HttpError(401, 'INVALID CREDENTIALS')

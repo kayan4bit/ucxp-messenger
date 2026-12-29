@@ -65,9 +65,23 @@ function toHex(bytes: Uint8Array): string {
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
 export function generateLinkCode(): string {
-  const bytes = randomBytes(8)
+  // REJECTION SAMPLING (2026-12-30 audit L): the old `bytes[i] % 31` had
+  // modulo bias (256 % 31 != 0 — later alphabet entries were ~3% likelier).
+  // Draw from 248 = 31*8 uniform bytes, rejecting the 8 remainder values.
+  const N = CODE_ALPHABET.length
+  const LIMIT = Math.floor(256 / N) * N
   let out = ''
-  for (let i = 0; i < 8; i++) out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length]
+  let i = 0
+  const buf = randomBytes(16)
+  while (out.length < 8) {
+    const b = buf[i % buf.length]
+    i++
+    if (b < LIMIT) out += CODE_ALPHABET[b % N]
+    if (i >= buf.length && out.length < 8) {
+      buf.set(randomBytes(16))
+      i = 0
+    }
+  }
   return out
 }
 

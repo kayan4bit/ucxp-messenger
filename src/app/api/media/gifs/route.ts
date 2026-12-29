@@ -16,9 +16,11 @@ export const dynamic = 'force-dynamic'
 
 // ── upstream config ──────────────────────────────────────────
 const GIPHY_API = 'https://api.giphy.com/v1'
-// First-party Giphy client key (works for search/trending today;
-// server-side only, never shipped to browsers). Override with env.
-const GIPHY_KEY = process.env.GIF_GIPHY_KEY || 'Gc7131jiJuvI7IdN0HZ1D7nh0ow5BU6g'
+// SECURITY (2026-12-30 audit M-9): the key used to have a hardcoded
+// fallback in source — anyone reading the repo could burn the quota or
+// get it revoked. It is now ENV-ONLY; when unset the route serves the
+// Wikimedia Commons cascade instead (still fully functional).
+const GIPHY_KEY = process.env.GIF_GIPHY_KEY || ''
 const COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
 const UA =
   'UCXPMessenger/1.0 (https://ucxpmessenger-67kj.zai-ai.site; E2EE client GIF proxy) fetch'
@@ -75,6 +77,9 @@ type GiphyGif = {
 }
 
 async function giphySearch(term: string, limit: number): Promise<GifItem[]> {
+  // ENV-ONLY key: no key configured → the provider cascade falls through
+  // to Wikimedia Commons immediately (no wasted upstream call).
+  if (!GIPHY_KEY) throw new Error('GIPHY key not configured (GIF_GIPHY_KEY)')
   const isTrending = /^(trending|popular)$/i.test(term)
   const params = new URLSearchParams({
     api_key: GIPHY_KEY,

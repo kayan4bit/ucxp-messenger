@@ -413,6 +413,8 @@ export const de: Dict = {
   'bubble.playVoice': 'Verschlüsselte Sprachnotiz abspielen',
   'bubble.pauseVoice': 'Sprachnotiz pausieren',
   'chat.searchPlaceholder': 'Diese Unterhaltung durchsuchen…',
+  'chat.searchMatches': '{{found}} von {{total}} Nachrichten',
+  'chat.searchNoMatches': 'Keine Treffer',
   'chat.searchHits': '{{count}} TREFFER',
   'chat.pinned': 'Angepinnte Nachrichten',
   'chat.pinLimit': 'PIN-LIMIT ERREICHT (5) — ERST EINEN PIN LÖSEN',

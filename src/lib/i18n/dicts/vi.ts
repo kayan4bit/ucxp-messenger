@@ -111,6 +111,9 @@ export const vi: Partial<Dict> = {
 
   'chat.pickConversation': 'Chọn một cuộc trò chuyện',
   'chat.windowedHistory': 'Đang hiển thị {{shown}}/{{total}} tin nhắn gần nhất — cuộn lên để xem cũ hơn',
+  'chat.searchPlaceholder': 'Tìm trong cuộc trò chuyện này',
+  'chat.searchMatches': '{{found}}/{{total}} tin nhắn',
+  'chat.searchNoMatches': 'Không có kết quả',
   'chat.pickHint': 'Mỗi tin nhắn được niêm bằng AES-256-GCM trước khi rời thiết bị của bạn.',
   'chat.membersEncrypted': '{{count}} thành viên · đã mã hóa',
   'chat.lastSeen': 'lần cuối {{time}}',

@@ -112,6 +112,9 @@ export const pl: Partial<Dict> = {
 
   'chat.pickConversation': 'Wybierz rozmowę',
   'chat.windowedHistory': 'Pokazuję ostatnie {{shown}} z {{total}} — przewiń w górę, aby zobaczyć starsze',
+  'chat.searchPlaceholder': 'Szukaj w tym czacie',
+  'chat.searchMatches': '{{found}} z {{total}} wiadomości',
+  'chat.searchNoMatches': 'Brak dopasowań',
   'chat.pickHint': 'Każda wiadomość jest pieczętowana AES-256-GCM, zanim opuści twoje urządzenie.',
   'chat.membersEncrypted': '{{count}} członków · szyfrowane',
   'chat.lastSeen': 'ostatnio widziany {{time}}',

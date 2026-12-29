@@ -524,19 +524,10 @@ export async function decryptBytes(key: CryptoKey, iv: string, ciphertextB64: st
 
 // ── signing (device authenticity) ────────────────────────────
 
-/**
- * ECDSA P-256/SHA-256 signature over the UTF-8 bytes of the base64
- * ciphertext (Matrix signs the ciphertext, not the plaintext, so the
- * signature travels alongside the encrypted payload). Base64 out.
- */
-export async function signCiphertext(signingPrivJwk: ErJWK, ciphertextB64: string): Promise<string> {
-  const subtle = getSubtle()
-  const key = await importSigningPrivateJwk(signingPrivJwk)
-  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, bs(utf8ToBytes(ciphertextB64)))
-  return toB64(new Uint8Array(sig))
-}
-
-/** Verify a {@link signCiphertext} signature with a peer's signing public key. */
+/** Verify a sender signature over the base64 ciphertext with the peer's signing public key.
+ *  (DEAD-CODE SWEEP 2026-12-30: the v1 signCiphertext producer was removed —
+ *  envelopes sign via signEnvelope() — but verify survives for legacy
+ *  messages that still carry the v1 signature format.) */
 export async function verifySignature(signingPubJwk: ErJWK, signatureB64: string, ciphertextB64: string): Promise<boolean> {
   const subtle = getSubtle()
   const key = await importSigningPublicJwk(signingPubJwk)
@@ -1679,12 +1670,3 @@ async function ratchetAdvanceMemo(seedB64: string, targetIndex: number): Promise
 }
 
 // ── session commitment (Megolm-v2-style divergence check) ────
-/**
- * HMAC-SHA256 commitment tag over a session seed. Two members of a
- * conversation MUST derive the same tag; a mismatch means the peers are
- * on divergent sessions (the historical root cause of "couldn't
- * decrypt") and can be surfaced BEFORE messages start failing.
- */
-export async function sessionCommitment(seedB64: string): Promise<string> {
-  return hmacBytes(seedB64, utf8ToBytes('UCXP-COMMIT-V1|UCXP-MEGOLM-SESSION'))
-}

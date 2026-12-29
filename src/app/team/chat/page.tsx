@@ -114,7 +114,7 @@ export default function TeamChatPage() {
     setUnlockError(null)
     try {
       const state = await unlockTeamWorkspace(password)
-      rememberTeamPassword(password)
+      void rememberTeamPassword(password)
       epochRef.current = state.currentEpoch
       setEpoch(state.currentEpoch)
       setUnlocked(state.ready)
@@ -141,13 +141,20 @@ export default function TeamChatPage() {
   // (manager has not bootstrapped) can still read legacy history.
   useEffect(() => {
     if (!me) return
-    const pw = recalledTeamPassword()
-    if (pw) void doUnlock(pw)
-    else {
-      void teamApi
-        .keys()
-        .then((k) => setEpoch(k.currentEpoch))
-        .catch(() => undefined)
+    let alive = true
+    void (async () => {
+      const pw = await recalledTeamPassword()
+      if (!alive) return
+      if (pw) void doUnlock(pw)
+      else {
+        void teamApi
+          .keys()
+          .then((k) => setEpoch(k.currentEpoch))
+          .catch(() => undefined)
+      }
+    })()
+    return () => {
+      alive = false
     }
   }, [me, doUnlock])
 
@@ -298,7 +305,7 @@ export default function TeamChatPage() {
         setEpoch(result.currentEpoch)
         setUnlocked(false)
         setDecrypted({})
-        const pw = recalledTeamPassword()
+        const pw = await recalledTeamPassword()
         if (pw) void doUnlock(pw)
       }
       if (!quiet) setError(null)
@@ -584,7 +591,7 @@ export default function TeamChatPage() {
         newPassword: next,
         ...(resealed ?? {}),
       })
-      rememberTeamPassword(next)
+      void rememberTeamPassword(next)
       setCurPw('')
       setNewPw('')
       setPwDone(t('team.passwordChangedKeyResealed'))

@@ -413,6 +413,8 @@ export const ru: Dict = {
   'bubble.playVoice': 'Воспроизвести шифрованное голосовое',
   'bubble.pauseVoice': 'Пауза голосового',
   'chat.searchPlaceholder': 'Поиск в этом чате…',
+  'chat.searchMatches': '{{found}} из {{total}} сообщений',
+  'chat.searchNoMatches': 'Совпадений нет',
   'chat.searchHits': '{{count}} СОВПАДЕНИЙ',
   'chat.pinned': 'Закреплённые сообщения',
   'chat.pinLimit': 'ПРЕДЕЛ ЗАКРЕПЛЕНИЙ (5) — СНАЧАЛА ОТКРЕПИТЕ ОДНО',

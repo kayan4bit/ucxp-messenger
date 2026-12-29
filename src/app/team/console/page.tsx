@@ -129,7 +129,7 @@ export default function TeamConsolePage() {
   // key maintenance permanently dead: no bootstrap, no rotation, and
   // members provisioned WITHOUT keys.
   const unlock = useCallback(async (password?: string) => {
-    const pw = password ?? recalledTeamPassword()
+    const pw = password ?? (await recalledTeamPassword())
     if (!pw) {
       // Still surface the TRUE epoch so the card above never lies.
       void teamApi
@@ -159,7 +159,7 @@ export default function TeamConsolePage() {
     try {
       // rememberTeamPassword persists it for this tab — subsequent
       // unlocks (e.g. after each manager action below) reuse it.
-      rememberTeamPassword(unlockPw)
+      void rememberTeamPassword(unlockPw)
       await unlock(unlockPw)
       setUnlockNotice(t('team.workspaceKeyUnlocked'))
     } finally {

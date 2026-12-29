@@ -412,6 +412,8 @@ export const tr: Dict = {
   'bubble.playVoice': 'Şifreli sesli notu oynat',
   'bubble.pauseVoice': 'Sesli notu duraklat',
   'chat.searchPlaceholder': 'Bu sohbette ara…',
+  'chat.searchMatches': '{{total}} mesajdan {{found}} tanesi',
+  'chat.searchNoMatches': 'Eşleşme yok',
   'chat.searchHits': '{{count}} BULUNAN',
   'chat.pinned': 'Sabitlenmiş mesajlar',
   'chat.pinLimit': 'SABİTLEME SINIRI DOLDU (5) — ÖNCE BİR TANESİNİ KALDIR',

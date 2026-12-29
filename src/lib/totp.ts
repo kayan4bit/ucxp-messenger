@@ -57,22 +57,41 @@ function hotp(secret: Buffer, counter: number): string {
   return (code % 1_000_000).toString().padStart(6, '0')
 }
 
-/** Verify a 6-digit code with a ±1 step (±30 s) drift window. */
-export function verifyTotp(secretB32: string, code: string, window = 1): boolean {
-  if (!/^\d{6}$/.test(code)) return false
+/**
+ * Verify a 6-digit code with a ±1 step (±30 s) drift window.
+ * REPLAY PROTECTION (2026-12-30 audit M-6, RFC 6238 §5.2): returns the
+ * MATCHED STEP (number) or null — callers must persist the matched step
+ * and pass it as `lastUsedStep` on the next call so a phished/observed
+ * code cannot be replayed inside its drift window.
+ */
+export function verifyTotp(
+  secretB32: string,
+  code: string,
+  window = 1,
+  lastUsedStep: number | null = null,
+): number | null {
+  if (!/^\d{6}$/.test(code)) return null
   const secret = b32Decode(secretB32)
-  if (secret.length === 0) return false
+  if (secret.length === 0) return null
   const step = Math.floor(Date.now() / 30_000)
+  let matched: number | null = null
   for (let i = -window; i <= window; i++) {
-    const expected = hotp(secret, step + i)
+    const candidate = step + i
+    // reject steps at or before the last used one (replay window)
+    if (lastUsedStep !== null && candidate <= lastUsedStep) continue
+    const expected = hotp(secret, candidate)
     // constant-time compare
     if (expected.length === code.length) {
       let diff = 0
       for (let k = 0; k < expected.length; k++) diff |= expected.charCodeAt(k) ^ code.charCodeAt(k)
-      if (diff === 0) return true
+      if (diff === 0) {
+        // a later match beats an earlier one (clock drift downgrades
+        // must not reject the current step)
+        if (matched === null || candidate > matched) matched = candidate
+      }
     }
   }
-  return false
+  return matched
 }
 
 export function otpauthUrl(secret: string, account: string, issuer = 'UCXP'): string {

@@ -269,8 +269,12 @@ export async function registerFailedLogin(user: User): Promise<'fail' | 'lockdow
   })
   const count = updated.failedLoginCount
   if (count >= LOCKOUT_THRESHOLD) {
-    // AUTOMATIC SHUTDOWN — revoke every live session immediately.
-    await db.session.deleteMany({ where: { userId: user.id } })
+    // AVAILABILITY FIX (2026-12-30 audit M-5): the lockdown used to also
+    // revoke EVERY live session — which turned the brute-force guard
+    // into a remote DoS: anyone who knows a username could evict the
+    // victim from all devices by submitting 5 wrong passwords, forever.
+    // Lockdown now only denies NEW sign-ins for the window; sessions
+    // issued after a successful login stay valid (the standard model).
     // ISA-014: keep failedLoginCount at/above the threshold across lockdown.
     // Resetting it to 0 granted five fresh guesses every lock expiry; the
     // counter now only clears after a SUCCESSFUL login (login route) or a
@@ -279,7 +283,7 @@ export async function registerFailedLogin(user: User): Promise<'fail' | 'lockdow
       where: { id: user.id },
       data: { lockedUntil: new Date(Date.now() + LOCKOUT_MS) },
     })
-    logSecurityEvent(user.id, 'LOCKDOWN', `AUTO-SHUTDOWN: ${LOCKOUT_THRESHOLD} FAILED LOGINS — ALL SESSIONS REVOKED FOR 15 MIN`)
+    logSecurityEvent(user.id, 'LOCKDOWN', `AUTO-LOCKDOWN: ${LOCKOUT_THRESHOLD} FAILED LOGINS — NEW SIGN-INS DENIED FOR 15 MIN`)
     return 'lockdown'
   }
   // BUG SWEEP R2-F2: no write-back here — the atomic increment above already

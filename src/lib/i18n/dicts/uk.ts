@@ -112,6 +112,9 @@ export const uk: Partial<Dict> = {
 
   'chat.pickConversation': 'Виберіть розмову',
   'chat.windowedHistory': 'Показано останні {{shown}} із {{total}} — гортайте вгору для старіших',
+  'chat.searchPlaceholder': 'Пошук у цьому чаті',
+  'chat.searchMatches': '{{found}} із {{total}} повідомлень',
+  'chat.searchNoMatches': 'Немає збігів',
   'chat.pickHint': 'Кожне повідомлення запечатується AES-256-GCM, перш ніж покине ваш пристрій.',
   'chat.membersEncrypted': '{{count}} учасників · зашифровано',
   'chat.lastSeen': 'останній раз у мережі {{time}}',

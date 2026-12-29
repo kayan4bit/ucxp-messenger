@@ -42,7 +42,7 @@ export default function TeamSignUpPage() {
         displayName: displayName.trim() || username.trim(),
         password,
       })
-      rememberTeamPassword(password)
+      void rememberTeamPassword(password)
       router.replace('/team/console')
     } catch (err) {
       setError(err instanceof TeamApiError ? err.message : t('team.createWorkspaceFailed'))

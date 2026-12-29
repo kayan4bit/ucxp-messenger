@@ -413,6 +413,8 @@ export const nl: Dict = {
   'bubble.playVoice': 'Versleutelde spraaknotitie afspelen',
   'bubble.pauseVoice': 'Spraaknotitie pauzeren',
   'chat.searchPlaceholder': 'Zoek in dit gesprek…',
+  'chat.searchMatches': '{{found}} van {{total}} berichten',
+  'chat.searchNoMatches': 'Geen treffers',
   'chat.searchHits': '{{count}} TREFFERS',
   'chat.pinned': 'Vastgemaakte berichten',
   'chat.pinLimit': 'PIN-LIMIET BEREIKT (5) — MAAK EERST EEN PIN LOS',

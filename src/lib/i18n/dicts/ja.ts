@@ -111,6 +111,9 @@ export const ja: Partial<Dict> = {
 
   'chat.pickConversation': '会話を選択',
   'chat.windowedHistory': '最新 {{shown}}／{{total}} 件を表示 — 上にスクロールで過去の履歴',
+  'chat.searchPlaceholder': 'このチャットを検索',
+  'chat.searchMatches': '{{total}}件中{{found}}件',
+  'chat.searchNoMatches': '一致なし',
   'chat.pickHint': 'すべてのメッセージは、デバイスを離れる前にAES-256-GCMで封印されます。',
   'chat.membersEncrypted': '{{count}} 名のメンバー · 暗号化',
   'chat.lastSeen': '最終オンライン {{time}}',

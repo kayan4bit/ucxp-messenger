@@ -38,6 +38,15 @@ export async function register(): Promise<void> {
         '[DATABASE] PostgreSQL schema is missing — run `prisma db push` (or set UCXP_AUTO_MIGRATE=1) before serving data routes.',
       )
     }
+    // TOTP replay guard (2026-12-30): back-fill the last-used-step column
+    // on stores created before the migration (Postgres-only, idempotent).
+    try {
+      await db.$executeRawUnsafe(
+        'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpLastStep" INTEGER',
+      )
+    } catch {
+      /* read-only replica / managed schema — prisma migrate deploy owns it */
+    }
   } else {
     try {
       await db.$queryRaw`SELECT "id" FROM "User" LIMIT 0`

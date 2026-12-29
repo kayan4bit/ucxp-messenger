@@ -113,6 +113,12 @@ model User {
    * Set while TOTP is being set up (secret issued, awaiting first code confirmation).
    */
   totpPending          String?
+  /**
+   * REPLAY PROTECTION (RFC 6238 §5.2): the last timestep whose code was
+   * accepted. Codes at or before this step are rejected, so an observed
+   * code cannot be replayed inside its ±30 s drift window.
+   */
+  totpLastStep         Int?
   sessions             Session[]
   matrixLink           MatrixLink?
   members              ConversationMember[]

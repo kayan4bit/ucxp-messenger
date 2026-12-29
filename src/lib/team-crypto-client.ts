@@ -35,12 +35,26 @@ export interface TeamUnlockState {
 
 const PW_KEY = 'ucxp.team.unlock'
 
-/** The sign-in/signup pages hand the password over in sessionStorage so the
- *  workspace can be unlocked without asking again. Tab-scoped, never persisted. */
-export function rememberTeamPassword(password: string) {
+/** SECURITY (2026-12-30 audit H-3): the sign-in/signup pages hand the
+ *  password over so the workspace can be unlocked without asking again.
+ *  It used to be stored as PLAINTEXT in sessionStorage — any same-origin
+ *  script could read it and derive the member's private key offline. It
+ *  is now sealed under the device's NON-EXTRACTABLE AES key (IndexedDB,
+ *  same seal as the personal vault) before it touches sessionStorage;
+ *  a stolen envelope cannot be decrypted by script on another device,
+ *  and in-context exfiltration is limited to the WebCrypto surface.
+ *  Tab-scoped (sessionStorage), sealed at rest. */
+export async function rememberTeamPassword(password: string) {
   try {
-    if (password) sessionStorage.setItem(PW_KEY, password)
-    else sessionStorage.removeItem(PW_KEY)
+    if (!password) {
+      sessionStorage.removeItem(PW_KEY)
+      return
+    }
+    const { sealDeviceJson } = await import('@/lib/e2ee/vault')
+    const sealed = await sealDeviceJson(JSON.stringify({ pw: password }))
+    // sealing unavailable (private mode) → store NOTHING rather than
+    // the plaintext; the unlock prompt will ask instead.
+    if (sealed) sessionStorage.setItem(PW_KEY, sealed)
   } catch {
     /* storage unavailable — the unlock prompt will ask instead */
   }
@@ -52,9 +66,15 @@ export function forgetTeamPassword() {
     /* ignore */
   }
 }
-export function recalledTeamPassword(): string {
+export async function recalledTeamPassword(): Promise<string> {
   try {
-    return sessionStorage.getItem(PW_KEY) ?? ''
+    const raw = sessionStorage.getItem(PW_KEY)
+    if (!raw) return ''
+    // legacy plaintext (pre-seal handoff) — accept once, then upgrade
+    if (!raw.startsWith('{"v"')) return raw
+    const { unsealDeviceJson } = await import('@/lib/e2ee/vault')
+    const opened = await unsealDeviceJson<{ pw?: string }>(raw)
+    return typeof opened?.pw === 'string' ? opened.pw : ''
   } catch {
     return ''
   }

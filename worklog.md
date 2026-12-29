@@ -1553,3 +1553,75 @@ healthy and something in the app package was fatal for NEW instances.
   daemon alive/connected · stats 4 registered · register + sign-in
   E2E green · chunks 200. Account roster after the final probe purge:
   @ucxpproject, @kay, @memo, @nova.
+
+## 2026-12-30 — messages-fix + independent security audit + hardening wave
+
+USER REPORT: "the messages dont show now" — root-caused against the LIVE
+Postgres: @kay (Kayan Erkama) has ZERO conversations left — their threads
+with the purged accounts (@ucxp, @kayan, @kaylovegame) were deleted by the
+owner-directed purge (commit 648f9836: messages authored by purged users
+were DELETEd, then-solo conversations swept). The 4 keeper accounts, 2
+surviving conversations and their 9 messages are all intact and served
+correctly; the missing history is the purge working as directed, not a
+regression. DB size 11 MB — nowhere near the 2 GB / 200K-ops limits.
+
+Two independent audit sub-agents ran (root-cause + security/perf).
+
+FIXES (rendering bugs found by the audit, shipped regardless):
+- chat.tsx is-last: the class compared a WINDOWED index against
+  visibleMessages.length — the last bubble never got its tail corner when
+  windowing was active. Now compares against the rendered array.
+- unread divider took its predecessor from the FULL array while indexing
+  the windowed one — drew "NEW MESSAGES" on the wrong bubble. Fixed.
+- store.ts loadOlderMessages left thread.loading=true on the exhausted-
+  history early return — the "LOADING" pill rendered forever at the top.
+  Clears loading before returning.
+
+PERFORMANCE (typing/machine-slow complaint):
+- NEW FILE src/components/shell/messages/bubble.tsx — every message
+  bubble is now a React.memo component with a tight comparator (sealed
+  envelope parsed once, markdown re-parse memoized per plaintext).
+  Unrelated store churn (typing indents, presence, receipts, drafts)
+  re-renders ZERO bubbles instead of all 120 windowed ones.
+- ImageBubble/VoiceBubble moved into bubble.tsx (exported).
+
+NEW FEATURES + POLISH:
+- In-thread search (NEW FILE thread-search.tsx): Ctrl/Cmd+F or the header
+  button filters the thread CLIENT-SIDE over decrypted plaintext only —
+  the server never learns the query. Match count + no-match notice.
+  i18n keys added to all 22 dictionaries.
+- Empty-thread state (EmptyThread): friendly floating bubble instead of
+  a silent header + composer shell.
+- CSS polish: silky scrollbars, hover-action backdrop blur, hairline
+  bubble elevation (theme-aware), search-bar slide-in, empty-state float.
+
+SECURITY (from the independent audit — 4 HIGH fixed):
+- /__diag (custom-server) was UNAUTHENTICATED and leaked pg host, paths
+  and the Next child's stderr tail. Now token-gated (UCXP_SYNC_TOKEN,
+  timing-safe, ?token=…) — 404 without it.
+- Team workspace password was stored as PLAINTEXT in sessionStorage. Now
+  sealed under the non-extractable device key (IndexedDB) — same seal as
+  the personal vault. Legacy plaintext accepted once, then upgraded.
+- CSP 'unsafe-inline' replaced by a per-request nonce + 'strict-dynamic'
+  (proxy.ts mints it; layout.tsx stamps the theme bootstrap). Legacy
+  browsers keep the fallback; modern engines get strict-dynamic.
+- Login-lockout no longer revokes EVERY session (anti-brute-force was a
+  remote DoS: 5 wrong passwords evicted the victim from all devices).
+  Lockdown now denies new sign-ins only.
+- TOTP replay protection (RFC 6238 §5.2): User.totpLastStep persisted;
+  codes at/below the last accepted step are rejected. Migration
+  20261230000000 + idempotent ALTER at boot; live column applied.
+- GIPHY key removed from source (env-only; route falls to Commons).
+- generateLinkCode modulo bias → rejection sampling.
+- sessions list bounded (take: 200). HSTS preload.
+
+DEAD CODE SWEEP: client-crypto.ts (0 bytes), 11 unused shadcn components
+(carousel/menubar/navigation-menu/pagination/aspect-ratio/breadcrumb/
+chart/form/table/input-otp/calendar), recharts dependency, v1
+signCiphertext + sessionCommitment exports, v1.1.0 APK mirror. Live vault
+mirrors (data/groups, data/teams, push-probe) untracked from the repo —
+Postgres is the durable store; gitignored going forward.
+
+Pre-deploy at-rest safety check: 0 team messages, 0 TOTP users, 0 teams —
+a fresh .vault-at-rest.key is harmless (same verdict as the 2026-12-28
+wave). .persistence.conf regenerated from the session PG URL.

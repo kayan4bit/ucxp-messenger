@@ -19,8 +19,9 @@
 import { createServer, request as httpRequest } from 'node:http'
 import { spawn } from 'node:child_process'
 import { connect } from 'node:net'
-import { readdirSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -104,12 +105,55 @@ function cleanUrl(reqUrl) {
   return u.pathname + (u.search || '')
 }
 
+// ── /__diag gate (2026-12-30 audit HIGH-1) ────────────────────
+// Same secret as /api/internal/*: process env first, then the stage
+// / workspace token files the platform actually populated.
+let diagTokenCache = null
+function resolveDiagToken() {
+  if (diagTokenCache !== null) return diagTokenCache
+  let t = process.env.UCXP_SYNC_TOKEN || ''
+  if (!t) {
+    for (const p of [
+      process.env.UCXP_STAGE_DIR ? join(process.env.UCXP_STAGE_DIR, '.sync-token') : null,
+      join(__dirname, '..', '.sync-token'),
+      join(process.cwd(), 'db', 'sync', 'sync-token'),
+    ]) {
+      if (!p) continue
+      try {
+        const v = readFileSync(p, 'utf8').trim()
+        if (v) { t = v; break }
+      } catch { /* next candidate */ }
+    }
+  }
+  diagTokenCache = t
+  return t
+}
+function diagTokenOk(reqUrl) {
+  const supplied = new URL(reqUrl, 'http://internal').searchParams.get('token') || ''
+  const expected = resolveDiagToken()
+  if (!supplied || !expected) return false
+  const a = Buffer.from(supplied, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
 const server = createServer((req, res) => {
   // ── OPERATOR DIAGNOSTIC (no secrets, no DB writes) ────────────
   // /__diag answers from THIS bridge process so the environment the
   // platform actually gives us is observable: env presence, TCP
   // reachability of the Postgres host, and the Next child's state.
-  if (req.url === '/__diag') {
+  // SECURITY (2026-12-30 audit, HIGH): the endpoint used to be fully
+  // unauthenticated on the public listener — it leaked the Postgres
+  // host, internal paths and the Next child's stderr tail. It is now
+  // gated by the same UCXP_SYNC_TOKEN secret as /api/internal/*
+  // (timing-safe, supplied as ?token=…) and the sensitive fields
+  // (childLogTail, pgHost) are only included for token holders.
+  if (typeof req.url === 'string' && req.url.split('?')[0] === '/__diag') {
+    if (!diagTokenOk(req.url)) {
+      res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-store' })
+      res.end('not found')
+      return
+    }
     const probe = (fn) => { try { return fn() } catch (e) { return 'ERR ' + e.code } }
     const out = {
       pid: process.pid,

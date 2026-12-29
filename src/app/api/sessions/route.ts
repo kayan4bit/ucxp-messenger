@@ -18,6 +18,9 @@ export async function GET(req: NextRequest) {
     const rows = await db.session.findMany({
       where: { userId: me.id },
       orderBy: { createdAt: 'desc' },
+      // BOUND (2026-12-30 audit L): no natural cap existed — a long-lived
+      // account with a session leak could return tens of thousands of rows.
+      take: 200,
     })
 
     const sessions: SessionDTO[] = rows.map((s) => ({

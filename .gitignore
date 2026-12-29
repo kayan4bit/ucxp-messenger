@@ -168,3 +168,12 @@ attic/
 
 # operator-local DB audit helper (carries the connection secret — never commit)
 .db-audit.env
+
+# LIVE VAULT MIRRORS (2026-12-30 privacy hardening): rosters + ciphertext
+# snapshots of real users must never ride a public repo — Postgres is the
+# durable store on the live host; the README.jsonc seed documentation stays.
+data/users/
+data/groups/
+data/teams/
+data/*.jsonc
+db/

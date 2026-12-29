@@ -1903,7 +1903,16 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       const { messages } = await api.messages(activeId, 100, oldest.createdAt, oldest.id)
       const known = new Set(get().threads[activeId]?.messages.map((m) => m.id) ?? [])
       const fresh = messages.filter((m) => !known.has(m.id))
-      if (fresh.length === 0) return false
+      if (fresh.length === 0) {
+        // BUGFIX (2026-12-30): history exhausted — the early return used to
+        // leave thread.loading=true forever, so the "LOADING" pill rendered
+        // permanently once the scrollback hit the top of the thread.
+        set((s) => {
+          const t = s.threads[activeId]
+          return t ? { threads: { ...s.threads, [activeId]: { ...t, loading: false } } } : {}
+        })
+        return false
+      }
       set((s) => {
         const t = s.threads[activeId]
         if (!t) return {}

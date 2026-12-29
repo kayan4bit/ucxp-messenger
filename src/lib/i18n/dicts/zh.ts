@@ -112,6 +112,9 @@ export const zh: Partial<Dict> = {
 
   'chat.pickConversation': '选择一个会话',
   'chat.windowedHistory': '正在显示最近 {{shown}} 条（共 {{total}} 条）— 向上滚动查看更早消息',
+  'chat.searchPlaceholder': '在此聊天中搜索',
+  'chat.searchMatches': '{{total}} 条中的 {{found}} 条',
+  'chat.searchNoMatches': '没有匹配项',
   'chat.pickHint': '每条消息在离开你的设备前都经 AES-256-GCM 封缄。',
   'chat.membersEncrypted': '{{count}} 位成员 · 已加密',
   'chat.lastSeen': '最后上线于 {{time}}',

@@ -132,7 +132,7 @@ const nextConfig: NextConfig = {
           // force TLS for 2 years once deployed behind HTTPS
           {
             key: "Strict-Transport-Security",
-            value: "max-age=63072000; includeSubDomains",
+            value: "max-age=63072000; includeSubDomains; preload",
           },
           // do not prepend anything to bundle/fetch URLs — hides the
           // current path from scripts that might exfiltrate it

@@ -111,6 +111,9 @@ export const id: Partial<Dict> = {
 
   'chat.pickConversation': 'Pilih percakapan',
   'chat.windowedHistory': 'Menampilkan {{shown}} terakhir dari {{total}} — gulir ke atas untuk yang lebih lama',
+  'chat.searchPlaceholder': 'Cari di obrolan ini',
+  'chat.searchMatches': '{{found}} dari {{total}} pesan',
+  'chat.searchNoMatches': 'Tidak ada hasil',
   'chat.pickHint': 'Setiap pesan disegel dengan AES-256-GCM sebelum meninggalkan perangkat Anda.',
   'chat.membersEncrypted': '{{count}} anggota · terenkripsi',
   'chat.lastSeen': 'terakhir terlihat {{time}}',

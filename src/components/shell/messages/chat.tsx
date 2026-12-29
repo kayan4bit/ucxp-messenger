@@ -49,13 +49,23 @@ import { toggleStar, toggleMsgPin } from "@/lib/conv-prefs";
 import { useLightbox } from "@/lib/lightbox-store";
 import GifPicker from "@/components/ucxp/gif-picker";
 import { EmojiPicker } from "@/components/shell/messages/emoji-picker";
-import { renderMessageText } from "@/lib/markdown-lite";
 import { useI18n } from "@/lib/i18n";
 import type { MessageDTO } from "@/lib/contracts";
 import { useCall } from "@/lib/calls";
 import { Avatar, GroupAvatar } from "../chrome";
+import {
+  EmptyThread,
+  MessageBubble,
+  fmtDay,
+  fmtDur,
+  parseSealed,
+} from "./bubble";
+import { ThreadSearchBar } from "./thread-search";
 
 const VOICE_MAX_MS = 120_000;
+// stable empty plaintext map — keeps bubble memo compares cheap when the
+// thread has not been opened/decrypted yet
+const EMPTY_PLAINTEXT: Record<string, string | null> = {};
 // AUDIT FIX (cross-account plaintext leak): drafts are PER-USER — the key
 // embeds the account id. The old single global 'ucxp.drafts' blob meant a
 // second account on a shared device restored the first account's UNSENT
@@ -110,350 +120,6 @@ function downsampleWave(raw: number[], buckets = 40): number[] {
     out.push(Math.max(2, Math.min(100, Math.round(sum / (hi - lo)))));
   }
   return out;
-}
-
-function fmtTime(iso: string): string {
-  // 24-HOUR CLOCK (user toggle) — same locale digits, explicit hour12.
-  const clock24 = useErkama.getState().me?.settings.clock24 === true;
-  return new Date(iso).toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(clock24 ? { hour12: false } : {}),
-  });
-}
-
-/** Chat text scale (accessibility) — 's' | 'm' | 'l' | 'xl'. */
-const FONT_SCALE_PX: Record<string, number> = {
-  s: 13,
-  m: 14.5,
-  l: 16,
-  xl: 17.5,
-};
-
-/** Render bubble text: markdown-lite (bold/italic/code/links — toggleable)
- * + @mention highlighting. Plain strings never inject HTML — the renderer
- * builds React nodes and the mention pass wraps plain @tokens in spans. */
-function renderChatText(text: string, markdown: boolean): React.ReactNode {
-  const parts = text.split(/(@[A-Za-z0-9_]{2,32})/g);
-  if (parts.length === 1) return renderMessageText(text, { markdown });
-  return parts.map((p, i) =>
-    p.startsWith("@") && p.length > 1 ? (
-      <span key={`m${i}`} style={{ color: "var(--blue)", fontWeight: 700 }}>
-        {p}
-      </span>
-    ) : (
-      <React.Fragment key={`t${i}`}>
-        {renderMessageText(p, { markdown })}
-      </React.Fragment>
-    ),
-  );
-}
-function fmtDay(iso: string): string {
-  const d = new Date(iso);
-  const now = new Date();
-  if (d.toDateString() === now.toDateString())
-    return d.toLocaleDateString(undefined, {
-      weekday: "long",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "long" });
-}
-function fmtDur(ms: number): string {
-  const s = Math.round(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-/* ── sealed payload parse (never throws) ── */
-function parseSealed(
-  raw: string | null | undefined,
-): Record<string, unknown> | null {
-  if (typeof raw !== "string" || raw.length === 0) return null;
-  try {
-    const obj = JSON.parse(raw) as Record<string, unknown>;
-    return obj && typeof obj === "object" ? obj : null;
-  } catch {
-    return null;
-  }
-}
-
-/* ═══════════════════ image bubble ═══════════════════ */
-
-function ImageBubble({ m, caption }: { m: MessageDTO; caption: string }) {
-  const loadMediaUrl = useErkama((s) => s.loadMediaUrl);
-  const stripMeta = useErkama((s) => s.privacyClient.stripMetadata);
-  const openLightbox = useLightbox((s) => s.open);
-  const [url, setUrl] = React.useState<string | null>(null);
-  const [err, setErr] = React.useState(false);
-  const { t } = useI18n();
-  const senderName =
-    useErkama.getState().users[m.senderId]?.displayName ??
-    m.sender?.displayName ??
-    null;
-
-  React.useEffect(() => {
-    let dead = false;
-    let objectUrl: string | null = null;
-    void (async () => {
-      const got = await loadMediaUrl(m.id);
-      if (dead) return;
-      if (got) {
-        objectUrl = got;
-        setUrl(got);
-      } else {
-        setErr(true);
-      }
-    })();
-    return () => {
-      dead = true;
-      void objectUrl;
-    };
-  }, [m.id, loadMediaUrl]);
-
-  return (
-    <div
-      className="ucxp-msg-media"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        alignItems:
-          m.senderId === useErkama.getState().me?.id
-            ? "flex-end"
-            : "flex-start",
-        maxWidth: 590,
-      }}
-    >
-      <figure className="ucxp-media" style={{ margin: 0 }}>
-        {url ? (
-          <button
-            type="button"
-            style={{
-              border: 0,
-              padding: 0,
-              background: "none",
-              cursor: "zoom-in",
-              display: "block",
-              borderRadius: "inherit",
-            }}
-            onClick={() =>
-              openLightbox({
-                url,
-                name: null,
-                caption: caption || null,
-                senderName,
-                sentAt: new Date(m.createdAt).toLocaleTimeString(),
-              })
-            }
-            aria-label={t("bubble.previewImage")}
-          >
-            <img
-              src={url}
-              alt={caption || t("bubble.photo")}
-              draggable={false}
-              style={{ display: "block", maxWidth: "100%" }}
-            />
-          </button>
-        ) : (
-          <div
-            style={{
-              width: 320,
-              height: 200,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "var(--faint)",
-              fontSize: 13,
-            }}
-          >
-            {err ? t("bubble.mediaUnavailable") : "···"}
-          </div>
-        )}
-        {stripMeta && url ? (
-          <span className="ucxp-media-chip">
-            <ShieldCheck strokeWidth={2} />
-            {t("bubble.metaRemoved")}
-          </span>
-        ) : null}
-      </figure>
-      {caption ? (
-        <div className="ucxp-bubble" style={{ maxWidth: 590, fontSize: 14.5 }}>
-          {caption}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/* ═══════════════════ voice bubble ═══════════════════ */
-
-function VoiceBubble({
-  m,
-  wave,
-  durationMs,
-  mine,
-}: {
-  m: MessageDTO;
-  wave: number[];
-  durationMs: number;
-  mine: boolean;
-}) {
-  const { t } = useI18n();
-  const loadMediaUrl = useErkama((s) => s.loadMediaUrl);
-  const audioRef = React.useRef<HTMLAudioElement | null>(null);
-  const [url, setUrl] = React.useState<string | null>(null);
-  const [err, setErr] = React.useState(false);
-  const [playing, setPlaying] = React.useState(false);
-  const [pos, setPos] = React.useState(0); // 0..1 playback progress
-
-  // Decrypt + fetch the sealed audio bytes for THIS message (same pipeline
-  // as images). BUGFIX: the old bubble rendered a play button wired to an
-  // audioRef that never existed in the DOM — clicking play did nothing.
-  React.useEffect(() => {
-    let dead = false;
-    void (async () => {
-      const got = await loadMediaUrl(m.id);
-      if (dead) return;
-      if (got) setUrl(got);
-      else setErr(true);
-    })();
-    return () => {
-      dead = true;
-    };
-  }, [m.id, loadMediaUrl]);
-
-  const bars =
-    wave.length > 0
-      ? wave
-      : Array.from(
-          { length: 28 },
-          (_, i) => 18 + 18 * Math.abs(Math.sin(i * 1.7)),
-        );
-
-  function toggle() {
-    const a = audioRef.current;
-    if (!a) return;
-    if (playing) {
-      a.pause();
-    } else {
-      void a.play().catch(() => setErr(true));
-    }
-  }
-
-  function onSeek(e: React.MouseEvent<HTMLSpanElement>) {
-    const a = audioRef.current;
-    if (!a || !Number.isFinite(a.duration) || a.duration <= 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    a.currentTime = frac * a.duration;
-    setPos(frac);
-  }
-
-  return (
-    <div
-      className="ucxp-bubble"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 12,
-        padding: "10px 14px",
-        minWidth: 220,
-        background: mine ? "var(--bubble-out)" : "var(--bubble-in)",
-      }}
-    >
-      {/* sealed audio element — blob URL created client-side after decrypt */}
-      <audio
-        ref={audioRef}
-        src={url ?? undefined}
-        preload="metadata"
-        hidden
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => {
-          setPlaying(false);
-          setPos(0);
-        }}
-        onTimeUpdate={() => {
-          const a = audioRef.current;
-          if (a && Number.isFinite(a.duration) && a.duration > 0)
-            setPos(a.currentTime / a.duration);
-        }}
-        onError={() => setErr(true)}
-      />
-      <button
-        type="button"
-        aria-label={playing ? t("common.pause") : t("common.play")}
-        disabled={!url}
-        onClick={toggle}
-        style={{
-          width: 36,
-          height: 36,
-          borderRadius: 999,
-          border: 0,
-          background: "var(--blue)",
-          color: "#fff",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          cursor: url ? "pointer" : "wait",
-          flexShrink: 0,
-          opacity: url ? 1 : 0.55,
-        }}
-      >
-        {playing ? (
-          <Pause strokeWidth={2.2} style={{ width: 16, height: 16 }} />
-        ) : (
-          <Play strokeWidth={2.2} style={{ width: 16, height: 16 }} />
-        )}
-      </button>
-      <span
-        onClick={onSeek}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 2.5,
-          height: 26,
-          flex: 1,
-          cursor: url ? "pointer" : "default",
-        }}
-        aria-hidden
-        title={
-          url
-            ? undefined
-            : err
-              ? t("bubble.mediaUnavailable")
-              : t("common.loading")
-        }
-      >
-        {bars.map((h, i) => {
-          const barFrac = (i + 1) / bars.length;
-          const lit = barFrac <= pos;
-          return (
-            <span
-              key={i}
-              style={{
-                width: 2.5,
-                borderRadius: 2,
-                height: Math.max(3, (h / 100) * 26),
-                background: lit ? "var(--blue)" : "rgba(24,35,47,0.34)",
-                transition: "background 120ms linear",
-              }}
-            />
-          );
-        })}
-      </span>
-      <span
-        style={{
-          fontSize: 12.5,
-          color: "var(--muted)",
-          flexShrink: 0,
-          fontVariantNumeric: "tabular-nums",
-        }}
-      >
-        {err ? t("bubble.mediaUnavailable") : fmtDur(durationMs)}
-      </span>
-    </div>
-  );
 }
 
 /* ═══════════════════ composer ═══════════════════ */
@@ -1582,6 +1248,15 @@ export default function ChatPane({
   React.useEffect(() => {
     if (activeId) openedAtRef.current = Date.now();
   }, [activeId]);
+  // ── IN-THREAD SEARCH (2026-12-30) — client-side over decrypted plaintext
+  // only; the server never learns the query (zero-knowledge by design).
+  const [searchOpen, setSearchOpen] = React.useState(false);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  React.useEffect(() => {
+    setSearchQuery("");
+    setSearchOpen(false);
+  }, [activeId]);
+
   // ── SCROLL-TO-BOTTOM FAB state ── shows when the user is scrolled up;
   // carries the number of messages that landed below the viewport.
   const [awayFromBottom, setAwayFromBottom] = React.useState(false);
@@ -1611,6 +1286,48 @@ export default function ChatPane({
     setBelowCount(0);
   }, []);
 
+  // stable bubble callbacks — identity-stable across renders so the
+  // memoized MessageBubble children skip re-render on unrelated churn
+  const onBubbleReply = React.useCallback(
+    (m: MessageDTO, pt: string | null | undefined) => {
+      setReplyTo({
+        id: m.id,
+        name:
+          useErkama.getState().users[m.senderId]?.displayName ??
+          m.sender?.displayName ??
+          "",
+        preview:
+          typeof pt === "string" && pt
+            ? pt.replace(/\s+/g, " ").slice(0, 80)
+            : m.kind === "IMAGE"
+              ? t("bubble.photo")
+              : t("bubble.encryptedMessage"),
+      });
+    },
+    [t],
+  );
+  const onBubbleEdit = React.useCallback((id: string, text: string) => {
+    startEdit({ id, text });
+  }, [startEdit]);
+  const onBubbleForward = React.useCallback((id: string, text: string) => {
+    setForwarding({ id, text });
+  }, []);
+  const onBubbleReact = React.useCallback((id: string, emoji: string) => {
+    void useErkama.getState().sendReaction(id, emoji);
+  }, []);
+  const onBubbleTogglePin = React.useCallback(
+    (id: string) => {
+      const active = useErkama.getState().activeId;
+      if (active) applyConvPrefs((p) => toggleMsgPin(p, active, id));
+    },
+    [applyConvPrefs],
+  );
+  const onBubbleToggleStar = React.useCallback(
+    (id: string) => {
+      applyConvPrefs((p) => toggleStar(p, id));
+    },
+    [applyConvPrefs],
+  );
   const conv = activeId
     ? conversations.find((c) => c.id === activeId)
     : undefined;
@@ -1659,6 +1376,17 @@ export default function ChatPane({
       preGrowHeightRef.current = null;
     }
   }, [renderLimit]);
+  const searchLower = searchQuery.trim().toLowerCase();
+  const searchHits =
+    searchLower.length > 0
+      ? visibleMessages.filter((m) => {
+          const pt = thread?.plaintext[m.id];
+          return (
+            typeof pt === "string" &&
+            pt.toLowerCase().includes(searchLower)
+          );
+        })
+      : [];
   const windowed =
     visibleMessages.length > renderLimit
       ? visibleMessages.slice(-renderLimit)
@@ -1913,6 +1641,25 @@ export default function ChatPane({
           <button
             type="button"
             className="ucxp-iconbtn"
+            onClick={() => {
+              if (searchOpen || searchQuery) {
+                setSearchOpen(false);
+                setSearchQuery("");
+              } else {
+                setSearchOpen(true);
+              }
+            }}
+            aria-label={t("chat.searchPlaceholder")}
+            title={t("chat.searchPlaceholder")}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 15, height: 15 }}>
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="ucxp-iconbtn"
             onClick={() => void startCall(activeId, "audio")}
             aria-label={t("shell.startAudio")}
             title={t("shell.startAudio")}
@@ -1973,6 +1720,28 @@ export default function ChatPane({
             })}
           </span>
         </button>
+      ) : null}
+
+      {/* in-thread search (Ctrl/Cmd+F or the header button) — the query
+          matches ONLY decrypted plaintext on this device; the server never
+          learns anything about it. */}
+      {searchOpen || searchQuery ? (
+        <ThreadSearchBar
+          query={searchQuery}
+          onQuery={setSearchQuery}
+          onClose={() => {
+            setSearchQuery("");
+            setSearchOpen(false);
+          }}
+          matchCount={searchLower.length > 0 ? searchHits.length : 0}
+          total={visibleMessages.length}
+          labels={{
+            placeholder: t("chat.searchPlaceholder"),
+            matches: (found, total) =>
+              t("chat.searchMatches", { found, total }),
+            clear: t("common.close"),
+          }}
+        />
       ) : null}
 
       {/* body */}
@@ -2134,19 +1903,36 @@ export default function ChatPane({
           </span>
         ) : null}
 
-        {windowed.map((m, i) => {
-          const prev = windowed[i - 1];
-          const next = windowed[i + 1];
+        {/* empty thread — friendly state instead of a silent shell */}
+        {visibleMessages.length === 0 && !thread?.loading ? (
+          <EmptyThread
+            label={t("chat.noMessagesSayHi")}
+            sub={
+              isGroup ? t("chat.e2eeGroup") : t("chat.e2eeOnlyBetween")
+            }
+          />
+        ) : null}
+
+        {/* search: no-match notice */}
+        {searchLower.length > 0 && visibleMessages.length > 0 && searchHits.length === 0 ? (
+          <span className="ucxp-day">{t("chat.searchNoMatches")}</span>
+        ) : null}
+
+        {(searchLower.length > 0 ? searchHits : windowed).map((m, i, arr) => {
+          const prev = arr[i - 1];
+          const next = arr[i + 1];
           const showDay =
             !prev ||
             new Date(prev.createdAt).toDateString() !==
               new Date(m.createdAt).toDateString();
           const mine = m.senderId === me?.id;
           const pt = thread?.plaintext[m.id];
-          const sealed = parseSealed(pt);
           const sender = users[m.senderId] ?? m.sender;
           const reactions = reactionMap[m.id] ?? [];
           const starred = convPrefs.stars.includes(m.id);
+          const pinned = activeId
+            ? (convPrefs.pinnedMsgs[activeId] ?? []).includes(m.id)
+            : false;
           // ── STREAK GROUPING (WhatsApp-style) ── consecutive messages from
           // one sender cluster: timestamp/ticks + tail + 7px inner-bottom
           // corner only on the LAST of the streak; sender label only on the
@@ -2165,460 +1951,87 @@ export default function ChatPane({
             m.kind !== "SYSTEM" &&
             new Date(next.createdAt).toDateString() ===
               new Date(m.createdAt).toDateString();
-          const streakFirst = !sameSenderAsPrev;
-          const streakLast = !sameSenderAsNext;
           // UNREAD DIVIDER — first non-own message that arrived after this
           // conversation was opened (previous visit boundary).
+          // BUGFIX (2026-12-30): the predecessor is taken from the SAME
+          // windowed/filtered array being rendered — the old code mixed a
+          // windowed index with the full-array lookup, drawing the divider
+          // on the wrong bubble whenever the thread was windowed.
           const showUnreadDivider =
-            i > 0 &&
+            searchLower.length === 0 &&
+            !!prev &&
             !mine &&
             m.kind !== "SYSTEM" &&
             openedAtRef.current > 0 &&
             new Date(m.createdAt).getTime() > openedAtRef.current &&
-            (() => {
-              const p = visibleMessages[i - 1];
-              return !(
-                p && new Date(p.createdAt).getTime() > openedAtRef.current
-              );
-            })();
+            !(new Date(prev.createdAt).getTime() > openedAtRef.current);
+
+          // reply preview — precomputed here (rare, cheap) so the memoized
+          // bubble receives primitives only
+          let quotedName: string | null = null;
+          let quotedPreview: string | null = null;
+          if (m.replyToId) {
+            const quoted = messages.find((q) => q.id === m.replyToId);
+            const quotedPt = quoted
+              ? thread?.plaintext[quoted.id]
+              : undefined;
+            if (typeof quotedPt === "string" && quotedPt.length > 0) {
+              const qSealed = parseSealed(quotedPt);
+              quotedPreview =
+                (typeof qSealed?.caption === "string"
+                  ? (qSealed.caption as string)
+                  : null) ?? quotedPt;
+            } else if (quoted) {
+              quotedPreview =
+                quoted.kind === "IMAGE"
+                  ? t("bubble.photo")
+                  : quoted.kind === "FILE"
+                    ? t("bubble.file")
+                    : t("bubble.encryptedMessage");
+            }
+            if (quoted)
+              quotedName =
+                quoted.sender?.displayName ??
+                users[quoted.senderId]?.displayName ??
+                "";
+          }
 
           return (
-            <React.Fragment key={m.id}>
-              {showUnreadDivider ? (
-                <div
-                  className="ucxp-unread-divider"
-                  role="separator"
-                  aria-label={t("chat.newMessages")}
-                >
-                  <span>{t("chat.newMessages")}</span>
-                </div>
-              ) : null}
-              {showDay ? (
-                <span className="ucxp-day">{fmtDay(m.createdAt)}</span>
-              ) : null}
-
-              {m.kind === "SYSTEM" ? (
-                <span className="ucxp-syspill">
-                  {pt ?? t("bubble.systemEvent")}
-                </span>
-              ) : (
-                <div
-                  data-fresh={
-                    new Date(m.createdAt).getTime() > mountedAt || undefined
-                  }
-                  className={`ucxp-msg ${mine ? "out" : "in"}${streakFirst ? " is-streak-first" : ""}${
-                    streakLast ? " is-streak-end" : ""
-                  }${i === visibleMessages.length - 1 ? " is-last" : ""}`}
-                  onDoubleClick={() => {
-                    // DOUBLE-CLICK → REPLY (WhatsApp muscle memory). The
-                    // hover action stays for single-pointer/touch users.
-                    const dblPt = thread?.plaintext[m.id];
-                    setReplyTo({
-                      id: m.id,
-                      name:
-                        users[m.senderId]?.displayName ??
-                        m.sender?.displayName ??
-                        "",
-                      preview:
-                        typeof dblPt === "string" && dblPt
-                          ? dblPt.replace(/\s+/g, " ").slice(0, 80)
-                          : m.kind === "IMAGE"
-                            ? t("bubble.photo")
-                            : t("bubble.encryptedMessage"),
-                    });
-                  }}
-                >
-                  {/* group sender label — accent color from the sender's
-                      public profile (user data, inline is intentional) */}
-                  {isGroup && !mine && streakFirst ? (
-                    <span
-                      className="ucxp-sender-name"
-                      style={
-                        sender?.accent ? { color: sender.accent } : undefined
-                      }
-                    >
-                      {sender?.displayName}
-                    </span>
-                  ) : null}
-                  {/* hover actions — reply + quick reactions (the reply/reaction
-                      rendering existed but nothing could ever trigger it) */}
-                  <div className="ucxp-msg-actions">
-                    {/* COPY — one-tap plaintext copy (own or received) */}
-                    {typeof pt === "string" &&
-                    pt.length > 0 &&
-                    m.kind !== "IMAGE" ? (
-                      <button
-                        type="button"
-                        className="ucxp-msg-action"
-                        aria-label={t("common.copyText")}
-                        title={t("common.copyText")}
-                        onClick={() => {
-                          void navigator.clipboard
-                            ?.writeText(pt)
-                            .catch(() => {});
-                          useErkama
-                            .getState()
-                            .pushToast("ok", "COPIED TO CLIPBOARD");
-                        }}
-                      >
-                        <Copy
-                          strokeWidth={2.1}
-                          style={{ width: 13, height: 13 }}
-                        />
-                      </button>
-                    ) : null}
-                    {/* EDIT — re-open your own text message in the
-                          composer (15-minute window; the pencil strip marks
-                          the composer while editing). */}
-                    {mine &&
-                    m.kind === "TEXT" &&
-                    typeof pt === "string" &&
-                    pt.length > 0 &&
-                    !parseSealed(pt) &&
-                    Date.now() - new Date(m.createdAt).getTime() <
-                      15 * 60_000 ? (
-                      <button
-                        type="button"
-                        className="ucxp-msg-action"
-                        aria-label={t("chat.editMessage")}
-                        title={t("chat.editMessage")}
-                        onClick={() => startEdit({ id: m.id, text: pt })}
-                      >
-                        <Pencil
-                          strokeWidth={2.1}
-                          style={{ width: 13, height: 13 }}
-                        />
-                      </button>
-                    ) : null}
-                    {/* PIN MESSAGE — zero-knowledge client-side pin (max 3
-                          per chat; shows in the banner above the thread). */}
-                    <button
-                      type="button"
-                      className="ucxp-msg-action"
-                      aria-label={t("chat.pinMessage")}
-                      title={t("chat.pinMessage")}
-                      onClick={() =>
-                        activeId &&
-                        applyConvPrefs((p) => toggleMsgPin(p, activeId, m.id))
-                      }
-                      style={
-                        activeId &&
-                        (convPrefs.pinnedMsgs[activeId] ?? []).includes(m.id)
-                          ? { color: "var(--blue)" }
-                          : undefined
-                      }
-                    >
-                      <Pin
-                        strokeWidth={2.1}
-                        style={{ width: 13, height: 13 }}
-                      />
-                    </button>
-                    {/* STAR — local saved-messages marker (zero-knowledge) */}
-                    <button
-                      type="button"
-                      className="ucxp-msg-action"
-                      aria-label={
-                        starred ? t("common.unstar") : t("common.star")
-                      }
-                      title={starred ? t("common.unstar") : t("common.star")}
-                      onClick={() => applyConvPrefs((p) => toggleStar(p, m.id))}
-                      style={starred ? { color: "var(--blue)" } : undefined}
-                    >
-                      <Star
-                        strokeWidth={2.1}
-                        style={{ width: 13, height: 13 }}
-                        fill={starred ? "currentColor" : "none"}
-                      />
-                    </button>
-                    {/* FORWARD — E2EE re-encrypt into another chat */}
-                    {typeof pt === "string" &&
-                    pt.length > 0 &&
-                    m.kind !== "IMAGE" ? (
-                      <button
-                        type="button"
-                        className="ucxp-msg-action"
-                        aria-label={t("chat.forward")}
-                        title={t("chat.forward")}
-                        onClick={() => setForwarding({ id: m.id, text: pt })}
-                      >
-                        <Forward
-                          strokeWidth={2.1}
-                          style={{ width: 13, height: 13 }}
-                        />
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="ucxp-msg-action"
-                      aria-label={t("common.reply")}
-                      title={t("common.reply")}
-                      onClick={() =>
-                        setReplyTo({
-                          id: m.id,
-                          name:
-                            users[m.senderId]?.displayName ??
-                            m.sender?.displayName ??
-                            "",
-                          preview:
-                            typeof pt === "string" && pt
-                              ? pt.replace(/\s+/g, " ").slice(0, 80)
-                              : m.kind === "IMAGE"
-                                ? t("bubble.photo")
-                                : t("bubble.encryptedMessage"),
-                        })
-                      }
-                    >
-                      <Reply
-                        strokeWidth={2.1}
-                        style={{ width: 13, height: 13 }}
-                      />
-                    </button>
-                    {(["❤️", "👍", "😂"] as const).map((e) => (
-                      <button
-                        key={e}
-                        type="button"
-                        className="ucxp-msg-action is-emoji"
-                        aria-label={`React ${e}`}
-                        title={`React ${e}`}
-                        onClick={() => void sendReaction(m.id, e)}
-                      >
-                        {e}
-                      </button>
-                    ))}
-                  </div>
-                  {m.kind === "IMAGE" ? (
-                    <ImageBubble
-                      m={m}
-                      caption={
-                        typeof sealed?.caption === "string"
-                          ? (sealed.caption as string)
-                          : ""
-                      }
-                    />
-                  ) : m.kind === "FILE" && sealed?.t === "voice" ? (
-                    <VoiceBubble
-                      m={m}
-                      wave={
-                        Array.isArray(sealed.wave)
-                          ? (sealed.wave as number[])
-                          : []
-                      }
-                      durationMs={
-                        typeof sealed.duration === "number"
-                          ? (sealed.duration as number)
-                          : 0
-                      }
-                      mine={mine}
-                    />
-                  ) : m.kind === "FILE" ? (
-                    <div
-                      className="ucxp-bubble"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 12,
-                        padding: "13px 16px",
-                      }}
-                    >
-                      <FileIcon
-                        strokeWidth={2}
-                        style={{
-                          width: 22,
-                          height: 22,
-                          color: "var(--blue)",
-                          flexShrink: 0,
-                        }}
-                      />
-                      <span>
-                        <span style={{ display: "block", fontWeight: 600 }}>
-                          {typeof sealed?.name === "string"
-                            ? (sealed.name as string)
-                            : t("bubble.file")}
-                        </span>
-                        <span
-                          style={{
-                            display: "block",
-                            fontSize: 12.5,
-                            color: "var(--muted)",
-                            marginTop: 1,
-                          }}
-                        >
-                          {m.media
-                            ? `${Math.round(m.media.size / 1024)} KB · ${m.media.mimeType}`
-                            : ""}
-                        </span>
-                      </span>
-                    </div>
-                  ) : sealed?.t === "ink" ? (
-                    <div className="ucxp-bubble is-ink">
-                      🕯 {t("bubble.secretInk")}
-                    </div>
-                  ) : sealed?.t === "capsule" ? (
-                    <div className="ucxp-bubble is-special">
-                      ⏳ {t("bubble.capsule")}
-                      {typeof sealed.unlockAt === "number" &&
-                      sealed.unlockAt > Date.now()
-                        ? ` · ${new Date(sealed.unlockAt as number).toLocaleString()}`
-                        : ""}
-                    </div>
-                  ) : sealed?.t === "burn" ? (
-                    <div className="ucxp-bubble is-special">
-                      🔥 {t("bubble.burn")}
-                    </div>
-                  ) : sealed?.t === "poll" ? (
-                    <ShellPollBody
-                      m={m}
-                      sealed={sealed}
-                      mine={mine}
-                      threadMessages={messages}
-                      threadPlaintext={thread?.plaintext ?? {}}
-                    />
-                  ) : sealed?.t === "roll" ? (
-                    <div className="ucxp-bubble">
-                      🎲 {String(sealed.game ?? "roll")}
-                      {typeof sealed.value === "number"
-                        ? ` → ${sealed.value}`
-                        : ""}
-                    </div>
-                  ) : sealed?.t === "iou" ? (
-                    <div className="ucxp-bubble">
-                      💳 {t("preview.iou")}
-                      {typeof sealed.amountCents === "number"
-                        ? ` · ${(sealed.amountCents as number) / 100} ${String(sealed.currency ?? "")}`
-                        : ""}
-                    </div>
-                  ) : null}
-
-                  {m.kind === "TEXT"
-                    ? (() => {
-                        // reply preview
-                        const quoted = m.replyToId
-                          ? messages.find((q) => q.id === m.replyToId)
-                          : undefined;
-                        const quotedPt = quoted
-                          ? thread?.plaintext[quoted.id]
-                          : undefined;
-                        let quotedPreview: string | null = null;
-                        if (
-                          typeof quotedPt === "string" &&
-                          quotedPt.length > 0
-                        ) {
-                          const qSealed = parseSealed(quotedPt);
-                          quotedPreview =
-                            (typeof qSealed?.caption === "string"
-                              ? (qSealed.caption as string)
-                              : null) ?? quotedPt;
-                        } else if (quoted) {
-                          quotedPreview =
-                            quoted.kind === "IMAGE"
-                              ? t("bubble.photo")
-                              : quoted.kind === "FILE"
-                                ? t("bubble.file")
-                                : t("bubble.encryptedMessage");
-                        }
-                        return (
-                          <div
-                            className="ucxp-bubble"
-                            style={{
-                              fontSize:
-                                FONT_SCALE_PX[me?.settings.fontScale ?? "m"] ??
-                                undefined,
-                            }}
-                          >
-                            {quoted && quotedPreview ? (
-                              <span
-                                style={{
-                                  display: "block",
-                                  borderLeft: "3px solid rgba(0,120,252,0.5)",
-                                  paddingLeft: 9,
-                                  marginBottom: 6,
-                                  fontSize: 13,
-                                  color: "var(--muted)",
-                                }}
-                              >
-                                <strong
-                                  style={{
-                                    display: "block",
-                                    color: "var(--blue)",
-                                    fontSize: 12.5,
-                                  }}
-                                >
-                                  {quoted.sender?.displayName ??
-                                    users[quoted.senderId]?.displayName ??
-                                    ""}
-                                </strong>
-                                {quotedPreview.slice(0, 90)}
-                              </span>
-                            ) : null}
-                            {pt === null || pt === undefined
-                              ? t("bubble.encryptedMessage")
-                              : pt.length === 0
-                                ? t("bubble.encryptedMessage")
-                                : parseSealed(pt)
-                                  ? t("bubble.encryptedMessage")
-                                  : renderChatText(
-                                      pt,
-                                      me?.settings.markdown !== false,
-                                    )}
-                          </div>
-                        );
-                      })()
-                    : null}
-
-                  {reactions.length > 0 ? (
-                    <span
-                      className="ucxp-react-pill"
-                      style={{
-                        position: "static",
-                        marginTop: 4,
-                        boxShadow: "none",
-                        background: "rgba(255,255,255,0.8)",
-                      }}
-                    >
-                      {reactions[0]} {reactions.length}
-                    </span>
-                  ) : null}
-
-                  {/* meta (time + delivery ticks) only on the LAST message of
-                      the streak — WhatsApp pattern */}
-                  {streakLast ? (
-                    <span className="ucxp-msg-meta">
-                      {m.ttlSeconds && m.ttlSeconds > 0 ? (
-                        <>
-                          <Clock strokeWidth={2} />
-                          {t("chat.disappearingShort")}
-                        </>
-                      ) : null}
-                      {m.editedAt ? (
-                        <span
-                          title={`${t("chat.edited")} · ${fmtTime(m.editedAt)}`}
-                        >
-                          {t("chat.edited")}
-                        </span>
-                      ) : null}
-                      {thread?.senderVerified[m.id] ? (
-                        <ShieldCheck
-                          strokeWidth={2}
-                          style={{ color: "var(--green)" }}
-                        />
-                      ) : null}
-                      {fmtTime(m.createdAt)}
-                      {/* delivery ticks — single check = sent, double check in the
-                        accent blue = read (peer read-receipt timestamp covers it) */}
-                      {mine ? (
-                        lastReadAt &&
-                        new Date(lastReadAt).getTime() >=
-                          new Date(m.createdAt).getTime() ? (
-                          <CheckCheck strokeWidth={2.2} className="ucxp-read" />
-                        ) : (
-                          <Check strokeWidth={2.2} />
-                        )
-                      ) : null}
-                    </span>
-                  ) : null}
-                </div>
-              )}
-            </React.Fragment>
+            <MessageBubble
+              key={m.id}
+              m={m}
+              mine={mine}
+              showDay={showDay}
+              dayLabel={showDay ? fmtDay(m.createdAt) : ""}
+              streakFirst={!sameSenderAsPrev}
+              streakLast={!sameSenderAsNext}
+              isLast={i === arr.length - 1}
+              showUnreadDivider={showUnreadDivider}
+              unreadLabel={t("chat.newMessages")}
+              pt={pt}
+              senderName={sender?.displayName ?? null}
+              senderAccent={sender?.accent}
+              reactionsKey={reactions.join("\u0000")}
+              starred={starred}
+              pinned={pinned}
+              verified={thread?.senderVerified[m.id] === true}
+              lastReadAt={lastReadAt}
+              fontScale={me?.settings.fontScale}
+              markdown={me?.settings.markdown !== false}
+              isGroup={isGroup}
+              mountedAt={mountedAt}
+              quotedName={quotedName}
+              quotedPreview={quotedPreview}
+              threadMessages={messages}
+              threadPlaintext={thread?.plaintext ?? EMPTY_PLAINTEXT}
+              PollBody={ShellPollBody}
+              onReply={onBubbleReply}
+              onEdit={onBubbleEdit}
+              onForward={onBubbleForward}
+              onReact={onBubbleReact}
+              onTogglePin={onBubbleTogglePin}
+              onToggleStar={onBubbleToggleStar}
+            />
           );
         })}
 
@@ -3002,7 +2415,7 @@ function ShellPollBody({
   threadPlaintext,
 }: {
   m: MessageDTO;
-  sealed: Record<string, unknown>;
+  sealed: Record<string, unknown> | null;
   mine: boolean;
   threadMessages: MessageDTO[];
   threadPlaintext: Record<string, string | null>;
@@ -3012,11 +2425,11 @@ function ShellPollBody({
   const [busyVote, setBusyVote] = React.useState(false);
 
   const question =
-    typeof sealed.question === "string" ? sealed.question : t("preview.poll");
-  const options = Array.isArray(sealed.options)
+    typeof sealed?.question === "string" ? sealed.question : t("preview.poll");
+  const options = Array.isArray(sealed?.options)
     ? (sealed.options as string[])
     : [];
-  const qid = typeof sealed.qid === "string" ? sealed.qid : m.id;
+  const qid = typeof sealed?.qid === "string" ? sealed.qid : m.id;
 
   const tally = React.useMemo(() => {
     const counts: number[] = options.map(() => 0);

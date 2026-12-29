@@ -112,6 +112,9 @@ export const hi: Partial<Dict> = {
 
   'chat.pickConversation': 'एक बातचीत चुनें',
   'chat.windowedHistory': 'अंतिम {{shown}} / {{total}} दिख रहे हैं — पुराने संदेशों के लिए ऊपर स्क्रॉल करें',
+  'chat.searchPlaceholder': 'इस चैट में खोजें',
+  'chat.searchMatches': '{{total}} में से {{found}} संदेश',
+  'chat.searchNoMatches': 'कोई मिलान नहीं',
   'chat.pickHint': 'हर संदेश आपका डिवाइस छोड़ने से पहले AES-256-GCM से सील होता है।',
   'chat.membersEncrypted': '{{count}} सदस्य · एन्क्रिप्टेड',
   'chat.lastSeen': 'अंतिम बार देखा गया {{time}}',

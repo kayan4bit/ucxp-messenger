@@ -7746,3 +7746,97 @@ textarea.lg-input:focus {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ═══════════════════ 2026-12-30 polish wave ═══════════════════ */
+
+/* in-thread search bar (Ctrl/Cmd+F) — sits between header and body */
+.ucxp-thread-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--nav-bg);
+  border-bottom: 1px solid var(--panel-border);
+  color: var(--text);
+  animation: ucxp-slide-down 160ms ease-out both;
+}
+@keyframes ucxp-slide-down {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* friendly empty thread state */
+.ucxp-empty-thread {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: auto auto;
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--muted);
+}
+.ucxp-empty-thread svg {
+  width: 56px;
+  height: 56px;
+  color: var(--faint);
+  margin-bottom: 4px;
+  animation: ucxp-empty-float 4s ease-in-out infinite;
+}
+.ucxp-empty-thread strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ucxp-empty-thread span {
+  font-size: 12.5px;
+  max-width: 280px;
+  line-height: 1.5;
+}
+@keyframes ucxp-empty-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ucxp-empty-thread svg { animation: none; }
+  .ucxp-thread-search { animation: none; }
+}
+
+/* hover-action pill refinement — crisper contrast on glass */
+.ucxp-msg-actions {
+  backdrop-filter: blur(8px) saturate(1.3);
+  -webkit-backdrop-filter: blur(8px) saturate(1.3);
+}
+
+/* hairline elevation on bubbles (both sides, theme-aware) */
+.ucxp-msg .ucxp-bubble {
+  box-shadow: 0 1px 1.5px rgba(15, 23, 36, 0.06);
+}
+[data-theme="midnight"] .ucxp-msg .ucxp-bubble,
+html.dark .ucxp-msg .ucxp-bubble {
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.25);
+}
+
+/* silky scrollbars in the chat body + sidebar (Webkit + Firefox) */
+.ucxp-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent;
+}
+.ucxp-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.ucxp-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.ucxp-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+  background-clip: padding-box;
+}
+.ucxp-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
