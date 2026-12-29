@@ -12,6 +12,8 @@ import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
@@ -46,6 +48,16 @@ public class UcxpCallBridge {
     public static final int KEEPER_NOTIFICATION_ID = 4214;
 
     private final MainActivity activity;
+
+    /** Process-wide handle used by the notification Answer/Decline actions. */
+    private static java.lang.ref.WeakReference<UcxpCallBridge> ACTIVE =
+            new java.lang.ref.WeakReference<>(null);
+
+    /** Hard 60 s ceiling on the native ring loop: if the WebView is frozen
+     *  or killed while a call rings, the MediaPlayer + vibrator MUST stop by
+     *  themselves instead of looping until the battery dies. */
+    private final Handler ringHandler = new Handler(Looper.getMainLooper());
+    private final Runnable ringWatchdog = this::stopRing;
 
     /** LOOPING native ring — a channel sound plays ONCE; a real phone call
      *  rings until answered. Owned here, stopped by callStarted/callEnded. */
@@ -107,6 +119,7 @@ public class UcxpCallBridge {
 
     public UcxpCallBridge(MainActivity activity) {
         this.activity = activity;
+        ACTIVE = new java.lang.ref.WeakReference<>(this);
     }
 
     // ── native ring loop (the REAL call sound) ────────────────
@@ -145,9 +158,13 @@ public class UcxpCallBridge {
         } catch (Exception e) {
             ringVibrator = null;
         }
+        // WATCHDOG: never let a zombie ring outlive the call by more than 60 s.
+        ringHandler.removeCallbacks(ringWatchdog);
+        ringHandler.postDelayed(ringWatchdog, 60_000L);
     }
 
     private synchronized void stopRing() {
+        ringHandler.removeCallbacks(ringWatchdog);
         try {
             if (ringPlayer != null) {
                 if (ringPlayer.isPlaying()) ringPlayer.stop();
@@ -223,17 +240,16 @@ public class UcxpCallBridge {
             ensureChannels(activity);
             if (Build.VERSION.SDK_INT >= 34 && !NotificationManagerCompat.from(activity)
                     .canUseFullScreenIntent()) {
-                // Android 14+: full-screen intent needs the special grant —
-                // send the user to the settings page once. The heads-up
-                // notification (with the real ring sound) still fires meanwhile.
-                try {
-                    activity.startActivity(new Intent(
-                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                            Uri.parse("package:" + activity.getPackageName())));
-                } catch (Exception ignore) {
-                    // no settings activity on this ROM — headsup still works
-                }
+                // Android 14+: the full-screen grant is requested in-app
+                // during onboarding, never launched from a backgrounded app
+                // (background-activity-start is blocked and it interrupted
+                // the live ring). The heads-up notification still fires.
             }
+
+            // LOCK-SCREEN CALL UI — only while a call actually rings. The
+            // launcher activity no longer sets showWhenLocked permanently, so
+            // the E2EE messenger itself is never readable over the keyguard.
+            activity.runOnUiThread(() -> activity.lockScreenCallUi(true));
 
             Intent open = new Intent(activity, MainActivity.class);
             open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -260,6 +276,12 @@ public class UcxpCallBridge {
                     .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
                     .setFullScreenIntent(fullScreen, true)
                     .setContentIntent(fullScreen);
+
+            // ANSWER / DECLINE — real notification actions. Decline must stop
+            // the native ring even when the WebView is frozen; answer opens the
+            // call stage. Both are immutable broadcast PendingIntents.
+            b.addAction(0, "ANSWER", CallActionReceiver.pending(activity, true));
+            b.addAction(0, "DECLINE", CallActionReceiver.pending(activity, false));
 
             NotificationManagerCompat.from(activity).notify(CALL_NOTIFICATION_ID, b.build());
             // LOOP the real ring until the call is answered or ends — the
@@ -297,7 +319,12 @@ public class UcxpCallBridge {
         try {
             stopRing(); // declined / missed / caller gave up
             abandonCallAudioFocus(); // release the voice path back to the system
-            activity.runOnUiThread(() -> activity.keepScreenAwake(false));
+            activity.runOnUiThread(() -> {
+                activity.keepScreenAwake(false);
+                // No live call any more — the messenger must not stay visible
+                // over the lock screen.
+                activity.lockScreenCallUi(false);
+            });
             NotificationManagerCompat.from(activity).cancel(CALL_NOTIFICATION_ID);
             try {
                 activity.stopService(new Intent(activity, CallKeepService.class));
@@ -319,6 +346,7 @@ public class UcxpCallBridge {
     @android.webkit.JavascriptInterface
     public void connectKeeper() {
         try {
+            ConnectionKeeperService.setSignedIn(activity, true);
             Intent svc = new Intent(activity, ConnectionKeeperService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 activity.startForegroundService(svc);
@@ -336,11 +364,43 @@ public class UcxpCallBridge {
     @android.webkit.JavascriptInterface
     public void disconnectKeeper() {
         try {
-            Intent svc = new Intent(activity, ConnectionKeeperService.class);
-            svc.setAction(ConnectionKeeperService.ACTION_STOP);
-            activity.startService(svc);
+            ConnectionKeeperService.setSignedIn(activity, false);
+            // stopService is safe from a backgrounded app; startService with a
+            // stop action throws IllegalStateException on API 26+ and left the
+            // keeper running forever.
+            activity.stopService(new Intent(activity, ConnectionKeeperService.class));
         } catch (Exception e) {
             // never break the web flow
+        }
+    }
+
+    // ── notification Answer / Decline (CallActionReceiver) ──────
+
+    /** Called from the broadcast receiver: silence the ring, clear the
+     *  notification, and tell the web layer what the user chose. */
+    public static void handleCallAction(final android.content.Context ctx, final boolean answer) {
+        final UcxpCallBridge bridge = ACTIVE.get();
+        if (bridge != null) {
+            bridge.ringHandler.post(() -> {
+                bridge.stopRing();
+                bridge.activity.lockScreenCallUi(false);
+                MainActivity.emitCallAction(answer ? "answer" : "decline");
+            });
+        }
+        try {
+            NotificationManagerCompat.from(ctx).cancel(CALL_NOTIFICATION_ID);
+        } catch (Exception ignore) {
+            // notifications unavailable
+        }
+        if (answer) {
+            try {
+                Intent open = new Intent(ctx, MainActivity.class);
+                open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                open.putExtra("ucxpIncomingCall", true);
+                ctx.startActivity(open);
+            } catch (Exception ignore) {
+                // background start restricted — the user opens the app
+            }
         }
     }
 

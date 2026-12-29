@@ -130,9 +130,14 @@ export async function PUT(req: NextRequest) {
       if (me.totpEnabled) {
         const secret = me.totpSecret ? openAtRest(me.totpSecret) : null
         const code = typeof body.totp === 'string' ? body.totp.trim() : ''
-        if (!secret || !code || !verifyTotp(secret, code)) {
+        // AUDIT MEDIUM: enforce the RFC 6238 §5.2 replay window here too —
+        // the login/disable paths already persist totpLastStep, but this
+        // route accepted a code from an already-consumed step.
+        const matchedStep = secret && code ? verifyTotp(secret, code, 1, me.totpLastStep) : null
+        if (!secret || matchedStep === null) {
           throw new HttpError(401, 'TOTP CODE REQUIRED OR INVALID')
         }
+        await db.user.update({ where: { id: me.id }, data: { totpLastStep: matchedStep } })
       }
     }
     if (!body.vaultBlob || !body.vaultSalt) throw new HttpError(400, 'INVALID VAULT')

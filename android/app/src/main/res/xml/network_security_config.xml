@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UCXP Messenger — no plaintext traffic, ever. The APK talks to the
+     production origin over TLS only; a captive portal or a downgraded
+     network can never silently redirect the E2EE client to HTTP. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

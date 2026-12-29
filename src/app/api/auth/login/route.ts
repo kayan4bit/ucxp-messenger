@@ -113,6 +113,14 @@ export async function POST(req: NextRequest) {
     // before ban enforcement would ever fire for them. ──
     if (user) user = await ensureOwnerActive(user)
 
+    // AUDIT HIGH: the lockdown check ran AFTER password verification, so the
+    // 5-strike shield never throttled guessing — it only locked the real
+    // owner out (the counter is cleared solely by a successful login, which
+    // the lock itself forbids). Deny BEFORE the expensive verify.
+    if (user && isLocked(user)) {
+      throw new HttpError(423, 'ACCOUNT LOCKED BY SECURITY MONITOR — TRY AGAIN LATER')
+    }
+
     // Anti-enumeration: identical error whether the account exists or not.
     // SECURITY (audit M-7): unknown identifiers still run a FULL scrypt
     // verify against a fixed dummy hash, so wall-clock timing no longer

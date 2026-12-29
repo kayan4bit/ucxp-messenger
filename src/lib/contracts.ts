@@ -396,6 +396,8 @@ export interface SaveRecoveryBody {
   recoveryVerifierSalt: string
   /** Optional: publish / rotate the PQ public key with the same request. */
   pqPublicKey?: string
+  /** Re-auth: rotating the reset kit must require the account password. */
+  password: string
 }
 
 /** POST /api/account/duress {action:'arm'} — zero-knowledge PIN verifier. */

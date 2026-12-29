@@ -1,0 +1,200 @@
+/* ─────────────────────────────────────────────────────────────
+   UCXP MESSENGER — POLISH LAYER (new file, 2026-12-30)
+   A purely additive refinement pass: softer glass, deeper focus
+   rings, calmer bubbles, silkier scrollbars and an immersive
+   FOCUS MODE (hide the sidebar + details, Ctrl/Cmd+Shift+F).
+   Every rule is scoped to existing ucxp-* classes and uses the
+   theme tokens, so all 42 skins keep working.
+   ───────────────────────────────────────────────────────────── */
+
+/* ── 1. SILKIER SCROLLBARS ─────────────────────────────────── */
+.ucxp-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll) transparent;
+}
+.ucxp-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.ucxp-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ucxp-scroll::-webkit-scrollbar-thumb {
+  background: var(--scroll);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.ucxp-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+  background-clip: content-box;
+}
+
+/* ── 2. GLASS PANEL — deeper blur + inner highlight ────────── */
+.ucxp-panel {
+  backdrop-filter: blur(30px) saturate(150%);
+  -webkit-backdrop-filter: blur(30px) saturate(150%);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 1px 0 var(--edge-bright);
+}
+
+/* ── 3. MESSAGE BUBBLES — calmer, rounder, softer ──────────── */
+.ucxp-bubble {
+  border-radius: 18px;
+  line-height: 1.5;
+  box-shadow: 0 1px 1px rgba(24, 35, 47, 0.03);
+}
+.ucxp-msg.out .ucxp-bubble {
+  background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0));
+  box-shadow:
+    0 2px 10px rgba(0, 120, 252, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.ucxp-msg.in .ucxp-bubble {
+  box-shadow:
+    0 2px 12px rgba(24, 46, 82, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+/* Tail corners stay crisp while the rest softens. */
+.ucxp-msg.out.is-last .ucxp-bubble {
+  border-bottom-right-radius: 6px;
+}
+.ucxp-msg.in.is-last .ucxp-bubble {
+  border-bottom-left-radius: 6px;
+}
+
+/* Hover actions: a floating glass pill instead of a bare icon row. */
+.ucxp-msg-actions {
+  border-radius: 999px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  background: var(--card-strong);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 6px 18px rgba(24, 46, 82, 0.14);
+  padding: 2px;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.ucxp-msg:hover .ucxp-msg-actions,
+.ucxp-msg:focus-within .ucxp-msg-actions {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── 4. COMPOSER — focus ring + pill ───────────────────────── */
+.ucxp-composer {
+  border-radius: 22px;
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+.ucxp-composer:focus-within {
+  border-color: color-mix(in srgb, var(--blue) 45%, transparent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--blue) 14%, transparent),
+    0 8px 24px rgba(24, 46, 82, 0.08);
+}
+
+/* ── 5. CONVERSATION ROWS — quiet lift on hover ────────────── */
+.ucxp-row {
+  border-radius: 14px;
+  transition: background 130ms ease, transform 130ms ease, box-shadow 130ms ease;
+}
+.ucxp-row:hover {
+  transform: translateY(-1px);
+}
+.ucxp-row.is-active {
+  box-shadow: inset 3px 0 0 var(--blue);
+}
+
+/* ── 6. HEADER — hairline + blur ───────────────────────────── */
+.ucxp-chat-head {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--divider);
+}
+.ucxp-chat-head-name {
+  letter-spacing: -0.01em;
+}
+
+/* ── 7. BUTTONS / CHIPS — consistent radius + press feedback ── */
+.ucxp-chip,
+.ucxp-iconbtn,
+.ucxp-iconbtn-sm {
+  transition: transform 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+.ucxp-chip:active,
+.ucxp-iconbtn:active {
+  transform: scale(0.96);
+}
+.ucxp-empty-cta {
+  box-shadow: 0 8px 20px rgba(0, 120, 252, 0.22);
+}
+
+/* ── 8. FOCUS MODE (Ctrl/Cmd+Shift+F) ──────────────────────── */
+html[data-ucxp-focus='true'] .ucxp-list-col,
+html[data-ucxp-focus='true'] .ucxp-details-col {
+  display: none !important;
+}
+html[data-ucxp-focus='true'] .ucxp-root .ucxp-sep {
+  display: none;
+}
+html[data-ucxp-focus='true'] .ucxp-chat-layer {
+  max-width: 980px;
+  margin: 0 auto;
+}
+html[data-ucxp-focus='true'] .ucxp-chat-col {
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+/* ── 9. FOCUS-MODE TOGGLE (floating, above the tab bar) ────── */
+.ucxp-focus-toggle {
+  position: fixed;
+  right: 18px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--panel-border);
+  background: var(--card-strong);
+  color: var(--ink);
+  cursor: pointer;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 10px 28px rgba(24, 46, 82, 0.18);
+  transition: transform 140ms ease, box-shadow 140ms ease, color 140ms ease;
+}
+.ucxp-focus-toggle:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgba(24, 46, 82, 0.24);
+}
+.ucxp-focus-toggle[aria-pressed='true'] {
+  color: #fff;
+  background: var(--blue);
+  border-color: transparent;
+  box-shadow: 0 10px 28px rgba(0, 120, 252, 0.35);
+}
+@media (max-width: 1023px) {
+  .ucxp-focus-toggle {
+    display: none;
+  }
+}
+
+/* ── 10. REDUCED MOTION — respect the accessibility setting ── */
+@media (prefers-reduced-motion: reduce) {
+  .ucxp-row,
+  .ucxp-row-wrap,
+  .ucxp-msg-actions,
+  .ucxp-focus-toggle,
+  .ucxp-chip,
+  .ucxp-iconbtn {
+    transition: none !important;
+  }
+  .ucxp-row:hover {
+    transform: none;
+  }
+}

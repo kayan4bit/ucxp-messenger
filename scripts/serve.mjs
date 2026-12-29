@@ -263,7 +263,15 @@ function forwardedHeaders(req, { keepUpgrade = false } = {}) {
     delete headers[key]
   }
   const remote = req.socket.remoteAddress
-  headers['x-forwarded-for'] = headers['x-forwarded-for'] || remote || ''
+  // AUDIT HIGH: the gateway used to PRESERVE a client-supplied
+  // x-forwarded-for, so every per-IP rate limit was bypassable by rotating
+  // a spoofed header (confirmed on production). We are the edge hop: the
+  // socket peer is the client unless an explicit trusted proxy sits before
+  // us (UCXP_TRUST_PROXY=1).
+  headers['x-forwarded-for'] =
+    process.env.UCXP_TRUST_PROXY === '1'
+      ? headers['x-forwarded-for'] || remote || ''
+      : remote || ''
   headers['x-forwarded-proto'] = headers['x-forwarded-proto'] || 'https'
   headers['x-forwarded-host'] = headers['x-forwarded-host'] || headers.host || ''
   return headers

@@ -87,7 +87,10 @@ async function registerResetFailure(user: User): Promise<'fail' | 'lockdown'> {
       where: { id: user.id },
       data: { resetFailedCount: 0, resetLockedUntil: new Date(Date.now() + RESET_LOCKOUT_MS) },
     })
-    await db.session.deleteMany({ where: { userId: user.id } }).catch(() => undefined)
+    // AUDIT HIGH: this UNAUTHENTICATED path used to purge every victim
+    // session on 5 bad proofs — a repeatable remote eviction DoS (the login
+    // route already dropped the same behaviour). The lockout alone denies
+    // further guesses; existing sessions stay alive.
     logSecurityEvent(user.id, 'RESET_LOCKDOWN', `AUTO-SHUTDOWN: ${RESET_LOCKOUT_THRESHOLD} FAILED RESET PROOFS — LOCKED 15 MIN`)
     return 'lockdown'
   }

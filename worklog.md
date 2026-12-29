@@ -1625,3 +1625,80 @@ Postgres is the durable store; gitignored going forward.
 Pre-deploy at-rest safety check: 0 team messages, 0 TOTP users, 0 teams —
 a fresh .vault-at-rest.key is harmless (same verdict as the 2026-12-28
 wave). .persistence.conf regenerated from the session PG URL.
+
+## 2026-12-30 (wave 2) — message-render root cause, security HIGH fixes, polish + focus mode, APK call reliability
+
+INDEPENDENT AUDITS (three read-only sub-agents: server security, client pipeline, Android).
+No CRITICAL server issue; 6 HIGH fixed. Client audit found the actual "messages
+don't show" mechanism; Android audit found 5 CRITICAL call-reliability gaps.
+
+MESSAGES (client, store.ts):
+- CRITICAL: a failed sender signature NULLed the message. Any identity
+  re-provision / key rotation replaces signingPublicKey, so every prior
+  message from that account failed verification against the NEW key and
+  rendered as "Encrypted message" — whole histories vanished. The envelope is
+  still room-key sealed, so it now decrypts and shows the UNVERIFIED chip.
+- HIGH: ratchet-seed retry only fired when the legacy key was ALSO missing;
+  transient seed loss poisoned E4 envelopes forever. Retry now keys on
+  "batch needs a seed".
+- HIGH: first seed adoption never re-decrypted previously poisoned bubbles
+  (prev !== undefined guard removed).
+- Re-decrypt passes skip already-decrypted ids (no more 200-message
+  re-verify/re-open on every reconnect or alt-tab).
+- LOAD OLDER pages survive reconnect resyncs (merge local rows older than the
+  fetched page; previously they vanished on every focus).
+- Boot failure stays on the retry card instead of dumping the user on SignIn.
+- Sealed-vault decrypt failure (stale blob) clears the half-adopted session and
+  routes to recovery with a clear message instead of a raw DOMException.
+
+SECURITY (server):
+- HIGH: both gateways forwarded client X-Forwarded-For untouched → every
+  per-IP rate limit was spoofable (confirmed live). The edge hop now
+  overwrites XFF with the socket peer unless UCXP_TRUST_PROXY=1.
+- HIGH: login lockdown was checked AFTER password verification, so it never
+  throttled guessing. Now checked first.
+- HIGH: /api/account/recovery accepted a bare session — a hijacked session
+  could install its own reset verifier and take over the account. Now
+  requires the account password (settings UI updated).
+- HIGH: /api/auth/reset and team sign-in purged every victim session after
+  unauthenticated failures (remote eviction DoS). Purges removed; lockout only.
+- HIGH: disk uploads had no cumulative quota → 200 MB/account, same as inline.
+- MEDIUM: /api/users/[id] bypassed avatar/last-seen privacy; now applies the
+  same viewer-privacy batch as the directory. TOTP replay enforced on key
+  rotation. Team login limiter keyed by ip:handle.
+
+PERFORMANCE:
+- Full resync (list + key healing + thread refetch/re-decrypt) throttled to
+  one per 15 s on reconnect/focus; ratchet cursors persisted once per burst
+  instead of once per message; convLoading starts as a skeleton.
+
+UI (NEW FILES, existing look untouched):
+- src/app/polish.css — additive refinement: softer glass, calmer bubbles with
+  tail corners, floating hover-action pill, composer focus ring, row lift,
+  silky scrollbars, reduced-motion guard.
+- src/components/shell/focus-mode.tsx — new Focus Mode: hides the conversation
+  list + details so the thread gets the whole stage; floating toggle or
+  Ctrl/Cmd+Shift+F, remembered per device.
+
+APK (android/):
+- Manifest: allowBackup=false, network security config (no cleartext),
+  RECEIVE_BOOT_COMPLETED + BootReceiver, FOREGROUND_SERVICE_SPECIAL_USE,
+  showWhenLocked removed from the launcher activity.
+- UcxpCallBridge: 60 s ring watchdog (no zombie ring), Answer/Decline
+  notification actions via CallActionReceiver, lock-screen UI enabled only
+  while ringing and disabled on call end, background settings launch removed,
+  disconnectKeeper uses stopService (the old startService path threw on API
+  26+ and left the keeper running).
+- ConnectionKeeperService: no permanent 12 h wake lock (FGS alone), typed
+  specialUse (dataSync is capped at ~6 h/24 h on Android 15), signed-in guard
+  on sticky restarts.
+- CallKeepService: START_NOT_STICKY (no fake call notification after a kill).
+- JS: native shell no longer plays a second Web Audio ring over the native
+  MediaPlayer (double ring fixed); ucxp:call-action listener answers/declines.
+
+DATA: roster is kay, ucxpproject, memo, nova; 2 conversations / 9 messages.
+The previously requested accounts (ucxp, kaylove, Game) are already purged.
+kay has zero conversations left — the missing history is the earlier
+owner-directed purge, not a render bug; the render bugs above are fixed for
+every account. At-rest check before redeploy: 0 TOTP users, 0 teams, 0 team
+messages — shipping without .vault-at-rest.key is harmless (fresh key).

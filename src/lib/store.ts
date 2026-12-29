@@ -955,7 +955,20 @@ async function finishLogin(
     void postAuthInit(set, get)
     return
   }
-  const vault = await unpackVault(auth.vault.blob, auth.vault.salt, password)
+  let vault: Vault
+  try {
+    vault = await unpackVault(auth.vault.blob, auth.vault.salt, password)
+  } catch {
+    // AUDIT HIGH: the server accepted the password but the sealed vault does
+    // not open (stale blob after an owner reset / key rotation). The session
+    // cookie is already set — clear the half-adopted session and route to
+    // recovery instead of surfacing a raw DOMException.
+    clearSessionToken()
+    setAuthToken(null)
+    set({ me: null, vault: null, sessionToken: null, phase: 'auth' })
+    get().pushToast('error', 'VAULT UNLOCK FAILED — USE YOUR RECOVERY PHRASE OR RESET YOUR KEYS')
+    return
+  }
   saveVault({ ...vault, userId: auth.user.id }, rememberMe)
   adoptSessionToken(payload.sessionToken)
   set((s) => ({
@@ -982,7 +995,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   totpPending: false,
 
   conversations: [],
-  convLoading: false,
+  convLoading: true,
   convPrefs: EMPTY_PREFS,
   convPrefsLoaded: false,
   activeId: null,
@@ -1158,7 +1171,11 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       if (err instanceof ApiError && err.status === 401) {
         set({ phase: 'auth' })
       } else {
-        set({ phase: 'auth', bootError: 'SERVER UNREACHABLE — RETRY' })
+        // AUDIT HIGH: a non-401 boot failure used to flip phase to 'auth', so
+        // the BootSplash RETRY card (the only place bootError renders) never
+        // appeared — a signed-in user on a cold server was dumped on SignIn
+        // with no explanation. Stay in boot and show the card.
+        set({ phase: 'boot', bootError: 'SERVER UNREACHABLE — RETRY' })
       }
     }
   },
@@ -1315,7 +1332,16 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     // Stash the sealed blob so PANIC LOCK can re-lock instantly (offline too)
     // without another server round trip.
     sealedVaultCache = pendingUnlock
-    const vault = await unpackVault(pendingUnlock.blob, pendingUnlock.salt, password)
+    let vault: Vault
+    try {
+      vault = await unpackVault(pendingUnlock.blob, pendingUnlock.salt, password)
+    } catch {
+      // Wrong password on the unlock screen — keep the sealed blob cached so
+      // PANIC LOCK still works, and surface a clear message instead of a
+      // raw DOMException.
+      get().pushToast('error', 'WRONG PASSWORD — VAULT NOT UNLOCKED')
+      return
+    }
     saveVault({ ...vault, userId: me.id }, rememberMe)
     adoptSessionToken(get().sessionToken)
     set({
@@ -1843,13 +1869,27 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       // them surviving a refetch — a message the user failed to send used to
       // silently VANISH (text gone, no retry affordance) when a reconnect
       // resync or visibility resync re-ran this fetch.
-      const inFlight = (get().threads[id]?.messages ?? []).filter(
+      const local = get().threads[id]?.messages ?? []
+      const oldestServer =
+        messages.length > 0
+          ? Math.min(...messages.map((m) => new Date(m.createdAt).getTime()))
+          : Number.POSITIVE_INFINITY
+      const inFlight = local.filter(
         (m) =>
           !serverIds.has(m.id) &&
           (m.id.startsWith('echo-') ||
-            new Date(m.createdAt).getTime() >= fetchStartedAt - 1500),
+            new Date(m.createdAt).getTime() >= fetchStartedAt - 1500 ||
+            // AUDIT MEDIUM: pages fetched with LOAD OLDER sit outside the
+            // newest-200 resync page and used to vanish on every reconnect
+            // or alt-tab. Keep local rows OLDER than the fetched page.
+            new Date(m.createdAt).getTime() < oldestServer - 1000),
       )
-      const merged = inFlight.length > 0 ? [...messages, ...inFlight] : messages
+      const merged =
+        inFlight.length > 0
+          ? [...messages, ...inFlight].sort(
+              (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+            )
+          : messages
       set((s) => ({
         threads: {
           ...s.threads,
@@ -3457,6 +3497,20 @@ function adoptSessionToken(token: string | null | undefined): void {
 let visibilityResyncBound = false
 
 /**
+ * AUD-PERF: every socket (re)connect AND every tab focus used to run a full
+ * resync — conversation list (+ per-conversation key healing) plus a full
+ * thread refetch/re-decrypt. Throttle to one full resync per 15 s; the
+ * socket still delivers messages live inside that window.
+ */
+let lastFullResyncAt = 0
+function shouldFullResync(minGapMs = 15000): boolean {
+  const now = Date.now()
+  if (now - lastFullResyncAt < minGapMs) return false
+  lastFullResyncAt = now
+  return true
+}
+
+/**
  * BACK-TO-FOREGROUND RESYNC — mobile browsers freeze background tabs and
  * may kill their sockets without the page ever noticing. When the user
  * returns, pull the conversation list + the open thread immediately so
@@ -3471,6 +3525,10 @@ function bindVisibilityResync(get: GetState): void {
     if (document.visibilityState !== 'visible') return
     const st = get()
     if (st.phase !== 'app' || !st.sessionToken) return
+    if (!shouldFullResync(15000)) {
+      refreshUnreadBadge(totalUnread(st))
+      return
+    }
     void st.loadConversations()
     if (st.activeId) void st.openConversation(st.activeId)
     refreshUnreadBadge(totalUnread(st))
@@ -3599,6 +3657,7 @@ async function postAuthInit(set: SetState, get: GetState) {
       if (connected) {
         const { activeId } = get()
         if (activeId) rtJoin(activeId)
+        if (!shouldFullResync(15000)) return
         // ── FULL RESYNC ON RECONNECT ── messages missed while the socket
         // was down are pulled from the server so the UI catches up with
         // EVERYTHING (sidebar order, unread counts, active thread).
@@ -4948,6 +5007,22 @@ const decryptPending: Record<string, MessageDTO[]> = {}
 const lastSeedByConv: Record<string, string> = {}
 
 /**
+ * AUD-PERF: ratchet cursors used to be sealed + written to storage once per
+ * decrypted message (200 seals/writes on a 200-message open). Coalesce into
+ * one latest-wins flush per burst.
+ */
+let ratchetPersistTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleRatchetPersist(get: GetState): void {
+  if (!get().me?.id) return
+  if (ratchetPersistTimer) clearTimeout(ratchetPersistTimer)
+  ratchetPersistTimer = setTimeout(() => {
+    ratchetPersistTimer = null
+    const st = get()
+    persistRatchetStates(st.me?.id, st.ratchetOut, st.ratchetIn)
+  }, 400)
+}
+
+/**
  * UCXP-MEGOLM-v4 armor context for DECRYPT. DIRECT chats armor against the
  * SENDER's public identity key — taken straight from the message envelope
  * (the same identity the sender signed with), so a peer re-provisioning
@@ -5056,7 +5131,15 @@ async function decryptThreadInner(
   }
   if (!seed) {
     const lk = await ensureLegacyKey()
-    if (!lk) {
+    // AUDIT HIGH: the retry used to fire only when BOTH the ratchet seed and
+    // the legacy key were unavailable. When the seed was transiently
+    // unresolvable but the static key resolved, E4: ratchet envelopes were
+    // forced through the legacy opener, threw, and were poisoned null
+    // FOREVER. Retry whenever the batch actually needs a ratchet seed.
+    const needsSeed = messages.some(
+      (m) => m.kind !== 'SYSTEM' && e2ee.isRatchetEnvelope(m.ciphertext),
+    )
+    if (!lk || needsSeed) {
       // AUDIT F3 — a transient seed-resolution failure (network hiccup inside
       // resolveRoomEntry/adoptDirectSeed) used to permanently poison the WHOLE
       // batch as "UNABLE TO DECRYPT" with no retry. Now: leave the batch
@@ -5091,19 +5174,22 @@ async function decryptThreadInner(
   // thread's currently-null messages (covers batches poisoned before the
   // X3DH seed was adopted). Locked-for-real messages just fail again.
   if (seed && lastSeedByConv[conversationId] !== seed.seedB64) {
-    const prev = lastSeedByConv[conversationId]
+    // AUDIT HIGH: the old `prev !== undefined` guard meant the FIRST seed
+    // adoption for a conversation never re-decrypted messages that were
+    // poisoned before it arrived (realtime messages landing in a seed-less
+    // window stayed "Encrypted message" until a full reopen). Any seed
+    // change now re-runs the currently-null bubbles; lastSeedByConv already
+    // prevents loops.
     lastSeedByConv[conversationId] = seed.seedB64
-    if (prev !== undefined) {
-      const cur = get().threads[conversationId]
-      const nullIds = cur
-        ? cur.messages.filter((m) => m.kind !== 'SYSTEM' && cur.plaintext[m.id] === null).map((m) => m.id)
-        : []
-      if (nullIds.length > 0) {
-        const retryMsgs = cur.messages.filter((m) => nullIds.includes(m.id))
-        setTimeout(() => {
-          void decryptThread(set, get, conversationId, retryMsgs)
-        }, 300)
-      }
+    const cur = get().threads[conversationId]
+    const nullIds = cur
+      ? cur.messages.filter((m) => m.kind !== 'SYSTEM' && cur.plaintext[m.id] === null).map((m) => m.id)
+      : []
+    if (nullIds.length > 0) {
+      const retryMsgs = cur.messages.filter((m) => nullIds.includes(m.id))
+      setTimeout(() => {
+        void decryptThread(set, get, conversationId, retryMsgs)
+      }, 300)
     }
   }
 
@@ -5124,6 +5210,15 @@ async function decryptThreadInner(
       continue
     }
     try {
+      // AUD-PERF: reconnect/focus/seed-change re-decrypt passes used to
+      // re-verify and re-open EVERY message. Already-decrypted plaintext is
+      // final unless it is null (locked) — carry it over and skip the work.
+      const existingPlain = get().threads[conversationId]?.plaintext[m.id]
+      if (typeof existingPlain === 'string' && existingPlain.length > 0) {
+        updates[m.id] = existingPlain
+        verified[m.id] = get().threads[conversationId]?.senderVerified?.[m.id] ?? false
+        continue
+      }
       if (m.signature && m.sender?.signingPublicKey) {
         const ok = await e2ee.verifyEnvelope(
           m.sender.signingPublicKey,
@@ -5132,12 +5227,14 @@ async function decryptThreadInner(
           m.iv,
           m.ciphertext,
         )
-        if (!ok) {
-          updates[m.id] = null
-          verified[m.id] = false
-          continue
-        }
-        verified[m.id] = true
+        // AUDIT CRITICAL: a failed signature used to null the message. Any
+        // identity re-provision (reprovision / rotateKeys) replaces the
+        // account's signing key, so EVERY prior message from that account
+        // verified against the NEW key and failed — the whole history turned
+        // into "Encrypted message" (the reported "messages don't show").
+        // The envelope is still sealed to the room key: decrypt it and let
+        // the UI show the UNVERIFIED chip instead of hiding the bubble.
+        verified[m.id] = ok
       } else {
         // Unsigned: legacy back-compat path — decrypt but flag UNVERIFIED.
         verified[m.id] = false
@@ -5150,7 +5247,7 @@ async function decryptThreadInner(
         const opened = await openCompositeWithHistory(set, get, conv, m, m.ciphertext, seed)
         if (opened) {
           set((s) => ({ ratchetIn: { ...s.ratchetIn, [opened.cursorId]: opened.cursor } }))
-          persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
+          scheduleRatchetPersist(get)
           updates[m.id] = opened.plaintext
         } else {
           updates[m.id] = null

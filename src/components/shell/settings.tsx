@@ -353,6 +353,8 @@ function RecoveryKitCard() {
   const [confirmed, setConfirmed] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [err, setErr] = React.useState<string | null>(null)
+  // Re-auth: saving/rotating the recovery kit requires the account password.
+  const [pw, setPw] = React.useState('')
 
   // Existing kit state (best-effort probe — 404-ish states just mean "none").
   React.useEffect(() => {
@@ -366,6 +368,10 @@ function RecoveryKitCard() {
 
   const generate = async () => {
     if (!vault || !me) return
+    if (!pw) {
+      setErr(t('vault.password'))
+      return
+    }
     setBusy(true)
     setErr(null)
     try {
@@ -386,13 +392,14 @@ function RecoveryKitCard() {
         pqPriv: pqKeys.priv,
       })
       // 4. Upload wrap + verifier (+ publish the lattice public key).
-      await api.saveRecoveryKit({ ...reg, pqPublicKey: JSON.stringify(pqKeys.pub) })
+      await api.saveRecoveryKit({ ...reg, pqPublicKey: JSON.stringify(pqKeys.pub), password: pw })
       // 5. Keep the PQ halves in the local vault so wraps use them now.
       const upgraded: Vault = { ...vault, pqPub: pqKeys.pub, pqPriv: pqKeys.priv }
       useErkama.getState().setVaultLocal(upgraded)
       setSavedAt('saved')
       setPhrase(newPhrase)
       setConfirmed(false)
+      setPw('')
     } catch {
       setErr(t('settings.recoveryFailed'))
     } finally {
@@ -432,9 +439,20 @@ function RecoveryKitCard() {
           </button>
         </div>
       ) : (
-        <button type="button" className="ucxp-chip is-active" disabled={!vault || busy} onClick={() => void generate()}>
-          {busy ? t('common.loading') : savedAt ? t('settings.recoveryRotate') : t('settings.recoveryGenerate')}
-        </button>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <input
+            className="ucxp-input"
+            type="password"
+            autoComplete="current-password"
+            placeholder={t('vault.password')}
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            style={{ padding: 10 }}
+          />
+          <button type="button" className="ucxp-chip is-active" disabled={!vault || busy || !pw} onClick={() => void generate()}>
+            {busy ? t('common.loading') : savedAt ? t('settings.recoveryRotate') : t('settings.recoveryGenerate')}
+          </button>
+        </div>
       )}
       {err ? <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--red)' }}>{err}</div> : null}
     </div>

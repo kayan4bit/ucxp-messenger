@@ -16,6 +16,7 @@ import {
   checkRate,
   assertBoundedBody,
   sanitizePQPublicKey,
+  verifyPassword,
 } from '@/lib/auth'
 import { signalAccount } from '@/lib/account-durability'
 import { db } from '@/lib/db'
@@ -34,8 +35,22 @@ export async function POST(req: NextRequest) {
       recoveryVerifier?: string
       recoveryVerifierSalt?: string
       pqPublicKey?: string
+      password?: string
     } | null
     if (!body || typeof body !== 'object') throw new HttpError(400, 'INVALID BODY')
+
+    // AUDIT HIGH: this route used to accept a bare session. A hijacked
+    // session could set its OWN recovery verifier and then rotate the
+    // password through /api/auth/reset — a permanent account takeover.
+    // Re-authenticate with the account password first (same bar as the
+    // key-backup rotation route).
+    const pw = typeof body.password === 'string' ? body.password : ''
+    if (!pw) throw new HttpError(400, 'PASSWORD REQUIRED TO SAVE THE RECOVERY KIT')
+    if (pw.length > 1024) throw new HttpError(400, 'INVALID BODY')
+    if (!checkRate(`recovery-auth:${me.id}`, 10, 15 * 60_000)) {
+      throw new HttpError(429, 'TOO MANY ATTEMPTS — TRY AGAIN LATER')
+    }
+    if (!verifyPassword(pw, me.passwordHash)) throw new HttpError(401, 'WRONG PASSWORD')
 
     const blob = typeof body.recoveryWrapBlob === 'string' ? body.recoveryWrapBlob : ''
     const wrapSalt = typeof body.recoveryWrapSalt === 'string' ? body.recoveryWrapSalt : ''

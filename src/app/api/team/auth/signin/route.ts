@@ -57,7 +57,9 @@ export async function POST(req: NextRequest) {
     if (!handle || !password) throw new HttpError(400, 'ENTER username@team AND PASSWORD')
     if (password.length > 1024) throw new HttpError(400, 'INVALID BODY')
 
-    if (!checkRate(`team-login:${handle.username}@${handle.slug}`, 10, 15 * 60 * 1000)) {
+    // AUDIT HIGH: keyed by ip:handle — the handle-only bucket let any client
+    // deny a legitimate member sign-in from any IP.
+    if (!checkRate(`team-login:${rateKeyFromRequest(req)}:${handle.username}@${handle.slug}`, 10, 15 * 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')
     }
 
@@ -77,7 +79,9 @@ export async function POST(req: NextRequest) {
           select: { failedLoginCount: true },
         })
         if (updated.failedLoginCount >= TEAM_LOCKOUT_THRESHOLD) {
-          await db.teamSession.deleteMany({ where: { memberId: member.id } })
+          // AUDIT HIGH: no unauthenticated session purge — it let anyone evict
+          // a member from every device with 6 bad guesses. Lock new sign-ins
+          // only, exactly like the personal login route.
           await db.teamMember.update({
             where: { id: member.id },
             data: { failedLoginCount: 0, lockedUntil: new Date(Date.now() + TEAM_LOCKOUT_MS) },

@@ -1,0 +1,11 @@
+import { PrismaClient } from '@prisma/client'
+const db = new PrismaClient()
+const users = await db.user.findMany({ select: { id: true, username: true, displayName: true, createdAt: true }, orderBy: { createdAt: 'asc' } })
+console.log('USERS:', users.length)
+for (const u of users) console.log(' -', u.username, '|', u.displayName, '|', u.id)
+const convs = await db.conversation.findMany({ select: { id: true, type: true, name: true, updatedAt: true, _count: { select: { messages: true, members: true } } }, orderBy: { updatedAt: 'desc' } })
+console.log('CONVS:', convs.length)
+for (const c of convs) console.log(' -', c.id.slice(0,8), c.type, c.name || '', 'msgs:', c._count.messages, 'members:', c._count.members)
+const msgCount = await db.message.count()
+console.log('MESSAGES:', msgCount)
+await db.$disconnect()

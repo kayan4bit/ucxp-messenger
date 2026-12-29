@@ -31,6 +31,7 @@ import { OfflineBanner, ShortcutsOverlay } from '@/components/ucxp/chrome-extras
 import { SelfHealBoundary, healLocalCorruption } from '@/components/ucxp/self-healer'
 import { CommandPalette, type Command } from '@/components/ucxp/command-palette'
 import { Footer, TabBar, TopBar, Wallpaper, type ShellView } from '@/components/shell/chrome'
+import { FocusModeToggle } from '@/components/shell/focus-mode'
 import MessagesView from '@/components/shell/messages/view'
 import CallsView from '@/components/shell/calls'
 import PrivacyView from '@/components/shell/privacy'
@@ -302,6 +303,7 @@ function ChatApp({ initialSettingsOpen = false }: { initialSettingsOpen?: boolea
       <NotificationBanner />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
       <ScreenShield />
+      <FocusModeToggle />
       <WalkByGuardLayer />
       <ImageLightboxMount />
       <OfflineBanner />

@@ -20,6 +20,9 @@ import androidx.core.app.NotificationCompat;
  * camera|microphone plus a partial wake lock keeps the call engine alive —
  * the same contract WhatsApp/Duo use — so an UCXP call keeps running even
  * when the phone is locked or the display is turned off.
+ *
+ * START_NOT_STICKY: a sticky restart used to re-arm a 4 h wake lock and
+ * re-post a fake "CALL IN PROGRESS" notification with no call.
  */
 public class CallKeepService extends Service {
 
@@ -60,7 +63,7 @@ public class CallKeepService extends Service {
                 wakeLock.acquire(4 * 60 * 60 * 1000L);
             }
         }
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
     @Override

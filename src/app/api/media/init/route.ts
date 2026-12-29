@@ -78,6 +78,14 @@ export async function POST(req: NextRequest) {
     }
 
     mkdirSync(UPLOAD_DIR, { recursive: true })
+    // AUDIT HIGH: disk-backed uploads had no cumulative per-owner quota — an
+    // authenticated user could fill the volume (only live-session and chunk
+    // caps existed). Same 200 MB/account budget as the inline media route.
+    const usage = await db.mediaAsset.aggregate({ where: { ownerId: me.id }, _sum: { size: true } })
+    const PER_OWNER_MEDIA_QUOTA = 200 * 1024 * 1024
+    if ((usage._sum.size ?? 0) + size > PER_OWNER_MEDIA_QUOTA) {
+      throw new HttpError(413, 'MEDIA QUOTA EXCEEDED (200 MB PER ACCOUNT)')
+    }
     const uploadId = randomBytes(16).toString('hex')
     // Reserve the file with zero length; chunks append below.
     writeFileSync(`${UPLOAD_DIR}/${uploadId}.bin`, Buffer.alloc(0))

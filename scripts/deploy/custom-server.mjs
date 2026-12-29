@@ -226,6 +226,18 @@ const server = createServer((req, res) => {
   const path = toRelay ? cleanUrl(req.url) : req.url
   try {
     const headers = { ...req.headers, host: `127.0.0.1:${port}` }
+    // AUDIT HIGH: a client-supplied x-forwarded-for passed through untouched,
+    // so every per-IP rate limit was bypassable by rotating a spoofed header
+    // (confirmed on production). We are the edge hop: the socket peer is the
+    // client unless an explicit trusted proxy sits before us
+    // (UCXP_TRUST_PROXY=1).
+    const peer = req.socket.remoteAddress || ''
+    headers['x-forwarded-for'] =
+      process.env.UCXP_TRUST_PROXY === '1'
+        ? (typeof req.headers['x-forwarded-for'] === 'string' && req.headers['x-forwarded-for'].length > 0
+            ? req.headers['x-forwarded-for']
+            : peer)
+        : peer
     // PRESERVE THE ORIGINAL HOST for the relay: its same-origin gate
     // compares the browser's Origin against the Host it is served.
     // Rewriting Host to the internal address (as Caddy never did — it

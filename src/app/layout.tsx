@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from 'next'
 import { headers } from 'next/headers'
 import { DegradedBanner } from '@/components/shell/degraded-banner'
 import './globals.css'
+// POLISH LAYER (new file): additive glass / bubble / composer refinement
+// plus the immersive Focus Mode. Loaded after globals so it only overrides.
+import './polish.css'
 
 export const metadata: Metadata = {
   // Hosts differ (Space, Render, Railway, self-hosted), and canonical/OG URLs

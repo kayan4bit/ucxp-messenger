@@ -11,15 +11,17 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
+import java.lang.ref.WeakReference;
+
 /**
  * UCXP MESSENGER — Android shell.
  *
  * Native responsibilities layered on the Capacitor bridge:
  *
- * 1. LOCK-SCREEN CALL UI — showWhenLocked + turnScreenOn: when a full-screen
- *    intent fires while the phone is locked (or the screen is off), the
- *    app's call screen is drawn OVER the keyguard and the display wakes.
- *    This is the "call screen works even when the phone is off" behavior.
+ * 1. LOCK-SCREEN CALL UI — showWhenLocked + turnScreenOn are enabled ONLY
+ *    while an incoming call is ringing (UcxpCallBridge.incomingCall) and
+ *    disabled again when the call ends. The messenger itself is never
+ *    readable over the keyguard.
  * 2. CAMERA + MICROPHONE for WebRTC — runtime permissions are requested up
  *    front so Capacitor's WebChromeClient can grant getUserMedia without a
  *    second in-page prompt.
@@ -31,16 +33,18 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
 
     private static final int RC_UCXP_PERMS = 4201;
+    private static WeakReference<MainActivity> INSTANCE = new WeakReference<>(null);
     private UcxpCallBridge callBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        INSTANCE = new WeakReference<>(this);
 
-        // 1. Lock-screen call UI. Manifest attrs cover API 27+; these code
-        //    paths make it explicit and cover API 26 via legacy window flags.
-        lockScreenCallUi(true);
+        // 1. Secure default: the E2EE messenger must NOT render over the
+        //    lock screen. The bridge flips this on only while a call rings.
+        lockScreenCallUi(false);
 
         // 2. WebRTC-capable WebView settings. super.onCreate() → load() →
         //    bridge.create() already ran, so the bridge + webview are live.
@@ -101,6 +105,21 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignore) {
             // best-effort
         }
+    }
+
+    /** Deliver a notification Answer/Decline to the web call layer. */
+    public static void emitCallAction(final String action) {
+        final MainActivity a = INSTANCE.get();
+        if (a == null || a.bridge == null || a.bridge.getWebView() == null) return;
+        a.runOnUiThread(() -> {
+            try {
+                a.bridge.getWebView().evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('ucxp:call-action',{detail:'"
+                                + action + "'}));", null);
+            } catch (Exception ignore) {
+                // WebView torn down — nothing to notify
+            }
+        });
     }
 
     private void requestUcxpPermissions() {

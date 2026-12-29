@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { HttpError, requireUser, toPublicUser, errorResponse, USER_PUBLIC_SELECT } from '@/lib/auth'
 import { MutualGroupDTO, PublicUser } from '@/lib/contracts'
+import { applyViewerPrivacyBatch } from '@/lib/privacy-server'
 import { db } from '@/lib/db'
 
 export async function GET(
@@ -14,6 +15,11 @@ export async function GET(
     // profile DTO reads exactly the toPublicUser columns.
     const user = await db.user.findUnique({ where: { id }, select: USER_PUBLIC_SELECT })
     if (!user) throw new HttpError(404, 'USER NOT FOUND')
+    // AUDIT MEDIUM: direct-id lookups bypassed the privacy gates that the
+    // directory listing applies — hidden avatars and last-seen leaked to
+    // anyone holding a user id (ids are visible in every roster/senderId).
+    const [entitled] = await applyViewerPrivacyBatch(me.id, [user] as never)
+    const visibleUser = entitled ?? user
 
     // MUTUAL GROUPS — GROUP conversations where BOTH the requester and
     // the target user are current members (shared context discovery).
@@ -42,7 +48,7 @@ export async function GET(
     }
 
     return NextResponse.json<PublicUser>({
-      ...toPublicUser(user),
+      ...toPublicUser(visibleUser as never),
       mutualGroups,
     })
   } catch (err) {

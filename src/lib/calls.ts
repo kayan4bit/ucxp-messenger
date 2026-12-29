@@ -32,7 +32,7 @@ import { useErkama } from '@/lib/store'
 import { recordCallLog, type CallLogOutcome } from '@/lib/call-log'
 import { playSound, startRingtone, vibratePattern, primeNotifications } from '@/lib/sound'
 import { notifyIncomingCall, pushCallRing } from '@/lib/notify'
-import { nativeIncomingCall, nativeCallStarted, nativeCallEnded, nativeNotification } from '@/lib/native-bridge'
+import { nativeIncomingCall, nativeCallStarted, nativeCallEnded, nativeNotification, isNativeShell } from '@/lib/native-bridge'
 import {
   rtCallHangup,
   rtCallInvite,
@@ -1912,9 +1912,12 @@ rtOnCallEvent({
       }
     })()
 
-    // Ringtone loop from the user's settings (SoundId), plus haptics.
-    stopRinging = startRingtone(settings().ringtone)
-    vibratePattern('ring')
+    // APK shell: the native MediaPlayer owns the ring — a second Web Audio
+    // ring played over it made every incoming call sound doubled.
+    if (!isNativeShell()) {
+      stopRinging = startRingtone(settings().ringtone)
+      vibratePattern('ring')
+    }
 
     // ── Lock-screen system popup (requireInteraction — stays while ringing).
     // Respects backgroundAlerts; the Web Audio ringtone owns the sound.
@@ -2189,3 +2192,15 @@ if (typeof window !== 'undefined') {
 //     after the browser unlocked audio via a prior user gesture; the
 //     desktop Notification + vibration cover the first-run case.
 // ─────────────────────────────────────────────────────────────
+
+// ── APK notification actions ─────────────────────────────────
+// The Android shell's Answer/Decline notification buttons dispatch this
+// event (MainActivity.emitCallAction). Decline must work even when the
+// WebView was frozen — the native side has already silenced the ring.
+if (typeof window !== 'undefined') {
+  window.addEventListener('ucxp:call-action', (ev) => {
+    const detail = (ev as CustomEvent<string>).detail
+    if (detail === 'decline') useCall.getState().declineCall()
+    else if (detail === 'answer') void useCall.getState().acceptCall()
+  })
+}

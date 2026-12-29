@@ -24,7 +24,7 @@ import type {
 import { candidatePassesShield, sanitizeCandidate } from '@/lib/calls'
 import { recordCallLog, type CallLogOutcome } from '@/lib/call-log'
 import { playSound, startRingtone, vibratePattern, primeNotifications } from '@/lib/sound'
-import { nativeIncomingCall, nativeCallStarted, nativeCallEnded, nativeNotification } from '@/lib/native-bridge'
+import { nativeIncomingCall, nativeCallStarted, nativeCallEnded, nativeNotification, isNativeShell } from '@/lib/native-bridge'
 import type { CallAnonymizerHandle, CallPrivacyStats } from '@/lib/privacy/call-anonymizer'
 import { io, type Socket } from 'socket.io-client'
 
@@ -828,8 +828,12 @@ export const useTeamCall = create<TeamCallState>()((set, get) => ({
         fromDisplayName: nameFor(p.fromUserId, p.fromDisplayName ?? 'MEMBER'),
         error: null,
       })
-      stopRinging = startRingtone('real-ring')
-      vibratePattern('ring')
+      // APK shell: the native MediaPlayer owns the ring — a second Web Audio
+      // ring played over it made every incoming call sound doubled.
+      if (!isNativeShell()) {
+        stopRinging = startRingtone('real-ring')
+        vibratePattern('ring')
+      }
       void primeNotifications()
       // APK shell: light the screen + full-screen-intent call alert (lock-screen safe).
       nativeIncomingCall(nameFor(p.fromUserId, p.fromDisplayName ?? 'MEMBER'), 'video')
@@ -1072,7 +1076,9 @@ export const useTeamCall = create<TeamCallState>()((set, get) => ({
       body: JSON.stringify({ conversationId, callId, callKind: kind, ringSeconds: 75 }),
     }).catch(() => undefined)
     playSound('real-pop', { volume: 0.5 })
-    stopRinging = startRingtone('real-ring', { volume: 0.45 })
+    if (!isNativeShell()) {
+      stopRinging = startRingtone('real-ring', { volume: 0.45 })
+    }
     void primeNotifications()
     noAnswerTimer = setTimeout(() => {
       const cur = get()
@@ -1284,3 +1290,15 @@ if (typeof window !== 'undefined') {
 }
 
 // Re-export nothing: the overlay reads the store directly.
+
+// ── APK notification actions ─────────────────────────────────
+// The Android shell's Answer/Decline notification buttons dispatch this
+// event (MainActivity.emitCallAction). Decline must work even when the
+// WebView was frozen — the native side has already silenced the ring.
+if (typeof window !== 'undefined') {
+  window.addEventListener('ucxp:call-action', (ev) => {
+    const detail = (ev as CustomEvent<string>).detail
+    if (detail === 'decline') useTeamCall.getState().declineCall()
+    else if (detail === 'answer') void useTeamCall.getState().acceptCall()
+  })
+}
