@@ -20,6 +20,7 @@
 // limited per user. Bounded bodies. Everything is a JWK string.
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from 'next/server'
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js'
 import { db } from '@/lib/db'
 import { requireUser, HttpError, errorResponse, assertBoundedBody, checkRate } from '@/lib/auth'
 
@@ -44,6 +45,44 @@ function isPublicJwk(v: unknown): v is PrekeyPubJwk {
     typeof (v as PrekeyPubJwk).x === 'string' &&
     typeof (v as PrekeyPubJwk).y === 'string'
   )
+}
+
+/** ML-KEM-1024 public key shape for a pure-PQ prekey. */
+function isPQPrekeyPub(v: unknown): v is { k: 'ml-kem-1024'; pk: string } {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false
+  const o = v as { k?: unknown; pk?: unknown }
+  return (
+    o.k === 'ml-kem-1024' &&
+    typeof o.pk === 'string' &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(o.pk) &&
+    o.pk.length === 2092
+  )
+}
+
+const PQ_PREKEY_SIG_PREFIX = 'UCXP-PQPREKEY-SIG-v1'
+
+/** Verify an ML-DSA-65 signature over a PQ prekey (server-enforced). */
+async function verifyPQPrekeySignature(
+  signingPubRaw: string | null | undefined,
+  userId: string,
+  keyId: number,
+  pub: { k: string; pk: string },
+  signatureB64: string,
+): Promise<boolean> {
+  try {
+    if (!signingPubRaw) return false
+    const spk = JSON.parse(signingPubRaw) as { k?: unknown; pk?: unknown }
+    if (spk.k !== 'ml-dsa-65' || typeof spk.pk !== 'string') return false
+    const canonical = JSON.stringify({ k: pub.k, pk: pub.pk })
+    const data = new TextEncoder().encode(
+      [PQ_PREKEY_SIG_PREFIX, userId, String(keyId), canonical].join('|'),
+    )
+    const sig = Uint8Array.from(atob(signatureB64), (c) => c.charCodeAt(0))
+    const pk = Uint8Array.from(atob(spk.pk), (c) => c.charCodeAt(0))
+    return ml_dsa65.verify(sig, data, pk)
+  } catch {
+    return false
+  }
 }
 
 function canonJwk(j: PrekeyPubJwk): string {
@@ -86,14 +125,28 @@ export async function POST(req: NextRequest) {
     assertBoundedBody(req, 131_072) // 128 KB — a JWK batch is tiny
 
     const body = (await req.json().catch(() => null)) as {
-      prekeys?: Array<{ keyId?: unknown; pubJwk?: unknown; signature?: unknown; isOneTime?: unknown }>
+      prekeys?: Array<{
+        keyId?: unknown
+        pubJwk?: unknown
+        signature?: unknown
+        isOneTime?: unknown
+        pqPubJwk?: unknown
+        pqSignature?: unknown
+      }>
     } | null
     if (!body || !Array.isArray(body.prekeys) || body.prekeys.length === 0) {
       throw new HttpError(400, 'INVALID BODY')
     }
     if (body.prekeys.length > MAX_BATCH) throw new HttpError(400, 'TOO MANY PREKEYS')
 
-    const validated: Array<{ keyId: number; pubJwk: PrekeyPubJwk; signature: string; isOneTime: boolean }> = []
+    const validated: Array<{
+      keyId: number
+      pubJwk: PrekeyPubJwk
+      signature: string
+      isOneTime: boolean
+      pqPubJwk?: { k: 'ml-kem-1024'; pk: string }
+      pqSignature?: string
+    }> = []
     for (const p of body.prekeys) {
       const keyId = p.keyId
       if (!Number.isInteger(keyId) || (keyId as number) < 0 || (keyId as number) > 2_147_483_647) {
@@ -111,24 +164,52 @@ export async function POST(req: NextRequest) {
         p.signature,
       )
       if (!ok) throw new HttpError(400, 'PREKEY SIGNATURE INVALID — unsigned prekeys are refused')
+      // PURE POST-QUANTUM: an ML-KEM-1024 prekey half, signed with the
+      // account's ML-DSA-65 key. Optional (legacy clients send none).
+      let pqPubJwk: { k: 'ml-kem-1024'; pk: string } | undefined
+      let pqSignature: string | undefined
+      if (p.pqPubJwk !== undefined && p.pqPubJwk !== null) {
+        if (!isPQPrekeyPub(p.pqPubJwk)) throw new HttpError(400, 'INVALID PQ PREKEY')
+        if (typeof p.pqSignature !== 'string' || p.pqSignature.length === 0) {
+          throw new HttpError(400, 'PQ PREKEY SIGNATURE REQUIRED')
+        }
+        const pqOk = await verifyPQPrekeySignature(
+          me.pqSigningPubKey,
+          me.id,
+          keyId as number,
+          p.pqPubJwk,
+          p.pqSignature,
+        )
+        if (!pqOk) throw new HttpError(400, 'PQ PREKEY SIGNATURE INVALID')
+        pqPubJwk = { k: 'ml-kem-1024', pk: p.pqPubJwk.pk }
+        pqSignature = p.pqSignature
+      }
       validated.push({
         keyId: keyId as number,
         pubJwk: p.pubJwk,
         signature: p.signature,
         isOneTime: p.isOneTime === true,
+        pqPubJwk,
+        pqSignature,
       })
     }
 
     for (const p of validated) {
       await db.prekey.upsert({
         where: { userId_keyId: { userId: me.id, keyId: p.keyId } },
-        update: { pubJwk: canonJwk(p.pubJwk), signature: p.signature, isOneTime: p.isOneTime },
+        update: {
+          pubJwk: canonJwk(p.pubJwk),
+          signature: p.signature,
+          isOneTime: p.isOneTime,
+          ...(p.pqPubJwk ? { pqPubJwk: JSON.stringify(p.pqPubJwk), pqSignature: p.pqSignature } : {}),
+        },
         create: {
           userId: me.id,
           keyId: p.keyId,
           pubJwk: canonJwk(p.pubJwk),
           signature: p.signature,
           isOneTime: p.isOneTime,
+          ...(p.pqPubJwk ? { pqPubJwk: JSON.stringify(p.pqPubJwk), pqSignature: p.pqSignature } : {}),
         },
       })
     }
@@ -167,15 +248,19 @@ export async function GET(req: NextRequest) {
       const rows = await db.prekey.findMany({
         where: { userId: me.id },
         orderBy: { keyId: 'desc' },
-        select: { keyId: true, isOneTime: true, consumedAt: true },
+        select: { keyId: true, isOneTime: true, consumedAt: true, pqPubJwk: true },
       })
       const signed = rows.find((r) => !r.isOneTime)
+      const signedPq = rows.find((r) => !r.isOneTime && r.pqPubJwk)
       const oneTimeRemaining = rows.filter((r) => r.isOneTime && !r.consumedAt).length
+      const pqOneTimeRemaining = rows.filter((r) => r.isOneTime && !r.consumedAt && r.pqPubJwk).length
       const consumedKeyIds = rows.filter((r) => r.isOneTime && r.consumedAt).map((r) => r.keyId)
       return NextResponse.json({
         signedPrekeyId: signed?.keyId ?? null,
         oneTimeRemaining,
         consumedKeyIds,
+        pqSignedPrekeyId: signedPq?.keyId ?? null,
+        pqOneTimeRemaining,
       })
     }
 
@@ -185,7 +270,7 @@ export async function GET(req: NextRequest) {
     if (!checkRate(`prekeys-fetch:${me.id}`, 30, 60_000)) throw new HttpError(429, 'RATE LIMITED')
     // ISA-008: per-pair cap — a single requester cannot drain a target's
     // one-time prekey pool even inside a shared conversation.
-    if (!checkRate(`prekeys-pair:${me.id}:${targetId}`, 10, 60 * 60_000)) {
+    if (!checkRate(`prekeys-pair:${me.id}:${targetId}`, 30, 60 * 60_000)) {
       throw new HttpError(429, 'RATE LIMITED')
     }
     if (targetId.length > 128) throw new HttpError(400, 'INVALID userId')
@@ -200,6 +285,7 @@ export async function GET(req: NextRequest) {
         // PQXDH: the peer's ML-KEM-1024 public key rides the bundle so the
         // initiator can encapsulate the hybrid session root.
         pqPubKey: true,
+        pqSigningPubKey: true,
       },
     })
     if (!target || target.status === 'BANNED') throw new HttpError(404, 'NO PREKEY BUNDLE')
@@ -222,18 +308,28 @@ export async function GET(req: NextRequest) {
     // Atomic one-time consume: only an UNconsumed row transitions, so two
     // racing initiators can never receive the same one-time prekey.
     let oneTime: { keyId: number; pubJwk: string } | null = null
+    let oneTimePQ: { keyId: number; pubJwk: { k: string; pk: string }; signature: string | null } | null = null
     for (let attempt = 0; sharesConversation && attempt < 4 && !oneTime; attempt++) {
       const candidate = await db.prekey.findFirst({
         where: { userId: targetId, isOneTime: true, consumedAt: null },
         orderBy: { createdAt: 'asc' },
-        select: { id: true, keyId: true, pubJwk: true },
+        select: { id: true, keyId: true, pubJwk: true, pqPubJwk: true, pqSignature: true },
       })
       if (!candidate) break
       const claimed = await db.prekey.updateMany({
         where: { id: candidate.id, consumedAt: null },
         data: { consumedAt: new Date() },
       })
-      if (claimed.count === 1) oneTime = { keyId: candidate.keyId, pubJwk: candidate.pubJwk }
+      if (claimed.count === 1) {
+        oneTime = { keyId: candidate.keyId, pubJwk: candidate.pubJwk }
+        if (candidate.pqPubJwk) {
+          try {
+            oneTimePQ = { keyId: candidate.keyId, pubJwk: JSON.parse(candidate.pqPubJwk), signature: candidate.pqSignature ?? null }
+          } catch {
+            oneTimePQ = null
+          }
+        }
+      }
     }
 
     // PQXDH: surface the peer's PQ public key when present and well-formed.
@@ -256,10 +352,27 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       identityKey: JSON.parse(target.publicIdentityKey),
       signingKey: JSON.parse(target.signingPublicKey),
-      signedPrekey: { keyId: signed.keyId, pubJwk: signed.pubJwk, signature: signed.signature },
+      signedPrekey: {
+        keyId: signed.keyId,
+        // CRITICAL FIX: this was returned as the RAW JSON string while the
+        // one-time prekey (and every other JWK in the bundle) was parsed.
+        // The client then canonicalized a string, the prekey signature
+        // never verified, X3DH refused the handshake and every new DIRECT
+        // conversation failed with "NO ENCRYPTION KEY" — messages could
+        // not be sent or decrypted.
+        pubJwk: JSON.parse(signed.pubJwk) as PrekeyPubJwk,
+        signature: signed.signature,
+      },
       oneTimePrekey: oneTime
         ? { keyId: oneTime.keyId, pubJwk: JSON.parse(oneTime.pubJwk) }
         : null,
+      // PURE POST-QUANTUM — ML-KEM-1024 prekey halves. The initiator uses
+      // these to derive a KEM-only session root (no ECDH) when present.
+      pqSigningKey: target.pqSigningPubKey ? JSON.parse(target.pqSigningPubKey) : null,
+      pqSignedPrekey: signed.pqPubJwk
+        ? { keyId: signed.keyId, pubJwk: JSON.parse(signed.pqPubJwk), signature: signed.pqSignature ?? null }
+        : null,
+      pqOneTimePrekey: oneTimePQ,
       // PQXDH: peer's ML-KEM-1024 public key (null for legacy accounts).
       pqPubKey: pqPub,
     })

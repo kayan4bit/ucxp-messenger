@@ -353,11 +353,22 @@ export const api = {
 
   // X3DH prekey bundles (public halves only; privates never leave the device)
   prekeyStatus: () =>
-    request<{ signedPrekeyId: number | null; oneTimeRemaining: number; consumedKeyIds: number[] }>(
-      '/api/prekeys?self=1',
-    ),
+    request<{
+      signedPrekeyId: number | null
+      oneTimeRemaining: number
+      consumedKeyIds: number[]
+      pqSignedPrekeyId?: number | null
+      pqOneTimeRemaining?: number
+    }>('/api/prekeys?self=1'),
   uploadPrekeys: (body: {
-    prekeys: Array<{ keyId: number; pubJwk: ErJWK; signature: string; isOneTime: boolean }>
+    prekeys: Array<{
+      keyId: number
+      pubJwk: ErJWK
+      signature: string
+      isOneTime: boolean
+      pqPubJwk?: { k: 'ml-kem-1024'; pk: string }
+      pqSignature?: string
+    }>
   }) =>
     request<{ ok: boolean; stored: number }>('/api/prekeys', {
       method: 'POST',
@@ -371,7 +382,17 @@ export const api = {
       oneTimePrekey: { keyId: number; pubJwk: ErJWK } | null
       /** PQXDH: peer's ML-KEM-1024 public key (null for legacy accounts). */
       pqPubKey: { k: string; pk: string } | null
+      /** PURE POST-QUANTUM — ML-DSA-65 public key + ML-KEM prekey halves. */
+      pqSigningKey?: { k: string; pk: string } | null
+      pqSignedPrekey?: { keyId: number; pubJwk: { k: string; pk: string }; signature?: string | null } | null
+      pqOneTimePrekey?: { keyId: number; pubJwk: { k: string; pk: string }; signature?: string | null } | null
     }>(`/api/prekeys?userId=${encodeURIComponent(userId)}`),
+  /** Publish the account's ML-DSA-65 public signing key (pure-PQ upgrade). */
+  publishPQSigning: (pqSigningPublicKey: string) =>
+    request<{ ok: boolean; publishedAt: string }>('/api/account/pq-signing', {
+      method: 'POST',
+      body: JSON.stringify({ pqSigningPublicKey }),
+    }),
 
   // media
   uploadMedia: (body: UploadMediaBody) =>

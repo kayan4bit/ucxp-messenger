@@ -40,6 +40,7 @@ const MESSAGE_KINDS: MessageKind[] = [
 const MAX_MESSAGE_CIPHERTEXT = 87_382 // ≈64KB binary, base64
 const MAX_MESSAGE_IV = 64 // AES-GCM IVs are 12 bytes → ≤16 base64 chars; 64 is generous
 const MAX_MESSAGE_SIGNATURE = 1024 // ECDSA P-256 signatures ≈96 base64 chars
+const MAX_MESSAGE_SIGNATURE_PQ = 8192 // ML-DSA-65 signatures ≈4412 base64 chars
 
 // Throttle for the global expired-message purge (runs at most once per
 // minute per process — the GET path used to scan-delete on every request).
@@ -78,6 +79,7 @@ function toMessageDTO(m: MessageWithRels): MessageDTO {
     ciphertext: m.ciphertext,
     iv: m.iv,
     signature: m.signature,
+    signaturePq: m.signaturePq ?? null,
     mediaId: m.mediaId,
     media: m.media ? { id: m.media.id, mimeType: m.media.mimeType, size: m.media.size } : null,
     ttlSeconds: m.ttlSeconds,
@@ -91,6 +93,7 @@ function toMessageDTO(m: MessageWithRels): MessageDTO {
       avatar: m.sender.avatar,
       publicIdentityKey: parseJwk(m.sender.publicIdentityKey),
       signingPublicKey: parseJwk(m.sender.signingPublicKey),
+      pqSigningPublicKey: m.sender.pqSigningPubKey ? (JSON.parse(m.sender.pqSigningPubKey) as { k: string; pk: string }) : null,
     },
   }
 }
@@ -243,6 +246,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (typeof body.signature === 'string' && body.signature.length > MAX_MESSAGE_SIGNATURE) {
       throw new HttpError(400, 'SIGNATURE TOO LARGE')
     }
+    if (body.signaturePq !== undefined && body.signaturePq !== null && typeof body.signaturePq !== 'string') {
+      throw new HttpError(400, 'INVALID PQ SIGNATURE')
+    }
+    if (typeof body.signaturePq === 'string' && body.signaturePq.length > MAX_MESSAGE_SIGNATURE_PQ) {
+      throw new HttpError(400, 'PQ SIGNATURE TOO LARGE')
+    }
 
     let ttlSeconds: number | null = null
     if (body.ttlSeconds !== undefined && body.ttlSeconds !== null) {
@@ -316,6 +325,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         ciphertext: body.ciphertext,
         iv: body.iv,
         signature: body.signature ?? null,
+        signaturePq: body.signaturePq ?? null,
         mediaId,
         ttlSeconds,
         expiresAt,

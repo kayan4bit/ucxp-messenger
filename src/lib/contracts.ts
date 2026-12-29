@@ -123,6 +123,8 @@ export interface PublicUser {
   /** Post-quantum public key (ML-KEM-1024) — JSON {k:'ml-kem-1024',pk} or null
    *  when the account has not upgraded yet. Peers use it for hybrid wraps. */
   pqPublicKey?: { k: string; pk: string } | null
+  /** PURE POST-QUANTUM SIGNING — ML-DSA-65 public key (FIPS 204). */
+  pqSigningPublicKey?: { k: string; pk: string } | null
   createdAt: string
   lastSeenAt: string | null
   /** Moderation state (additive) — always present on auth payloads / profiles. */
@@ -200,6 +202,8 @@ export interface MessageDTO {
   ciphertext: string
   iv: string
   signature: string | null
+  /** PURE POST-QUANTUM — ML-DSA-65 envelope signature. */
+  signaturePq?: string | null
   mediaId: string | null
   media: { id: string; mimeType: string; size: number } | null
   ttlSeconds: number | null
@@ -216,7 +220,10 @@ export interface MessageDTO {
    */
   pending?: boolean
   failed?: boolean
-  sender: Pick<PublicUser, 'id' | 'displayName' | 'accent' | 'avatar' | 'publicIdentityKey' | 'signingPublicKey'>
+  sender: Pick<
+    PublicUser,
+    'id' | 'displayName' | 'accent' | 'avatar' | 'publicIdentityKey' | 'signingPublicKey' | 'pqSigningPublicKey'
+  >
 }
 
 export type ConversationType = 'DIRECT' | 'GROUP'
@@ -257,6 +264,8 @@ export interface WrappedKeyDTO {
   /** ML-KEM-1024 ciphertext when this wrap is POST-QUANTUM HYBRID
   *  (KEK = HKDF(ECDH_ss || ML-KEM_ss)). null = classical-only legacy wrap. */
   pqCt?: string | null
+  /** 'PQ' = pure ML-KEM KEK (no ECDH); null = legacy hybrid/classical. */
+  wrapMode?: 'PQ' | 'HYBRID' | null
   keyVersion: number
   createdAt: string
 }
@@ -335,6 +344,8 @@ export interface RegisterBody {
   /** Post-quantum ML-KEM-1024 public half (JSON {k:'ml-kem-1024',pk:base64}).
   *  The private half travels only inside the sealed vaultBlob. */
   pqPublicKey?: string
+  /** ML-DSA-65 public signing key (canonical JSON). */
+  pqSigningPublicKey?: string
   /** Optional device fingerprint token — registrations from a device with an
    *  ACTIVE BanRecord are blocked (ban enforcement survives deletion). */
   deviceToken?: string
@@ -386,6 +397,8 @@ export interface ResetConfirmBody {
   vaultSalt: string
   /** PQ public key to (re)publish with the reset (JSON string). */
   pqPublicKey?: string
+  /** ML-DSA-65 public signing key to (re)publish (JSON string). */
+  pqSigningPublicKey?: string
 }
 
 /** POST /api/account/recovery — save the kit (authenticated). */
@@ -425,6 +438,8 @@ export interface ReprovisionBody {
   totp?: string
   /** Optional ML-KEM-1024 public key generated with the new identity. */
   pqPublicKey?: { k: string; pk: string } | null
+  /** ML-DSA-65 public signing key generated with the new identity. */
+  pqSigningPublicKey?: string
 }
 
 export interface ProfilePatchBody {
@@ -565,6 +580,8 @@ export interface SendMessageBody {
   ciphertext: string
   iv: string
   signature?: string
+  /** PURE POST-QUANTUM — ML-DSA-65 signature over the same transcript. */
+  signaturePq?: string
   ttlSeconds?: number
   mediaId?: string
   /** WhatsApp-style reply — id of the quoted message in the same conversation. */
@@ -579,6 +596,8 @@ export interface PostKeysBody {
     keyVersion?: number
     /** Optional ML-KEM-1024 ciphertext (hybrid wraps only). */
     pqCt?: string
+    /** 'PQ' = pure ML-KEM KEK (no ECDH); omit = legacy hybrid. */
+    wrapMode?: 'PQ' | 'HYBRID'
   }>
 }
 

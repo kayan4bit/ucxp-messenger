@@ -70,6 +70,7 @@ function toMessageDTO(m: MessageWithRels): MessageDTO {
       avatar: m.sender.avatar,
       publicIdentityKey: parseJwk(m.sender.publicIdentityKey),
       signingPublicKey: parseJwk(m.sender.signingPublicKey),
+      pqSigningPublicKey: m.sender.pqSigningPubKey ? (JSON.parse(m.sender.pqSigningPubKey) as { k: string; pk: string }) : null,
     },
   }
 }

@@ -25,6 +25,8 @@ import type { ErJWK } from '@/lib/contracts'
 import { toB64, fromB64, utf8ToBytes, bytesToUtf8 } from './core'
 import { isValidPQPub, isValidPQPriv } from './pq'
 import type { PQPub, PQPriv } from './pq'
+import { isValidDSAPub, isValidDSAPriv } from './pq-sig'
+import type { DSAPub, DSAPriv } from './pq-sig'
 
 /** Device-local representation of the unsealed vault. */
 export interface Vault {
@@ -34,6 +36,9 @@ export interface Vault {
    *  the account can publish a PQ key later via the settings upgrade. */
   pqPub?: PQPub | null
   pqPriv?: PQPriv | null
+  /** PURE POST-QUANTUM SIGNING — ML-DSA-65 halves (vault v3). */
+  dsaPub?: DSAPub | null
+  dsaPriv?: DSAPriv | null
   userId?: string
   savedAt: number
 }
@@ -59,6 +64,8 @@ interface SealedPayload {
   /** Vault v2: PQ halves ride inside the same sealed envelope. */
   pqPub?: PQPub | null
   pqPriv?: PQPriv | null
+  dsaPub?: DSAPub | null
+  dsaPriv?: DSAPriv | null
 }
 
 interface BlobEnvelope {
@@ -114,6 +121,7 @@ export async function packVault(
   signingPrivJwk: ErJWK,
   password: string,
   pq?: { pub: PQPub | null; priv: PQPriv | null },
+  dsa?: { pub: DSAPub | null; priv: DSAPriv | null },
 ): Promise<{ blob: string; salt: string }> {
   const subtle = getSubtle()
   const salt = toB64(randomBytes(SALT_BYTES))
@@ -124,6 +132,8 @@ export async function packVault(
     signingPrivJwk,
     pqPub: pq?.pub ?? null,
     pqPriv: pq?.priv ?? null,
+    dsaPub: dsa?.pub ?? null,
+    dsaPriv: dsa?.priv ?? null,
   }
   // SECURITY (audit F-13): {v, iters} are GCM AAD — a server-side attacker
   // can no longer tamper with the KDF parameters without breaking the tag.
@@ -178,6 +188,8 @@ export async function unpackVault(blob: string, salt: string, password: string):
     signingPrivJwk: payload.signingPrivJwk,
     pqPub: payload.pqPub ?? null,
     pqPriv: payload.pqPriv ?? null,
+    dsaPub: isValidDSAPub(payload.dsaPub) ? payload.dsaPub : null,
+    dsaPriv: isValidDSAPriv(payload.dsaPriv) ? payload.dsaPriv : null,
     savedAt: Date.now(),
   }
 }
@@ -456,6 +468,9 @@ export async function loadVault(): Promise<Vault | null> {
           // after a reload (silent classical downgrade + GCM failures).
           pqPub: isValidPQPub((unsealed as { pqPub?: unknown }).pqPub) ? (unsealed as { pqPub: PQPub }).pqPub : null,
           pqPriv: isValidPQPriv((unsealed as { pqPriv?: unknown }).pqPriv) ? (unsealed as { pqPriv: PQPriv }).pqPriv : null,
+          // PURE POST-QUANTUM SIGNING — restore the ML-DSA-65 halves too.
+          dsaPub: isValidDSAPub((unsealed as { dsaPub?: unknown }).dsaPub) ? (unsealed as { dsaPub: DSAPub }).dsaPub : null,
+          dsaPriv: isValidDSAPriv((unsealed as { dsaPriv?: unknown }).dsaPriv) ? (unsealed as { dsaPriv: DSAPriv }).dsaPriv : null,
           userId: unsealed.userId,
           savedAt: unsealed.savedAt,
         }
@@ -494,6 +509,8 @@ export async function loadVault(): Promise<Vault | null> {
             signingPrivJwk: parsed.signingPrivJwk,
             pqPub: isValidPQPub((parsed as { pqPub?: unknown }).pqPub) ? (parsed as { pqPub: PQPub }).pqPub : null,
             pqPriv: isValidPQPriv((parsed as { pqPriv?: unknown }).pqPriv) ? (parsed as { pqPriv: PQPriv }).pqPriv : null,
+            dsaPub: isValidDSAPub((parsed as { dsaPub?: unknown }).dsaPub) ? (parsed as { dsaPub: DSAPub }).dsaPub : null,
+            dsaPriv: isValidDSAPriv((parsed as { dsaPriv?: unknown }).dsaPriv) ? (parsed as { dsaPriv: DSAPriv }).dsaPriv : null,
             userId: parsed.userId,
             savedAt: parsed.savedAt,
           }

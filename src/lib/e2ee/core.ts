@@ -38,8 +38,11 @@ import {
   pqEncapsulate as pqEncapsulateTo,
   pqDecapsulate as pqDecapsulateTo,
   hybridKEKBits,
+  kemKEKBits,
 } from './pq'
 import type { PQPub, PQPriv } from './pq'
+import { dsaSign, dsaVerify } from './pq-sig'
+import type { DSAPub, DSAPriv } from './pq-sig'
 // Re-exported for call sites (store/self-test) that reason about PQ keys
 // through the core module surface only.
 export { parsePQPub, isValidPQPub, isValidPQPriv, generatePQKeyPair } from './pq'
@@ -1670,3 +1673,87 @@ async function ratchetAdvanceMemo(seedB64: string, targetIndex: number): Promise
 }
 
 // ── session commitment (Megolm-v2-style divergence check) ────
+
+// ── PURE POST-QUANTUM KEM WRAPS (no ECDH) ────────────────────
+// Used for key distribution and handshake transport once BOTH sides have
+// published ML-KEM-1024 keys. The KEK is HKDF(ML-KEM_ss) only.
+
+export async function wrapBytesForPQ(
+  plaintext: Uint8Array,
+  forPQPub: PQPub,
+): Promise<{ wrappedKey: string; iv: string; pqCt: string }> {
+  const { ct, ss } = pqEncapsulateTo(forPQPub)
+  const kekBits = await kemKEKBits(ss, HKDF_INFO_WRAP)
+  const kek = await getSubtle().importKey('raw', bs(kekBits), 'AES-GCM', false, ['encrypt', 'decrypt'])
+  const iv = randomBytes(12)
+  const enc = await getSubtle().encrypt({ name: 'AES-GCM', iv }, kek, bs(plaintext))
+  return { wrappedKey: toB64(new Uint8Array(enc)), iv: toB64(iv), pqCt: ct }
+}
+
+export async function unwrapBytesForPQ(
+  wrappedKey: string,
+  iv: string,
+  myPQPriv: PQPriv,
+  pqCt: string,
+): Promise<Uint8Array> {
+  const ss = pqDecapsulateTo(myPQPriv, pqCt)
+  const kekBits = await kemKEKBits(ss, HKDF_INFO_WRAP)
+  const kek = await getSubtle().importKey('raw', bs(kekBits), 'AES-GCM', false, ['encrypt', 'decrypt'])
+  const raw = await getSubtle().decrypt({ name: 'AES-GCM', iv: bs(fromB64(iv)) }, kek, bs(fromB64(wrappedKey)))
+  return new Uint8Array(raw)
+}
+
+/** KEM-only session root: HKDF over one or more ML-KEM shared secrets. */
+export async function pqKemRoot(secrets: string[], conversationId: string): Promise<string> {
+  return hkdfRoot(secrets, conversationId)
+}
+
+// ── PURE POST-QUANTUM ENVELOPE SIGNATURES (ML-DSA-65) ────────
+// Same transcript binding as the ECDSA v2 envelope signature
+// (conversationId + IV + ciphertext), signed with ML-DSA-65 instead.
+export function envelopeTranscript(
+  conversationId: string,
+  ivB64: string,
+  ciphertextB64: string,
+): Uint8Array {
+  return utf8ToBytes(envelopeSigInput(conversationId, ivB64, ciphertextB64))
+}
+
+export async function signEnvelopePq(
+  dsaPriv: DSAPriv,
+  conversationId: string,
+  ivB64: string,
+  ciphertextB64: string,
+): Promise<string> {
+  return dsaSign(dsaPriv, envelopeTranscript(conversationId, ivB64, ciphertextB64))
+}
+
+export async function verifyEnvelopePq(
+  dsaPub: DSAPub,
+  signatureB64: string,
+  conversationId: string,
+  ivB64: string,
+  ciphertextB64: string,
+): Promise<boolean> {
+  return dsaVerify(dsaPub, signatureB64, envelopeTranscript(conversationId, ivB64, ciphertextB64))
+}
+
+/** Pure-KEM group-key wrap (32-byte key, ML-KEM-only KEK). */
+export async function wrapKeyForPQ(
+  groupKeyB64: string,
+  forPQPub: PQPub,
+): Promise<{ wrappedKey: string; iv: string; pqCt: string }> {
+  return wrapBytesForPQ(fromB64(groupKeyB64), forPQPub)
+}
+
+/** Pure-KEM group-key unwrap. */
+export async function unwrapKeyPQ(
+  wrappedKey: string,
+  iv: string,
+  myPQPriv: PQPriv,
+  pqCt: string,
+): Promise<string> {
+  const raw = await unwrapBytesForPQ(wrappedKey, iv, myPQPriv, pqCt)
+  if (raw.length !== 32) throw new Error('[e2ee] unwrapped PQ group key has unexpected length')
+  return toB64(raw)
+}

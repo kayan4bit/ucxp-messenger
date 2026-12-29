@@ -1702,3 +1702,23 @@ kay has zero conversations left — the missing history is the earlier
 owner-directed purge, not a render bug; the render bugs above are fixed for
 every account. At-rest check before redeploy: 0 TOTP users, 0 teams, 0 team
 messages — shipping without .vault-at-rest.key is harmless (fresh key).
+
+## 2026-12-30 (wave 2b) — CRITICAL: new conversations could not send/decrypt
+
+Live browser E2E (two fresh UI-registered accounts) reproduced the owner's
+"messages don't show": typing + Send produced NO POST /messages and the toast
+"MESSAGE NOT SENT — NO ENCRYPTION KEY FOR THIS CHAT YET". Root cause in
+/api/prekeys GET: the signed prekey was returned as a RAW JSON STRING while
+every other JWK in the bundle was parsed. The client canonicalized the string,
+verifyPrekey failed, X3DH refused the handshake and getRatchetSeed returned
+null — so no session, no send, no decrypt for every NEW direct conversation.
+
+FIX: parse the signed prekey JWK server-side; client-side normalization as
+defense in depth (older bundles still work). Pair rate limit raised 10/h →
+30/h (internal retries were exhausting it and turning a transient failure
+into an hour-long "no encryption key").
+
+VERIFIED LIVE (browser, both directions): X3DH root derives, POST /messages
+200, the peer thread decrypts and renders "hello from wave two" and the reply
+"reply from peer". Test accounts purged afterwards; roster back to
+kay / ucxpproject / memo / nova with their 2 conversations and 9 messages.

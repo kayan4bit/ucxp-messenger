@@ -14,6 +14,7 @@ import {
   isOwnerUsername,
   coarseDeviceClass,
   sanitizePQPublicKey,
+  sanitizeDSAPublicKey,
 } from '@/lib/auth'
 import { parseSettings, RegisterBody, AuthPayload } from '@/lib/contracts'
 import { appendKeyTransparency, randomToken } from '@/lib/auth'
@@ -118,6 +119,15 @@ export async function POST(req: NextRequest) {
     if (body.pqPublicKey !== undefined && body.pqPublicKey !== null && !pqPublicKey) {
       throw new HttpError(400, 'INVALID PQ PUBLIC KEY')
     }
+    // PURE POST-QUANTUM SIGNING: optional ML-DSA-65 public key (FIPS 204).
+    // Every new envelope/prekey is signed with the sealed private half.
+    const pqSigningPublicKey =
+      body.pqSigningPublicKey === undefined || body.pqSigningPublicKey === null
+        ? null
+        : sanitizeDSAPublicKey(body.pqSigningPublicKey)
+    if (body.pqSigningPublicKey !== undefined && body.pqSigningPublicKey !== null && !pqSigningPublicKey) {
+      throw new HttpError(400, 'INVALID PQ SIGNING KEY')
+    }
     if (vaultBlob.length > 262_144 || vaultSalt.length > 256) {
       throw new HttpError(413, 'VAULT TOO LARGE')
     }
@@ -187,6 +197,7 @@ export async function POST(req: NextRequest) {
         vaultSalt,
         settings: null,
         pqPubKey: pqPublicKey,
+        pqSigningPubKey: pqSigningPublicKey,
       },
     })
 

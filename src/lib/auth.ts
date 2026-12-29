@@ -625,8 +625,32 @@ export function sanitizePQPublicKey(raw: unknown): string | null {
   }
 }
 
-/** Parsed form of a stored pqPubKey row (or null when absent/invalid). */
-export function parsePQPublicKeyRow(raw: string | null | undefined): { k: string; pk: string } | null {
+/**
+ * PURE POST-QUANTUM SIGNING — validate and canonicalize an ML-DSA-65
+ * public key (FIPS 204). pk = 1952 bytes → base64 2608 chars.
+ */
+export function sanitizeDSAPublicKey(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null
+  if (raw.length > 8_192) return null
+  try {
+    const v = JSON.parse(raw) as { k?: unknown; pk?: unknown }
+    if (v.k !== 'ml-dsa-65' || typeof v.pk !== 'string') return null
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(v.pk)) return null
+    if (v.pk.length < 2604 || v.pk.length > 2608) return null
+    return JSON.stringify({ k: 'ml-dsa-65', pk: v.pk })
+  } catch {
+    return null
+  }
+}
+
+/** Parsed form of a stored pqSigningPubKey row (or null when absent). */
+export function parseDSAPublicKeyRow(raw: string | null | undefined): { k: string; pk: string } | null {
+  if (!raw) return null
+  const canonical = sanitizeDSAPublicKey(raw)
+  return canonical ? (JSON.parse(canonical) as { k: string; pk: string }) : null
+}
+
+/** Parsed form of a stored pqPubKey row (or null when absent/invalid). */export function parsePQPublicKeyRow(raw: string | null | undefined): { k: string; pk: string } | null {
   if (!raw) return null
   const canonical = sanitizePQPublicKey(raw)
   if (!canonical) return null
@@ -682,6 +706,7 @@ export const USER_PUBLIC_SELECT = {
   publicIdentityKey: true,
   signingPublicKey: true,
   pqPubKey: true,
+  pqSigningPubKey: true,
 } satisfies Record<string, boolean>
 
 export type PublicUserRow = Pick<User, keyof typeof USER_PUBLIC_SELECT>
@@ -722,6 +747,8 @@ export function toPublicUser(user: PublicUserRow): PublicUser {
     // Post-quantum public half (ML-KEM-1024) — null until the account
     // upgrades. Peers hybrid-wrap room keys to it.
     pqPublicKey: parsePQPublicKeyRow(user.pqPubKey),
+    // PURE POST-QUANTUM SIGNING — ML-DSA-65 public half.
+    pqSigningPublicKey: parseDSAPublicKeyRow(user.pqSigningPubKey),
     createdAt: user.createdAt.toISOString(),
     lastSeenAt: lastSeen,
     status: (user.status === 'BANNED' ? 'BANNED' : 'ACTIVE') as UserStatus,

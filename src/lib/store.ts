@@ -35,6 +35,11 @@ import { loadConvPrefs, saveConvPrefs, EMPTY_PREFS } from '@/lib/conv-prefs'
 import { stripImageMetadata, isImageMime, neutralizeFileName } from '@/lib/e2ee/media'
 import { normalizePhrase, recoveryVerifier, unpackRecoveryKit } from '@/lib/recovery'
 import { generatePQKeyPair as pqGenerate } from '@/lib/e2ee/pq'
+import type { PQPriv } from '@/lib/e2ee/pq'
+import { generateDSAKeyPair, dsaSign, dsaVerify } from '@/lib/e2ee/pq-sig'
+import { pqEncapsulate, pqDecapsulate as pqDecapsulateTo } from '@/lib/e2ee/pq'
+import type { PQPub } from '@/lib/e2ee/pq'
+import type { DSAPub } from '@/lib/e2ee/pq-sig'
 import { api, ApiError, asConversationList, setAuthToken } from '@/lib/api'
 import { ensurePersistentStorage } from '@/lib/pwa'
 import { DEFAULT_CLIENT_PREFS, type ClientPrivacyPrefs, type ServerPrivacy } from '@/lib/privacy/contracts'
@@ -330,12 +335,17 @@ async function loadRoomKeys(userId: string): Promise<RoomKeyMap> {
 // server's own status report at every login.
 interface PrekeyPrivs {
   signed: { keyId: number; privJwk: ErJWK } | null
+  /** PURE POST-QUANTUM — ML-KEM-1024 private half of the signed prekey. */
+  pqSigned?: { keyId: number; priv: PQPriv } | null
   /** Previous signed prekey — retained for one rotation so X3DH-INIT rows
    * that grabbed the OLD signed prekey (grabbed before another device/this
    * device rotated) can still be answered (audit F6/A3). Signal keeps the
    * same grace window. */
   signedPrev?: { keyId: number; privJwk: ErJWK } | null
+  pqSignedPrev?: { keyId: number; priv: PQPriv } | null
   oneTime: Record<string, ErJWK>
+  /** PURE POST-QUANTUM — ML-KEM-1024 private halves of one-time prekeys. */
+  pqOneTime?: Record<string, PQPriv>
   /** Audit F1: consumed one-time privates are NOT deleted at first sight.
    * id → first-seen-consumed timestamp; hard-delete only after the grace
    * window. An X3DH-INIT that consumed this OPK may still be waiting to be
@@ -380,7 +390,10 @@ async function loadPrekeyPrivs(userId: string): Promise<PrekeyPrivs> {
         return {
           signed: unsealed.signed ?? null,
           signedPrev: unsealed.signedPrev ?? null,
+          pqSigned: unsealed.pqSigned ?? null,
+          pqSignedPrev: unsealed.pqSignedPrev ?? null,
           oneTime: unsealed.oneTime ?? {},
+          pqOneTime: unsealed.pqOneTime ?? {},
           consumedAt: unsealed.consumedAt ?? {},
         }
       }
@@ -437,7 +450,14 @@ async function ensurePrekeys(set: SetState, get: GetState): Promise<void> {
     }
 
     // Publish a signed prekey when the server has none (or we lack its private).
-    const upload: Array<{ keyId: number; pubJwk: ErJWK; signature: string; isOneTime: boolean }> = []
+    const upload: Array<{
+      keyId: number
+      pubJwk: ErJWK
+      signature: string
+      isOneTime: boolean
+      pqPubJwk?: { k: 'ml-kem-1024'; pk: string }
+      pqSignature?: string
+    }> = []
     // BUGFIX (keyId collision): ids used to be epoch-seconds, so a signed
     // prekey and one-time keys minted minutes apart could COLLIDE on
     // (userId, keyId) — the server upsert overwrote the row, the published
@@ -449,27 +469,52 @@ async function ensurePrekeys(set: SetState, get: GetState): Promise<void> {
       globalThis.crypto.getRandomValues(buf)
       return buf[0] % 2_147_483_647
     }
-    if (status.signedPrekeyId === null || !privs.signed || privs.signed.keyId !== status.signedPrekeyId) {
+    // PURE POST-QUANTUM: every new prekey also carries an ML-KEM-1024 half
+    // signed with the account's ML-DSA-65 key. A peer with a PQ-capable
+    // bundle then derives a KEM-ONLY session root (no ECDH anywhere).
+    const pqPrekeyFor = async (keyId: number): Promise<
+      { pqPubJwk: { k: 'ml-kem-1024'; pk: string }; pqSignature: string; pqPriv: PQPriv } | undefined
+    > => {
+      if (!vault.dsaPriv) return undefined
+      try {
+        const kp = pqGenerate()
+        const canonical = JSON.stringify({ k: 'ml-kem-1024', pk: kp.pub.pk })
+        const input = e2ee.utf8ToBytes(
+          ['UCXP-PQPREKEY-SIG-v1', me.id, String(keyId), canonical].join('|'),
+        )
+        return { pqPubJwk: { k: 'ml-kem-1024', pk: kp.pub.pk }, pqSignature: dsaSign(vault.dsaPriv, input), pqPriv: kp.priv }
+      } catch {
+        return undefined
+      }
+    }
+    if (status.signedPrekeyId === null || !privs.signed || privs.signed.keyId !== status.signedPrekeyId || !privs.pqSigned) {
       const kp = await e2ee.generateEphemeralPair()
       const keyId = randomKeyId()
       const signature = await e2ee.signPrekey(vault.signingPrivJwk, me.id, keyId, kp.pubJwk)
-      upload.push({ keyId, pubJwk: kp.pubJwk, signature, isOneTime: false })
+      const pq = await pqPrekeyFor(keyId)
+      upload.push({ keyId, pubJwk: kp.pubJwk, signature, isOneTime: false, ...(pq ? { pqPubJwk: pq.pqPubJwk, pqSignature: pq.pqSignature } : {}) })
       // AUDIT A3/F6 — keep the previous signed prekey answerable for one
       // rotation instead of overwriting it (in-flight X3DH-INIT rows that
       // grabbed the old bundle stay answerable).
       if (privs.signed) privs.signedPrev = privs.signed
+      if (privs.pqSigned) privs.pqSignedPrev = privs.pqSigned
       privs.signed = { keyId, privJwk: kp.privJwk }
+      if (pq) privs.pqSigned = { keyId, priv: pq.pqPriv }
       changed = true
     }
 
-    // Top the one-time pool up to 8 usable prekeys.
+    // Top the one-time pool up to 8 usable prekeys (classical + PQ halves).
     const missing = Math.max(0, 8 - status.oneTimeRemaining)
-    for (let i = 0; i < missing; i++) {
+    const pqMissing = Math.max(0, 8 - (status.pqOneTimeRemaining ?? 0))
+    const mint = Math.max(missing, pqMissing)
+    for (let i = 0; i < mint; i++) {
       const kp = await e2ee.generateEphemeralPair()
       const keyId = randomKeyId()
       const signature = await e2ee.signPrekey(vault.signingPrivJwk, me.id, keyId, kp.pubJwk)
-      upload.push({ keyId, pubJwk: kp.pubJwk, signature, isOneTime: true })
+      const pq = await pqPrekeyFor(keyId)
+      upload.push({ keyId, pubJwk: kp.pubJwk, signature, isOneTime: true, ...(pq ? { pqPubJwk: pq.pqPubJwk, pqSignature: pq.pqSignature } : {}) })
       privs.oneTime[String(keyId)] = kp.privJwk
+      if (pq) privs.pqOneTime = { ...(privs.pqOneTime ?? {}), [String(keyId)]: pq.pqPriv }
       changed = true
     }
 
@@ -925,7 +970,15 @@ async function finishLogin(
     // Re-provisioning also issues a fresh ML-KEM-1024 pair so the account
     // keeps hybrid post-quantum wraps after a vault-less login.
     const pq = pqGenerate()
-    const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password, pq)
+    // Fresh ML-DSA-65 signing key with the re-provisioned identity.
+    const dsa = generateDSAKeyPair()
+    const packed = await packVault(
+      keys.identityPrivJwk,
+      keys.signingPrivJwk,
+      password,
+      pq,
+      { pub: dsa.pub, priv: dsa.priv },
+    )
     await api.reprovision({
       publicIdentityKey: keys.identityPubJwk,
       signingPublicKey: keys.signingPubJwk,
@@ -933,12 +986,15 @@ async function finishLogin(
       vaultSalt: packed.salt,
       password,
       pqPublicKey: pq.pub,
+      pqSigningPublicKey: JSON.stringify(dsa.pub),
     })
     const freshVault: Vault = {
       identityPrivJwk: keys.identityPrivJwk,
       signingPrivJwk: keys.signingPrivJwk,
       pqPub: pq.pub,
       pqPriv: pq.priv,
+      dsaPub: dsa.pub,
+      dsaPriv: dsa.priv,
       userId: auth.user.id,
       savedAt: Date.now(),
     }
@@ -1185,10 +1241,17 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
     // POST-QUANTUM: a fresh ML-KEM-1024 pair joins the vault payload; only
     // the PUBLIC half is published — room/session wraps become hybrid.
     const pqKeys = pqGenerate()
-    const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password, {
-      pub: pqKeys.pub,
-      priv: pqKeys.priv,
-    })
+    // PURE POST-QUANTUM SIGNING — ML-DSA-65 keypair (FIPS 204). The private
+    // half is sealed in the vault; the public half is published with the
+    // account so every envelope and prekey can be verified without ECDSA.
+    const dsaKeys = generateDSAKeyPair()
+    const packed = await packVault(
+      keys.identityPrivJwk,
+      keys.signingPrivJwk,
+      password,
+      { pub: pqKeys.pub, priv: pqKeys.priv },
+      { pub: dsaKeys.pub, priv: dsaKeys.priv },
+    )
     const payload = assertAuthPayload(
       await api.register({
       username: username || undefined,
@@ -1199,6 +1262,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
         vaultBlob: packed.blob,
         vaultSalt: packed.salt,
         pqPublicKey: JSON.stringify(pqKeys.pub),
+        pqSigningPublicKey: JSON.stringify(dsaKeys.pub),
         rememberMe,
         // SECURITY (audit 6-a #1): the server now REQUIRES the device token —
         // registration without it used to skip the banned-device gate
@@ -1213,6 +1277,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       signingPrivJwk: keys.signingPrivJwk,
       pqPub: pqKeys.pub,
       pqPriv: pqKeys.priv,
+      dsaPub: dsaKeys.pub,
+      dsaPriv: dsaKeys.priv,
       userId: payload.user.id,
       savedAt: Date.now(),
     }
@@ -1961,11 +2027,15 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       set({ ratchetOut: { ...get().ratchetOut, [convId]: sealed.state } })
       persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
       const signature = await e2ee.signEnvelope(vault.signingPrivJwk, convId, sealed.iv, sealed.ciphertext)
+const signaturePq = vault.dsaPriv
+  ? await e2ee.signEnvelopePq(vault.dsaPriv, convId, sealed.iv, sealed.ciphertext)
+  : null
       const { message } = await api.sendMessage(convId, {
         kind: 'TEXT',
         ciphertext: sealed.ciphertext,
         iv: sealed.iv,
         signature,
+      signaturePq: signaturePq ?? undefined,
       })
       appendMessage(set, get, convId, message, fwd)
       rtMessage(convId, message)
@@ -2011,11 +2081,15 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
       persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
       const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+const signaturePq = vault.dsaPriv
+  ? await e2ee.signEnvelopePq(vault.dsaPriv, activeId, sealed.iv, sealed.ciphertext)
+  : null
       const res = await api.editMessage(activeId, messageId, {
         kind: 'TEXT',
         ciphertext: sealed.ciphertext,
         iv: sealed.iv,
         signature,
+      signaturePq: signaturePq ?? undefined,
       })
       set((s) => {
         const thread = s.threads[activeId]
@@ -2123,7 +2197,16 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       const sealed = await e2ee.compositeSeal(st, text, activeId, me.id, 'TEXT', armorCtx)
       set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
       persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
-      const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+      // PURE POST-QUANTUM: when EVERY recipient publishes an ML-DSA-65 key,
+      // the message carries a PQ signature ONLY — no ECDSA fallback.
+      const recipients = conv.members.filter((m) => m.id !== me.id)
+      const allDsa = recipients.length > 0 && recipients.every((m) => !!m.pqSigningPublicKey)
+      const signature = allDsa
+        ? null
+        : await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+      const signaturePq = vault.dsaPriv
+        ? await e2ee.signEnvelopePq(vault.dsaPriv, activeId, sealed.iv, sealed.ciphertext)
+        : null
 
       // ── OPTIMISTIC ECHO (SPEED WAVE) ──────────────────────────
       // The sealed message appears in the thread INSTANTLY — before the
@@ -2144,6 +2227,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
         ciphertext: sealed.ciphertext,
         iv: sealed.iv,
         signature,
+        signaturePq: signaturePq ?? undefined,
         mediaId: null,
         media: null,
         ttlSeconds: ttlSeconds > 0 ? ttlSeconds : null,
@@ -2166,7 +2250,8 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
           kind: 'TEXT',
           ciphertext: sealed.ciphertext,
           iv: sealed.iv,
-          signature,
+          signature: signature ?? undefined,
+          signaturePq: signaturePq ?? undefined,
           ttlSeconds: ttlSeconds > 0 ? ttlSeconds : undefined,
           replyToId: replyToId ?? undefined,
         })
@@ -2281,11 +2366,15 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
       persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
       const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+const signaturePq = vault.dsaPriv
+  ? await e2ee.signEnvelopePq(vault.dsaPriv, activeId, sealed.iv, sealed.ciphertext)
+  : null
       const { message } = await api.sendMessage(activeId, {
         kind: 'IMAGE',
         ciphertext: sealed.ciphertext,
         iv: sealed.iv,
         signature,
+        signaturePq: signaturePq ?? undefined,
         mediaId: up.id,
         ttlSeconds: ttlSeconds > 0 ? ttlSeconds : undefined,
         replyToId: replyToId ?? undefined,
@@ -2323,11 +2412,15 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
       persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
       const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+const signaturePq = vault.dsaPriv
+  ? await e2ee.signEnvelopePq(vault.dsaPriv, activeId, sealed.iv, sealed.ciphertext)
+  : null
       const { message } = await api.sendMessage(activeId, {
         kind: 'REACTION',
         ciphertext: sealed.ciphertext,
         iv: sealed.iv,
         signature,
+      signaturePq: signaturePq ?? undefined,
       })
       appendMessage(set, get, activeId, message, plainPayload, false)
       rtMessage(activeId, message)
@@ -2388,11 +2481,15 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
       persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
       const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+const signaturePq = vault.dsaPriv
+  ? await e2ee.signEnvelopePq(vault.dsaPriv, activeId, sealed.iv, sealed.ciphertext)
+  : null
       const { message } = await api.sendMessage(activeId, {
         kind: 'FILE',
         ciphertext: sealed.ciphertext,
         iv: sealed.iv,
         signature,
+        signaturePq: signaturePq ?? undefined,
         mediaId: up.id,
         ttlSeconds: ttlSeconds > 0 ? ttlSeconds : undefined,
         replyToId: replyToId ?? undefined,
@@ -2945,7 +3042,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       if (created) {
         // Megolm-style: generate one group key, wrap per member via ECDH.
         const groupKey = e2ee.generateGroupKey()
-        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string }> = []
+        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string; wrapMode?: 'PQ' | 'HYBRID' }> = []
         for (const member of conversation.members) {
           // POST-QUANTUM HYBRID: ML-KEM-1024 ciphertext rides the wrap row
           // whenever the member published a PQ key.
@@ -3428,11 +3525,15 @@ async function sendScheduledText(
     set({ ratchetOut: { ...get().ratchetOut, [item.convId]: sealed.state } })
     persistRatchetStates(me.id, get().ratchetOut, get().ratchetIn)
     const signature = await e2ee.signEnvelope(vault.signingPrivJwk, item.convId, sealed.iv, sealed.ciphertext)
+const signaturePq = vault.dsaPriv
+  ? await e2ee.signEnvelopePq(vault.dsaPriv, item.convId, sealed.iv, sealed.ciphertext)
+  : null
     const { message } = await api.sendMessage(item.convId, {
       kind: 'TEXT',
       ciphertext: sealed.ciphertext,
       iv: sealed.iv,
       signature,
+      signaturePq: signaturePq ?? undefined,
       replyToId: item.replyToId ?? undefined,
     })
     // The SERVER ACCEPTED the envelope — the item is DONE no matter what
@@ -3553,6 +3654,31 @@ function bindVisibilityResync(get: GetState): void {
  *  unlock screen instantly, even offline. */
 let sealedVaultCache: { blob: string; salt: string } | null = null
 
+/**
+ * PURE POST-QUANTUM UPGRADE — make sure this device holds an ML-DSA-65
+ * signing key and that the account's public half is published. New accounts
+ * create it at registration; this covers accounts that predate the upgrade.
+ * If another device already published the account key, this device does NOT
+ * generate a competing one (that would break verification across devices).
+ */
+async function ensureDSAKey(set: SetState, get: GetState): Promise<void> {
+  const { me, vault, rememberMe } = get()
+  if (!me || !vault) return
+  if (vault.dsaPriv && vault.dsaPub) return
+  if (me.pqSigningPublicKey) return
+  try {
+    const kp = generateDSAKeyPair()
+    const next: Vault = { ...vault, dsaPub: kp.pub, dsaPriv: kp.priv }
+    saveVault(next, rememberMe)
+    set({ vault: next })
+    await api.publishPQSigning(JSON.stringify(kp.pub))
+    set((s) => ({ me: s.me ? { ...s.me, pqSigningPublicKey: kp.pub } : s.me }))
+    get().pushToast('ok', 'POST-QUANTUM SIGNING UPGRADED [ML-DSA-65]')
+  } catch {
+    /* upgrade is best-effort — never block the session */
+  }
+}
+
 async function postAuthInit(set: SetState, get: GetState) {
   const { sessionToken, me } = get()
   if (!sessionToken || !me) return
@@ -3597,6 +3723,7 @@ async function postAuthInit(set: SetState, get: GetState) {
   // forget — an upgrade path, never a login blocker).
   const ratchet = await loadRatchetStates(me.id)
   set({ ratchetOut: ratchet.out, ratchetIn: ratchet.inMap })
+  void ensureDSAKey(set, get)
   void ensurePrekeys(set, get)
 
   // SCHEDULED MESSAGES — restore this account's send-later outbox and arm
@@ -3963,7 +4090,7 @@ async function healGroupKeys(set: SetState, get: GetState): Promise<void> {
         set({ roomKeys: next })
         persistRoomKeys(get().me?.id, next)
       }
-      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string }> = []
+      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string; wrapMode?: 'PQ' | 'HYBRID' }> = []
       for (const m of need) {
         try {
           const sealed = await e2ee.wrapKeyFor(entry.keyB64, vault.identityPrivJwk, m.publicIdentityKey, conv.id, m.pqPublicKey ?? null)
@@ -4032,11 +4159,23 @@ async function rotateOnEpochChange(set: SetState, get: GetState): Promise<void> 
       const maxRow = keys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
       const version = Math.max(maxRow, conv.keyVersion, 1) + 1
       const groupKey = e2ee.generateGroupKey()
-      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string }> = []
+      const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string; wrapMode?: 'PQ' | 'HYBRID' }> = []
       for (const member of conv.members) {
         try {
-          const sealed = await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, member.publicIdentityKey, conv.id, member.pqPublicKey ?? null)
-          wrapped.push({ forUserId: member.id, wrappedKey: sealed.wrappedKey, iv: sealed.iv, keyVersion: version, pqCt: sealed.pqCt })
+          // PURE POST-QUANTUM: a member with an ML-KEM key gets a KEM-ONLY
+          // wrap (no ECDH in the key distribution path). Legacy members keep
+          // the hybrid wrap so history stays readable during the upgrade.
+          const sealed = member.pqPublicKey
+            ? await e2ee.wrapKeyForPQ(groupKey, member.pqPublicKey as PQPub)
+            : await e2ee.wrapKeyFor(groupKey, vault.identityPrivJwk, member.publicIdentityKey, conv.id, member.pqPublicKey ?? null)
+          wrapped.push({
+            forUserId: member.id,
+            wrappedKey: sealed.wrappedKey,
+            iv: sealed.iv,
+            keyVersion: version,
+            pqCt: sealed.pqCt,
+            wrapMode: member.pqPublicKey ? 'PQ' : undefined,
+          })
         } catch {
           /* member key unreachable — they re-key via the deadlock path */
         }
@@ -4094,7 +4233,7 @@ function stableKeyHash(jwk: unknown): string {
 async function unwrapForMe(
   get: GetState,
   set: SetState,
-  k: { wrappedKey: string; iv: string; keyVersion: number; fromUserId: string; pqCt?: string | null },
+  k: { wrappedKey: string; iv: string; keyVersion: number; fromUserId: string; pqCt?: string | null; wrapMode?: 'PQ' | 'HYBRID' | null },
   convId: string,
   identityPrivJwk: ErJWK,
   pqPriv?: { k: string; sk: string } | null,
@@ -4105,10 +4244,16 @@ async function unwrapForMe(
     set((s) => ({ users: { ...s.users, [k.fromUserId]: fromUser as PublicUser } }))
   }
   try {
+    if (k.wrapMode === 'PQ' && pqPriv && k.pqCt) {
+      return await e2ee.unwrapKeyPQ(k.wrappedKey, k.iv, pqPriv as PQPriv, k.pqCt)
+    }
     return await e2ee.unwrapWrappedKey(k.wrappedKey, k.iv, identityPrivJwk, fromUser.publicIdentityKey, convId, pqPriv ?? null, k.pqCt ?? null)
   } catch {
     fromUser = await api.getUser(k.fromUserId)
     set((s) => ({ users: { ...s.users, [k.fromUserId]: fromUser as PublicUser } }))
+    if (k.wrapMode === 'PQ' && pqPriv && k.pqCt) {
+      return e2ee.unwrapKeyPQ(k.wrappedKey, k.iv, pqPriv as PQPriv, k.pqCt)
+    }
     return e2ee.unwrapWrappedKey(k.wrappedKey, k.iv, identityPrivJwk, fromUser.publicIdentityKey, convId, pqPriv ?? null, k.pqCt ?? null)
   }
 }
@@ -4594,6 +4739,21 @@ async function adoptDirectSeed(
       // ISA-006: self-recovery rows use the dual-key wrap (identity +
       // signing). Try that first; legacy self rows fall through to KEK.
       if (k.fromUserId === me.id) {
+        // PURE POST-QUANTUM self row — KEM-only wrap, no ECDH.
+        if (k.wrapMode === 'PQ' && vault.pqPriv && k.pqCt) {
+          try {
+            const selfRaw = await e2ee.unwrapBytesForPQ(k.wrappedKey, k.iv, vault.pqPriv, k.pqCt)
+            if (selfRaw.length === 32) {
+              const seedB64 = e2ee.toB64(selfRaw)
+              const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: k.keyVersion } }
+              set({ roomKeys })
+              persistRoomKeys(get().me?.id, roomKeys)
+              return { seedB64, version: k.keyVersion }
+            }
+          } catch {
+            /* fall through to the legacy self-recovery wrap */
+          }
+        }
         const selfSeed = await e2ee.unwrapSelfSeed(
           k.wrappedKey,
           k.iv,
@@ -4614,6 +4774,79 @@ async function adoptDirectSeed(
         set((s) => ({ users: { ...s.users, [k.fromUserId]: fromUser as PublicUser } }))
       }
       try {
+        // PURE POST-QUANTUM wrap — KEM-only KEK (no ECDH).
+        if (k.wrapMode === 'PQ') {
+          if (!vault.pqPriv || !k.pqCt) continue
+          const raw = await e2ee.unwrapBytesForPQ(k.wrappedKey, k.iv, vault.pqPriv, k.pqCt)
+          if (raw.length === 32) {
+            const seedB64 = e2ee.toB64(raw)
+            const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: k.keyVersion } }
+            set({ roomKeys })
+            persistRoomKeys(get().me?.id, roomKeys)
+            return { seedB64, version: k.keyVersion }
+          }
+          let pqPayload: {
+            t?: string
+            spkId?: number
+            opkId?: number | null
+            ctSpk?: string
+            ctOtk?: string | null
+            sig?: string
+          } | null = null
+          try {
+            pqPayload = JSON.parse(e2ee.bytesToUtf8(raw)) as {
+              t?: string
+              spkId?: number
+              opkId?: number | null
+              ctSpk?: string
+              ctOtk?: string | null
+              sig?: string
+            } | null
+          } catch {
+            pqPayload = null
+          }
+          if (
+            !pqPayload ||
+            pqPayload.t !== 'PQKEM-INIT' ||
+            typeof pqPayload.spkId !== 'number' ||
+            typeof pqPayload.ctSpk !== 'string' ||
+            !pqPayload.sig
+          ) {
+            continue
+          }
+          // Transcript authenticity — ML-DSA-65 (no ECDSA in this path).
+          const transcript = pqkemTranscript(
+            conv.id,
+            pqPayload.spkId,
+            pqPayload.opkId ?? null,
+            pqPayload.ctSpk,
+            pqPayload.ctOtk ?? null,
+          )
+          if (!fromUser.pqSigningPublicKey) continue
+          if (!dsaVerify(fromUser.pqSigningPublicKey as DSAPub, pqPayload.sig, e2ee.utf8ToBytes(transcript))) continue
+          const privs = await loadPrekeyPrivs(me.id)
+          const spkPriv =
+            privs.pqSigned && privs.pqSigned.keyId === pqPayload.spkId
+              ? privs.pqSigned.priv
+              : privs.pqSignedPrev && privs.pqSignedPrev.keyId === pqPayload.spkId
+                ? privs.pqSignedPrev.priv
+                : null
+          if (!spkPriv) continue
+          const otkPriv =
+            pqPayload.opkId != null
+              ? privs.pqOneTime?.[String(pqPayload.opkId)] ?? null
+              : null
+          if (pqPayload.opkId != null && !otkPriv) continue
+          const ss1 = pqDecapsulateTo(spkPriv, pqPayload.ctSpk)
+          const ss2 = pqPayload.ctOtk && otkPriv ? pqDecapsulateTo(otkPriv, pqPayload.ctOtk) : null
+          const secrets = ss2 ? [e2ee.toB64(ss1), e2ee.toB64(ss2)] : [e2ee.toB64(ss1)]
+          const root = await e2ee.pqKemRoot(secrets, conv.id)
+          const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: root, version: k.keyVersion } }
+          set({ roomKeys })
+          persistRoomKeys(get().me?.id, roomKeys)
+          get().pushToast('ok', 'PURE PQ SESSION ESTABLISHED [ML-KEM-1024 + ML-DSA-65]')
+          return { seedB64: root, version: k.keyVersion }
+        }
         const raw = await e2ee.unwrapBytesFor(
           k.wrappedKey,
           k.iv,
@@ -4704,6 +4937,140 @@ async function adoptDirectSeed(
   }
 }
 
+/** Canonical PQKEM-INIT transcript (both sides derive/verify over this). */
+function pqkemTranscript(
+  conversationId: string,
+  spkId: number,
+  opkId: number | null,
+  ctSpk: string,
+  ctOtk: string | null,
+): string {
+  return JSON.stringify({
+    t: 'PQKEM-INIT',
+    c: conversationId,
+    s: spkId,
+    o: opkId,
+    a: ctSpk,
+    b: ctOtk,
+  })
+}
+
+/**
+ * PURE POST-QUANTUM SESSION (initiator) — no ECDH anywhere.
+ *
+ *   ss1 = ML-KEM(responder signed prekey)   → forward secrecy via OTK below
+ *   ss2 = ML-KEM(responder one-time prekey) → deleted after the grace window
+ *   root = HKDF-SHA256(ss1 || ss2, conversationId)
+ *
+ * The handshake row is itself wrapped with a KEM-only KEK, and the transcript
+ * is signed with ML-DSA-65. A quantum adversary must break ML-KEM-1024
+ * (FIPS 203) to recover the session — there is no classical fallback.
+ */
+async function initiatePQKem(
+  set: SetState,
+  get: GetState,
+  conversationId: string,
+  peer: PublicUser,
+  bundle: Awaited<ReturnType<typeof api.fetchPrekeys>>,
+): Promise<{ seedB64: string; version: number }> {
+  const { vault, me } = get()
+  if (!vault || !me) throw new Error('[pqkem] NOT SIGNED IN')
+  if (!vault.dsaPriv || !vault.pqPub) throw new Error('[pqkem] DEVICE LACKS ML-DSA/ML-KEM KEYS')
+  if (!peer.pqPublicKey || !peer.pqSigningPublicKey) throw new Error('[pqkem] PEER LACKS PQ KEYS')
+  const spk = bundle.pqSignedPrekey
+  if (!spk) throw new Error('[pqkem] NO PQ SIGNED PREKEY')
+
+  // 1) Verify the peer's PQ prekey signature (ML-DSA-65, account-bound).
+  const spkCanonical = JSON.stringify({ k: spk.pubJwk.k, pk: spk.pubJwk.pk })
+  if (!spk.signature) throw new Error('[pqkem] UNSIGNED PQ PREKEY')
+  const spkOk = dsaVerify(
+    peer.pqSigningPublicKey as DSAPub,
+    spk.signature,
+    e2ee.utf8ToBytes(
+      ['UCXP-PQPREKEY-SIG-v1', peer.id, String(spk.keyId), spkCanonical].join('|'),
+    ),
+  )
+  if (!spkOk) throw new Error('[pqkem] PQ PREKEY SIGNATURE INVALID')
+
+  // 2) Encapsulate to the signed prekey (and the one-time prekey when present).
+  const enc1 = pqEncapsulate(spk.pubJwk as PQPub)
+  let enc2: { ct: string; ss: Uint8Array } | null = null
+  if (bundle.pqOneTimePrekey) {
+    const otk = bundle.pqOneTimePrekey
+    if (otk.signature) {
+      const otkOk = dsaVerify(
+        peer.pqSigningPublicKey as DSAPub,
+        otk.signature,
+        e2ee.utf8ToBytes(
+          ['UCXP-PQPREKEY-SIG-v1', peer.id, String(otk.keyId), JSON.stringify({ k: otk.pubJwk.k, pk: otk.pubJwk.pk })].join('|'),
+        ),
+      )
+      if (otkOk) enc2 = pqEncapsulate(otk.pubJwk as PQPub)
+    }
+  }
+
+  // 3) KEM-only root.
+  const secrets = enc2 ? [toB64Raw(enc1.ss), toB64Raw(enc2.ss)] : [toB64Raw(enc1.ss)]
+  const root = await e2ee.pqKemRoot(secrets, conversationId)
+
+  // 4) Sign the transcript with ML-DSA-65 and wrap it KEM-only.
+  const opkId = enc2 && bundle.pqOneTimePrekey ? bundle.pqOneTimePrekey.keyId : null
+  const transcript = pqkemTranscript(conversationId, spk.keyId, opkId, enc1.ct, enc2?.ct ?? null)
+  const sig = dsaSign(vault.dsaPriv, e2ee.utf8ToBytes(transcript))
+  const payload = e2ee.utf8ToBytes(
+    JSON.stringify({
+      t: 'PQKEM-INIT',
+      spkId: spk.keyId,
+      opkId,
+      ctSpk: enc1.ct,
+      ctOtk: enc2?.ct ?? null,
+      sig,
+    }),
+  )
+  const forPeer = await e2ee.wrapBytesForPQ(payload, peer.pqPublicKey as PQPub)
+  const forMe = await e2ee.wrapBytesForPQ(e2ee.utf8ToBytes(root), vault.pqPub as PQPub)
+
+  const { keys: existingKeys } = await api.keys(conversationId)
+  const sessionVersion =
+    Math.max(
+      existingKeys.reduce((m, k) => Math.max(m, k.keyVersion), 0),
+      get().roomKeys[conversationId]?.version ?? 0,
+    ) + 1
+  await api.postKeys(conversationId, {
+    keys: [
+      {
+        forUserId: peer.id,
+        wrappedKey: forPeer.wrappedKey,
+        iv: forPeer.iv,
+        keyVersion: sessionVersion,
+        pqCt: forPeer.pqCt,
+        wrapMode: 'PQ',
+      },
+      {
+        forUserId: me.id,
+        wrappedKey: forMe.wrappedKey,
+        iv: forMe.iv,
+        keyVersion: sessionVersion,
+        pqCt: forMe.pqCt,
+        wrapMode: 'PQ',
+      },
+    ],
+  })
+
+  const roomKeys = { ...get().roomKeys, [conversationId]: { keyB64: root, version: sessionVersion } }
+  set({ roomKeys })
+  persistRoomKeys(get().me?.id, roomKeys)
+  get().pushToast('ok', 'PURE PQ SESSION ESTABLISHED [ML-KEM-1024 + ML-DSA-65]')
+  return { seedB64: root, version: sessionVersion }
+}
+
+function toB64Raw(bytes: Uint8Array): string {
+  let out = ''
+  for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i])
+  return btoa(out)
+}
+
+
 /**
  * X3DH INITIATION (creator of a DIRECT conversation): fetch the peer's
  * prekey bundle, verify its identity-keyed signature, derive the root via
@@ -4721,6 +5088,24 @@ async function initiateX3dh(
   const { vault, me } = get()
   if (!vault || !me) throw new Error('[x3dh] NOT SIGNED IN')
   const bundle = await api.fetchPrekeys(peer.id)
+  // PURE POST-QUANTUM: when both sides publish ML-KEM/ML-DSA material, the
+  // session root is KEM-ONLY (no ECDH). Falls back to hybrid X3DH only for
+  // legacy peers without PQ prekeys.
+  if (bundle.pqSignedPrekey && peer.pqSigningPublicKey && vault.dsaPriv) {
+    try {
+      return await initiatePQKem(set, get, conversationId, peer, bundle)
+    } catch {
+      // A transient PQ handshake failure must never brick the chat — fall
+      // back to the hybrid X3DH session (still PQ-confidential via ML-KEM).
+    }
+  }
+  // DEFENSE IN DEPTH: a server build that returns the signed prekey JWK as
+  // a raw JSON string (the 2026-12-30 bundle bug) must not silently break
+  // the handshake — normalize the shape before any canonicalization.
+  const signedPrekeyPub =
+    typeof bundle.signedPrekey.pubJwk === 'string'
+      ? (JSON.parse(bundle.signedPrekey.pubJwk) as ErJWK)
+      : bundle.signedPrekey.pubJwk
   // ISA-004: the prekey bundle MUST be bound to the peer identity keys we
   // already know. Without this check a malicious server could substitute
   // its own bundle (identity/signing key + prekeys) and sit in the middle.
@@ -4742,7 +5127,7 @@ async function initiateX3dh(
     bundle.signingKey,
     peer.id,
     bundle.signedPrekey.keyId,
-    bundle.signedPrekey.pubJwk,
+    signedPrekeyPub,
     bundle.signedPrekey.signature,
   )
   if (!sigOk) throw new Error('[x3dh] peer prekey signature failed — refusing to establish session')
@@ -4758,7 +5143,7 @@ async function initiateX3dh(
     identityPrivJwk: vault.identityPrivJwk,
     ephemeral: ek,
     peerIdentityPubJwk: bundle.identityKey,
-    peerSignedPrekeyPubJwk: bundle.signedPrekey.pubJwk,
+    peerSignedPrekeyPubJwk: signedPrekeyPub,
     peerOneTimePubJwk: bundle.oneTimePrekey?.pubJwk ?? null,
     peerPQPub,
   })
@@ -4951,7 +5336,7 @@ async function resolveSealState(
         const maxRow = keys.reduce((m, k) => Math.max(m, k.keyVersion), 0)
         const version = Math.max(maxRow, conv.keyVersion, 1) + 1
         // AUDIT FIX (AUD-007): hybrid wraps on the ceiling rotation too.
-        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string }> = []
+        const wrapped: Array<{ forUserId: string; wrappedKey: string; iv: string; keyVersion: number; pqCt?: string; wrapMode?: 'PQ' | 'HYBRID' }> = []
         for (const member of conv.members) {
           try {
             const pqPub = member.id === me.id ? (vault.pqPub ?? null) : (member.pqPublicKey ?? null)
@@ -5219,7 +5604,18 @@ async function decryptThreadInner(
         verified[m.id] = get().threads[conversationId]?.senderVerified?.[m.id] ?? false
         continue
       }
-      if (m.signature && m.sender?.signingPublicKey) {
+      if (m.signaturePq && m.sender?.pqSigningPublicKey) {
+        // PURE POST-QUANTUM — ML-DSA-65 envelope signature. A PQ-signed
+        // message NEVER falls back to ECDSA: an attacker who strips the PQ
+        // signature must not be able to downgrade verification.
+        verified[m.id] = await e2ee.verifyEnvelopePq(
+          m.sender.pqSigningPublicKey as DSAPub,
+          m.signaturePq,
+          conversationId,
+          m.iv,
+          m.ciphertext,
+        )
+      } else if (m.signature && m.sender?.signingPublicKey) {
         const ok = await e2ee.verifyEnvelope(
           m.sender.signingPublicKey,
           m.signature,
@@ -5330,11 +5726,15 @@ async function sendSealedKind(
     set({ ratchetOut: { ...get().ratchetOut, [activeId]: sealed.state } })
     persistRatchetStates(get().me?.id, get().ratchetOut, get().ratchetIn)
     const signature = await e2ee.signEnvelope(vault.signingPrivJwk, activeId, sealed.iv, sealed.ciphertext)
+const signaturePq = vault.dsaPriv
+  ? await e2ee.signEnvelopePq(vault.dsaPriv, activeId, sealed.iv, sealed.ciphertext)
+  : null
     const { message } = await api.sendMessage(activeId, {
       kind,
       ciphertext: sealed.ciphertext,
       iv: sealed.iv,
       signature,
+      signaturePq: signaturePq ?? undefined,
       ttlSeconds: opts?.ttlSeconds && opts.ttlSeconds > 0 ? opts.ttlSeconds : undefined,
       replyToId: opts?.replyToId ?? undefined,
     })

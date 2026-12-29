@@ -23,6 +23,7 @@ export const SENDER_SELECT = {
   avatar: true,
   publicIdentityKey: true,
   signingPublicKey: true,
+  pqSigningPubKey: true,
 } satisfies Record<string, boolean>
 
 /** Media metadata only — never the encrypted payload itself. */

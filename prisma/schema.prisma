@@ -64,6 +64,10 @@ model User {
   // harvest-now-decrypt-later breaks only if BOTH classical and
   // post-quantum assumptions fall.
   pqPubKey             String?
+  // PURE POST-QUANTUM SIGNING — ML-DSA-65 public key (FIPS 204).
+  // Published with the account; every new envelope and prekey is signed
+  // with the matching private key sealed in the device vault.
+  pqSigningPubKey      String?
   // ── ZERO-KNOWLEDGE RECOVERY (24-word BIP-39 recovery kit) ──
   // recoveryVerifier = SHA-256(PBKDF2-SHA256(phrase, recoveryVerifierSalt))
   // computed CLIENT-SIDE: the phrase (and every derivation of it that
@@ -191,6 +195,10 @@ model Prekey {
    * ECDSA P-256/SHA-256 over 'UCXP-PREKEY-SIG-v1|userId|keyId|canonicalJWK'.
    */
   signature  String
+  /** ML-KEM-1024 public half of this prekey (pure-PQ sessions). */
+  pqPubJwk   String?
+  /** ML-DSA-65 signature over the PQ prekey (pure-PQ sessions). */
+  pqSignature String?
   isOneTime  Boolean   @default(false)
   /**
    * Set when a peer fetches/consumes a one-time prekey.
@@ -388,6 +396,9 @@ model Message {
   ciphertext     String // base64 AES-256-GCM ciphertext — unreadable to the server
   iv             String // base64 12-byte IV
   signature      String? // base64 ECDSA signature over ciphertext
+  // PURE POST-QUANTUM — ML-DSA-65 signature over the same transcript.
+  // New messages carry this; ECDSA remains only as a legacy fallback.
+  signaturePq     String?
   mediaId        String?      @unique
   media          MediaAsset?  @relation(fields: [mediaId], references: [id])
   ttlSeconds     Int? // self-destruct TTL
@@ -461,6 +472,9 @@ model ConversationKey {
   // its PQ private key. NULL = legacy classical-only wrap (readable
   // forever by pre-PQ clients).
   pqCt           String?
+  /** Key-wrap algorithm: 'PQ' = pure ML-KEM KEK (no ECDH),
+   *  'HYBRID'/NULL = legacy HKDF(ECDH || ML-KEM). */
+  wrapMode       String?
   keyVersion     Int          @default(1)
   createdAt      DateTime     @default(now())
 

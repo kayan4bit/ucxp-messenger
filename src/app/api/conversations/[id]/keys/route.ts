@@ -52,6 +52,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       wrappedKey: k.wrappedKey,
       iv: k.iv,
       pqCt: k.pqCt,
+      wrapMode: (k.wrapMode as 'PQ' | 'HYBRID' | null) ?? null,
       keyVersion: k.keyVersion,
       createdAt: k.createdAt.toISOString(),
     }))
@@ -93,6 +94,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       iv: string
       keyVersion: number
       pqCt: string | null
+      wrapMode: 'PQ' | 'HYBRID' | null
     }> = []
     for (const k of body.keys) {
       if (!k || typeof k.forUserId !== 'string' || !isB64ish(k.wrappedKey) || !isB64ish(k.iv)) {
@@ -100,7 +102,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
       // SECURITY (audit M-3): per-entry size caps (real wrapped keys are
       // ~64-200 base64 chars; iv is 16 chars).
-      if (k.wrappedKey.length > 4096 || k.iv.length > 64) {
+      // PURE POST-QUANTUM handshake rows carry two KEM ciphertexts + an
+      // ML-DSA-65 signature inside the wrapped payload (~12 KB base64).
+      if (k.wrappedKey.length > 65_536 || k.iv.length > 64) {
         throw new HttpError(413, 'KEY ENTRY TOO LARGE')
       }
       // POST-QUANTUM HYBRID: optional ML-KEM ciphertext (base64, exactly
@@ -112,6 +116,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           throw new HttpError(400, 'INVALID PQ CIPHERTEXT')
         }
         pqCt = k.pqCt
+      }
+      let wrapMode: 'PQ' | 'HYBRID' | null = null
+      if (k.wrapMode !== undefined && k.wrapMode !== null) {
+        if (k.wrapMode !== 'PQ' && k.wrapMode !== 'HYBRID') {
+          throw new HttpError(400, 'INVALID WRAP MODE')
+        }
+        wrapMode = k.wrapMode
       }
       let keyVersion = 1
       if (k.keyVersion !== undefined && k.keyVersion !== null) {
@@ -129,6 +140,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         iv: k.iv,
         keyVersion,
         pqCt,
+        wrapMode,
       })
     }
 
@@ -221,11 +233,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             iv: e.iv,
             keyVersion: e.keyVersion,
             pqCt: e.pqCt,
+            wrapMode: e.wrapMode,
           },
           update: {
             wrappedKey: e.wrappedKey,
             iv: e.iv,
             fromUserId: me.id,
+            wrapMode: e.wrapMode,
           },
         })
       }

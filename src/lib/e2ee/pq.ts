@@ -151,3 +151,17 @@ export function pqDecapsulate(priv: PQPriv, ctB64: string): Uint8Array {
   return ml_kem1024.decapsulate(ct, sk)
 }
 
+
+/** PURE POST-QUANTUM KEK = HKDF-SHA256(ML-KEM shared secret). No ECDH
+ *  anywhere in this derivation — breaking the wrap requires breaking
+ *  ML-KEM-1024 (FIPS 203) itself. */
+export async function kemKEKBits(kemSS: Uint8Array, info: string): Promise<Uint8Array> {
+  const base = await subtle().importKey('raw', bs(kemSS), 'HKDF', false, ['deriveBits'])
+  return new Uint8Array(
+    await subtle().deriveBits(
+      { name: 'HKDF', hash: 'SHA-256', salt: bs(new Uint8Array(0)), info: bs(new TextEncoder().encode(info)) },
+      base,
+      256,
+    ),
+  )
+}
