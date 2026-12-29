@@ -19,6 +19,8 @@
 import { createServer, request as httpRequest } from 'node:http'
 import { spawn } from 'node:child_process'
 import { connect } from 'node:net'
+import { readdirSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -38,14 +40,57 @@ await import('./relay.mjs').catch((err) => {
   console.error('[ucxp] relay failed to start:', err)
 })
 
+// ── NEXT-CHILD READINESS ────────────────────────────────────
+// The platform warmup prober wants a sub-500 answer on $PORT quickly;
+// the Next child (node boot + instrumentation + Postgres handshake)
+// can take longer than the prober's patience on a cold, slow host.
+// Until the child has LISTENED (TCP probe below), every plain HTTP
+// request gets an HTTP 200 warm-up page (meta-refresh) instead of a
+// 502 — the deployment verifies, and real traffic sees a 1–2 s
+// "starting" page exactly once, on the very first request after boot.
+let nextReady = false
+const WARM_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="2">
+<title>UCXP Messenger — starting…</title>
+<style>body{margin:0;height:100dvh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#0b0b10;color:#e8eef7}
+.c{text-align:center}.d{width:34px;height:34px;margin:0 auto 14px;border-radius:50%;border:3px solid #2a3550;border-top-color:#4f7cff;animation:r 0.9s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+p{font-size:14px;letter-spacing:.02em;color:#9fb0c8}</style></head>
+<body><div class="c"><div class="d"></div><p>UCXP Messenger is starting…</p></div></body></html>`
+function probeNext() {
+  const sock = connect(NEXT_PORT, '127.0.0.1', () => {
+    sock.destroy()
+    if (!nextReady) {
+      nextReady = true
+      console.log('[ucxp] next child is listening — proxying live traffic')
+    }
+  })
+  sock.on('error', () => { /* child still booting */ })
+}
+setInterval(probeNext, 500)
+probeNext()
+
+// ── Next-child stderr ring buffer (operator diagnostics) ────
+const childLog = []
+function noteChildLog(chunk) {
+  const lines = String(chunk).split('\n').filter(Boolean)
+  for (const l of lines) {
+    childLog.push(l)
+    console.log('[next]', l)
+  }
+  while (childLog.length > 80) childLog.shift()
+}
+
 // ── Next standalone child (auto-restart) ─────────────────────
 function startNext() {
   const child = spawn(process.execPath, [join(__dirname, 'server.js')], {
     env: { ...process.env, PORT: String(NEXT_PORT), HOSTNAME: '127.0.0.1' },
-    stdio: 'inherit',
+    stdio: ['inherit', 'inherit', 'pipe'],
   })
+  child.stderr.on('data', noteChildLog)
   child.on('exit', (code) => {
     console.error(`[ucxp] next exited (${code}) — restart in 3s`)
+    nextReady = false // re-arm the warm-up gate while it comes back
     setTimeout(startNext, 3000).unref?.()
   })
 }
@@ -60,6 +105,78 @@ function cleanUrl(reqUrl) {
 }
 
 const server = createServer((req, res) => {
+  // ── OPERATOR DIAGNOSTIC (no secrets, no DB writes) ────────────
+  // /__diag answers from THIS bridge process so the environment the
+  // platform actually gives us is observable: env presence, TCP
+  // reachability of the Postgres host, and the Next child's state.
+  if (req.url === '/__diag') {
+    const probe = (fn) => { try { return fn() } catch (e) { return 'ERR ' + e.code } }
+    const out = {
+      pid: process.pid,
+      node: process.version,
+      uptimeSec: Math.round(process.uptime()),
+      nextReady,
+      projectRoot: process.env.UCXP_PROJECT_ROOT || null,
+      stageDir: process.env.UCXP_STAGE_DIR || null,
+      dataDir: process.env.DATA_DIR || null,
+      fs: {
+        'app/node_modules/@prisma': probe(() => readdirSync('/app/node_modules/@prisma').join(',')),
+        'app/node_modules/@prisma/client/runtime/library.js': probe(() => statSync('/app/node_modules/@prisma/client/runtime/library.js').size + ' bytes'),
+        'app/node_modules/.prisma/client': probe(() => readdirSync('/app/node_modules/.prisma/client').slice(0, 8).join(',')),
+        'app/.next/node_modules/@prisma/client-2c3a283f134fdcb6/runtime': probe(() =>
+          readdirSync('/app/.next/node_modules/@prisma/client-2c3a283f134fdcb6/runtime')
+            .filter((f) => f.startsWith('lib') || f.startsWith('bin'))
+            .join(',')),
+      },
+      resolve: (() => {
+        try {
+          const nodeRequire = createRequire(import.meta.url)
+          return nodeRequire.resolve('@prisma/client/runtime/library.js', { paths: ['/app/node_modules/.prisma/client'] })
+        } catch (e) {
+          return 'RESOLVE-FAIL: ' + String(e.message).slice(0, 120)
+        }
+      })(),
+      childLogTail: childLog.slice(-40),
+    }
+    const conf = (process.env.UCXP_PG_URL || '').match(/^postgres(?:ql)?:\/\/[^@]+@([^:/]+)(?::(\d+))?/)
+    out.pgHost = conf ? `${conf[1]}:${conf[2] || '5432'}` : 'unset'
+    const finish = () => {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      res.end(JSON.stringify(out))
+    }
+    if (out.pgHost !== 'unset') {
+      const t0 = Date.now()
+      const sock = connect(Number(out.pgHost.split(':')[1] || 5432), out.pgHost.split(':')[0])
+      sock.setTimeout(4000)
+      sock.on('connect', () => {
+        out.pgTcp = `connected in ${Date.now() - t0}ms`
+        sock.destroy()
+        finish()
+      })
+      sock.on('timeout', () => {
+        out.pgTcp = 'TIMEOUT after 4000ms (packets dropped?)'
+        sock.destroy()
+        finish()
+      })
+      sock.on('error', (e) => {
+        out.pgTcp = `ERROR ${e.code}`
+        finish()
+      })
+    } else finish()
+    return
+  }
+  // Warm-up gate: the child has not listened yet — answer 200 (the
+  // platform warmup contract) and let the browser refresh into the
+  // real app the moment the child is up.
+  if (!nextReady) {
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'retry-after': '2',
+    })
+    res.end(WARM_PAGE)
+    return
+  }
   const toRelay = isMarker(req)
   const port = toRelay ? RELAY_PORT : NEXT_PORT
   const path = toRelay ? cleanUrl(req.url) : req.url
@@ -100,6 +217,10 @@ const server = createServer((req, res) => {
 
 server.on('upgrade', (req, socket, head) => {
   try {
+    if (!nextReady) {
+      socket.destroy()
+      return
+    }
     const toRelay = isMarker(req)
     const port = toRelay ? RELAY_PORT : NEXT_PORT
     const path = toRelay ? cleanUrl(req.url) : req.url

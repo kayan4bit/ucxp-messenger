@@ -1499,3 +1499,57 @@ Work Log:
   move from v1.1.0 to v1.2.0 (documented in restore-apk-from-repo.mjs).
   Mirror: binary-assets/UCXP-Messenger-v1.2.0.apk.b64 (comment header
   now stripped on decode — restore verified byte-identical).
+
+## 2026-12-29 (evening) — deployment outage: root-caused and fixed (three stacked failures)
+
+Symptom: every redeploy after 17:51 failed the platform warmup with
+HTTP 500 (WARMUP_FAILED ×7), while the live v55 kept serving. A minimal
+hello-world package deployed FINE — proving the platform itself was
+healthy and something in the app package was fatal for NEW instances.
+
+- DIAGNOSTIC BRIDGE: custom-server.mjs now answers /__diag from the
+  public listener (node version, projectRoot/stageDir/dataDir, pg TCP
+  reachability, /app filesystem probes, live require.resolve, and a
+  ring buffer of the Next child's stderr). This replaced guessing with
+  observation: pg egress fine (45 ms), /app writable, projectRoot=/app.
+- FIX 1 — warm-up gate (custom-server.mjs): the platform prober wants a
+  sub-500 answer almost immediately; the app's cold boot (node +
+  instrumentation + Postgres handshake + relay) can outlast it. The
+  bridge now binds $PORT within ~2 s and serves an HTTP 200
+  meta-refresh "starting…" page until the Next child has LISTENED
+  (TCP probe), then proxies live traffic. Child exit re-arms the gate.
+- FIX 2 — Prisma runtime resolution (src/lib/db.ts + start.sh): a
+  read-only package root flips UCXP_PROJECT_ROOT to $DATA_DIR, where
+  .persistence.conf is unreachable — the app used to fall back to the
+  SQLite placeholder DATABASE_URL against a postgres schema (Prisma
+  validation error). db.ts now (a) also checks UCXP_STAGE_DIR for the
+  conf, (b) honors an env UCXP_PG_URL (exported by start.sh's `set -a`
+  source) before any SQLite fallback. start.sh exports UCXP_STAGE_DIR
+  and bounds the pg vault restore to 30 s in the BACKGROUND — port
+  binding can never be blocked by a hung restore again.
+- FIX 3 — packer symlink dedup (prepare-stage.sh, THE big one): the
+  Next trace ships .next/node_modules/@prisma/client-<hash> as a
+  SYMLINK to node_modules/@prisma/client. The zcode-site packer walks
+  directories by REALPATH with a visited-set: it descends through the
+  symlink first (.next sorts first), records every file under the
+  .next/… name, then DEDUP-SKIPS the real node_modules/@prisma — so the
+  package shipped WITHOUT it. On the platform the generated client's
+  `require('@prisma/client/runtime/library.js')` failed, the
+  instrumentation hook could not load, and EVERY app route answered
+  500 (the childLogTail caught the exact stack). prepare-stage now
+  dereferences any .next/node_modules symlink into a real copy — the
+  tar then carries node_modules/@prisma (verified 28 entries, was 0).
+  A library.js runtime shim is also copied explicitly (defense in
+  depth: output tracing does not follow the generated client's external
+  require).
+- FIX 4 — missing static chunks (prepare-stage.sh): the standalone
+  output does NOT include .next/static; the stage shipped without it,
+  every /_next/static/* 404'd, and the client NEVER HYDRATED (dead SSR
+  shell: pages render, forms/tabs dead — "signing doesn't work" in the
+  worst possible way). The stage build now copies .next/static into the
+  stage's .next/. Live-verified: chunks 200, register → /chat,
+  sign-out → sign-in → /chat (browser E2E on production).
+- Live v74 (20:56 UTC+8): health ok · postgres-primary · persistence
+  daemon alive/connected · stats 4 registered · register + sign-in
+  E2E green · chunks 200. Account roster after the final probe purge:
+  @ucxpproject, @kay, @memo, @nova.

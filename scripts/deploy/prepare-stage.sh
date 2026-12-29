@@ -38,12 +38,55 @@ echo "» 2/6 trim below the 200 MB package limit"
         query_compiler_bg.{postgresql,mysql,cockroachdb,sqlserver,mongodb}.* ) || true
 rm -rf .zcode-site/stage/node_modules/@next/swc-linux-x64-musl
 
+# SYMLINK DEREFERENCE (2026-12-29 outage, part 2): the Next standalone
+# trace places .next/node_modules/@prisma/client-<hash> as a SYMLINK to
+# node_modules/@prisma/client. The zcode-site packer walks directories
+# by REALPATH with a visited-set: it descends through the symlink first
+# (.next sorts before node_modules), records every file under the
+# .next/... name, then DEDUP-SKIPS the REAL node_modules/@prisma — the
+# package ships without it and the platform's generated client fails to
+# resolve '@prisma/client/runtime/library.js' (every route 500s, the
+# instrumentation hook cannot load). Dereference such symlinks into
+# real copies so both paths have distinct realpaths and both ship.
+find .zcode-site/stage/.next/node_modules -type l 2>/dev/null | while read -r lnk; do
+  TARGET="$(readlink -f "$lnk")"
+  if [ -n "$TARGET" ] && [ -e "$TARGET" ]; then
+    rm "$lnk"
+    cp -r "$TARGET" "$lnk"
+    echo "   dereferenced $(basename "$lnk") (was a symlink into node_modules)"
+  fi
+done
+
 echo "» 3/6 relay bundle + server + entrypoint"
 mkdir -p .zcode-site/stage/scripts
 cp scripts/pg-vault-bridge.mjs .zcode-site/stage/scripts/
 bun build mini-services/erkama-realtime/index.ts --target=node --outfile .zcode-site/stage/relay.mjs
 cp scripts/deploy/custom-server.mjs .zcode-site/stage/
 cp scripts/deploy/start-zcode-sites.sh .zcode-site/stage/start.sh
+
+# STATIC CHUNKS (2026-12-29 outage, part 3): the Next standalone output
+# does NOT include .next/static — the docs require copying it next to the
+# standalone server. Without it every /_next/static/* 404s, the client
+# never hydrates and the app is a dead SSR shell (pages render, tabs and
+# forms dead). Copy the build's static chunks into the stage's .next/.
+rm -rf .zcode-site/stage/.next/static
+cp -r .next/static .zcode-site/stage/.next/static
+
+# PRISMA RUNTIME SHIM (2026-12-29 outage): the generated client
+# node_modules/.prisma/client/index.js does an EXTERNAL require of
+# '@prisma/client/runtime/library.js' — Next output tracing does not
+# follow external requires, so after a fresh dependency reinstall the
+# stage shipped without it, the instrumentation hook failed to load
+# and every app route answered HTTP 500 on the platform. Ship the
+# runtime files explicitly (tiny, only the library dialect is used).
+mkdir -p .zcode-site/stage/node_modules/@prisma/client/runtime
+for f in library.js library.mjs; do
+  if [ -f "node_modules/@prisma/client/runtime/$f" ]; then
+    cp "node_modules/@prisma/client/runtime/$f" ".zcode-site/stage/node_modules/@prisma/client/runtime/$f"
+  else
+    echo "WARN: @prisma/client/runtime/$f missing from node_modules — run prisma generate" >&2
+  fi
+done
 
 echo "» 4/6 vault seed (remove nested traced copy first)"
 rm -rf .zcode-site/stage/data

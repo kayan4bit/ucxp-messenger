@@ -55,6 +55,10 @@ function readPersistenceConf(): string | null {
   const candidates = [
     join(projectRoot(), '.persistence.conf'),
     join(process.env.UCXP_PROJECT_ROOT || projectRoot(), '.persistence.conf'),
+    // Read-only-package hosts (ZCode Sites function runners) flip
+    // UCXP_PROJECT_ROOT to the writable $DATA_DIR — the conf still rides
+    // in the package dir, which start.sh exports as UCXP_STAGE_DIR.
+    join(process.env.UCXP_STAGE_DIR || '', '.persistence.conf'),
   ]
   for (const file of candidates) {
     let text: string
@@ -79,6 +83,18 @@ function ensureDatabaseUrl(): void {
   if (fromConf) {
     // Explicit operator config wins over scaffold-exported placeholders.
     process.env.DATABASE_URL = normalizeDatabaseUrl(fromConf)
+    return
+  }
+  // DEPLOYMENT FALLBACK (read-only package root): start.sh sources
+  // .persistence.conf with `set -a`, so its UCXP_PG_URL reaches us through
+  // the ENVIRONMENT even when the conf FILE is unreachable (project root
+  // flipped to $DATA_DIR). A real postgres URL in the env beats the local
+  // SQLite placeholder that start.sh also exports — without this, a
+  // read-only package dir boots the app on SQLite against a postgres
+  // schema (Prisma validation error, degraded mode, dead API).
+  const fromEnv = process.env.UCXP_PG_URL?.trim()
+  if (isSupportedUrl(fromEnv)) {
+    process.env.DATABASE_URL = normalizeDatabaseUrl(fromEnv!)
     return
   }
   const raw = process.env.DATABASE_URL?.trim()
