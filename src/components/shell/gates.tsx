@@ -9,9 +9,9 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
-import { AlertTriangle, ArrowRight, Lock, ShieldCheck, Sparkles } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Eye, EyeOff, Lock, ShieldCheck, Sparkles } from 'lucide-react'
 import { useErkama } from '@/lib/store'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { Avatar, Wallpaper, Slider, Toggle } from './chrome'
 import LinkQrPanel from './link-qr'
@@ -24,6 +24,31 @@ import {
   authInput,
   authStyles,
 } from '@/components/marketing/auth-shell'
+
+/* ═══════════════ sign-in error translation ═══════════════
+ * The server speaks in loud caps (INVALID CREDENTIALS, RATE
+ * LIMITED…) — translate the machine verdicts a human can act on
+ * into guidance, keep everything else verbatim so real failures
+ * are never hidden behind a softer message. */
+function friendlyAuthError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    if (err.status === 429) {
+      if (/login-ip/i.test(err.message))
+        return 'Too many attempts from this network — wait 15 minutes and try again.'
+      if (/register/i.test(err.message)) return 'Too many sign-ups from this network — try again in an hour.'
+      return 'Too many attempts — wait a few minutes and try again.'
+    }
+    if (err.status === 423)
+      return 'Account temporarily locked after 5 failed attempts. All sessions were shut down for safety — wait 15 minutes, then try again (or reset with your recovery phrase).'
+    if (err.status === 401 || /INVALID CREDENTIALS/i.test(err.message))
+      return 'Wrong username or password. Check the handle (@name) and password, or use “Forgot password” with your recovery phrase.'
+    if (err.status === 403 && /CROSS-ORIGIN/i.test(err.message))
+      return 'Blocked by the browser (cross-origin). Open the app directly at ucxpmessenger-67kj.zai-ai.site and try again.'
+    return err.message
+  }
+  if (err instanceof Error && err.message) return err.message
+  return fallback
+}
 
 
 /* ═══════════════════════ boot splash ═══════════════════════ */
@@ -99,6 +124,8 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
 
   const [mode, setMode] = React.useState<Mode>(initialMode ?? 'signin')
   const [password, setPassword] = React.useState('')
+  const [showPassword, setShowPassword] = React.useState(false)
+  const [capsOn, setCapsOn] = React.useState(false)
   const [displayName, setDisplayName] = React.useState('')
   const [handle, setHandle] = React.useState('')
   const [rememberMe, setRememberMe] = React.useState(true)
@@ -245,13 +272,7 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
         )
       }
     } catch (err) {
-      setError(
-        err instanceof Error && err.message
-          ? err.message
-          : mode === 'register'
-            ? t('auth.registerFailed')
-            : t('auth.signInFailed'),
-      )
+      setError(friendlyAuthError(err, mode === 'register' ? t('auth.registerFailed') : t('auth.signInFailed')))
     } finally {
       setBusy(false)
     }
@@ -375,15 +396,45 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
             ) : null}
 
             <AuthField label={t('auth.password')}>
-              <input
-                className={authInput}
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                disabled={busy}
-              />
+              <div style={{ position: 'relative' }}>
+                <input
+                  className={authInput}
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  disabled={busy}
+                  style={{ paddingRight: 44 }}
+                  onKeyUp={(e) => setCapsOn(e.getModifierState?.('CapsLock') ?? false)}
+                  onBlur={() => setCapsOn(false)}
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((v) => !v)}
+                  style={{
+                    position: 'absolute',
+                    right: 8,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 0,
+                    padding: 6,
+                    cursor: 'pointer',
+                    color: 'var(--muted, #8a94a6)',
+                    display: 'flex',
+                    alignItems: 'center',
+                  }}
+                >
+                  {showPassword ? <EyeOff strokeWidth={1.8} style={{ width: 17, height: 17 }} /> : <Eye strokeWidth={1.8} style={{ width: 17, height: 17 }} />}
+                </button>
+              </div>
+              {capsOn ? (
+                <p style={{ margin: '6px 2px 0', fontSize: 12, fontWeight: 600, color: '#b8860b' }}>
+                  Caps Lock is on
+                </p>
+              ) : null}
             </AuthField>
 
             <div

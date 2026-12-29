@@ -1,12 +1,23 @@
 // ─────────────────────────────────────────────────────────────
 // GET /api/internal/persistence-status — remote diagnostics for
-// the Postgres vault bridge (pg-vault-bridge.mjs).
+// durability: the DIRECT PostgreSQL primary, or the legacy
+// pg-vault-bridge daemon (SQLite-primary deployments).
 //
 // Answers exactly one question set from the outside: is the
-// durability connector configured, present, ALIVE, and what did
+// persistence layer configured, present, ALIVE, and what did
 // its last pass do? Deliberately secret-free: booleans, counts and
 // a redacted status block only — the connection string never
 // leaves the host.
+//
+// POSTGRES-PRIMARY MODE: when DATABASE_URL points at PostgreSQL
+// (the durable store since the 2026-12 switch), the app itself is
+// the persistence layer — every account/team/conversation row is
+// written transactionally by the API. The vault-bridge daemon is
+// intentionally gated OFF in that mode, so the old "no-lock"
+// daemon answer was a false failure for every monitor probe.
+// In primary mode the liveness answer is a REAL connectivity
+// check (SELECT 1, cached 60s so hammering the endpoint cannot
+// burn the Postgres operation budget).
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from 'next/server'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -15,11 +26,38 @@ import { timingSafeEqual } from 'node:crypto'
 import { dbDir, dataDir, projectRoot } from '@/lib/paths'
 import { errorResponse, HttpError, checkRate, rateKeyFromRequest } from '@/lib/auth'
 import { resolveSyncToken } from '@/lib/sync-token'
+import { db, databaseProvider } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const SYNC_TOKEN = resolveSyncToken()
+
+/** Postgres-primary liveness cache — one SELECT 1 per 60s regardless
+ *  of how many probes arrive (the rate limiter is per-IP; this cap is
+ *  global, so even a distributed probe storm stays cheap for the
+ *  hosted database's operation budget). */
+const pgCache = globalThis as unknown as {
+  ucxpPgProbeAt?: number
+  ucxpPgProbeOk?: boolean
+}
+
+async function postgresAlive(): Promise<boolean> {
+  const now = Date.now()
+  if (pgCache.ucxpPgProbeAt && now - pgCache.ucxpPgProbeAt < 60_000) {
+    return pgCache.ucxpPgProbeOk === true
+  }
+  try {
+    await db.$queryRaw`SELECT 1`
+    pgCache.ucxpPgProbeAt = now
+    pgCache.ucxpPgProbeOk = true
+    return true
+  } catch {
+    pgCache.ucxpPgProbeAt = now
+    pgCache.ucxpPgProbeOk = false
+    return false
+  }
+}
 
 function tokenOk(supplied: string): boolean {
   if (!SYNC_TOKEN || !supplied) return false
@@ -47,6 +85,17 @@ function readJson(path: string): Record<string, unknown> | null {
   }
 }
 
+/** Vault folder count (NUMBER ONLY — no folder names cross this endpoint). */
+function countVaultUserFolders(): number | null {
+  try {
+    return readdirSync(join(dataDir(), 'users'), { withFileTypes: true }).filter(
+      (e) => e.isDirectory(),
+    ).length
+  } catch {
+    return null
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
     // BUGFIX (audit): this route was fully public — unauthenticated readdir/
@@ -63,6 +112,21 @@ export async function GET(req: NextRequest) {
     const full = await collectStatus()
     const token = req.headers.get('x-ucxp-sync-token') ?? ''
     if (!tokenOk(token)) {
+      // POSTGRES-PRIMARY PUBLIC HEARTBEAT: the app IS the persistence
+      // layer — report the live direct-connection state so uptime
+      // monitors get a truthful alive/connected answer instead of the
+      // legacy bridge's meaningless "no-lock".
+      if (databaseProvider() === 'postgres') {
+        const connected = await postgresAlive()
+        return NextResponse.json({
+          connector: 'postgres-primary',
+          mode: 'postgres-primary',
+          daemon: connected ? 'alive' : 'dead',
+          connected,
+          objects: null,
+          lastPassAt: new Date(pgCache.ucxpPgProbeAt ?? Date.now()).toISOString(),
+        })
+      }
       const last = full.lastStatus as Record<string, unknown> | null
       return NextResponse.json({
         connector: full.connector,
@@ -81,7 +145,30 @@ export async function GET(req: NextRequest) {
 }
 
 async function collectStatus() {
-  const configured = !!process.env.UCXP_PG_URL?.trim()
+  // POSTGRES-PRIMARY: report the direct connection as the connector state
+  // (the bridge daemon fields stay present for SQLite-primary hosts).
+  const postgresPrimary = databaseProvider() === 'postgres'
+  const configured = postgresPrimary || !!process.env.UCXP_PG_URL?.trim()
+  if (postgresPrimary) {
+    const connected = await postgresAlive()
+    const legacy = readJson(join(dbDir(), 'pg-bridge-status.json'))
+    return {
+      connector: 'postgres-primary',
+      mode: 'postgres-primary' as const,
+      configured,
+      connected,
+      daemon: connected ? ('alive' as const) : ('dead' as const),
+      secretFilePresent: existsSync(join(projectRoot(), '.persistence.conf')),
+      scriptPresent: false,
+      driverPresent: existsSync(join(projectRoot(), 'node_modules', 'pg', 'package.json')),
+      lastStatus: legacy
+        ? (JSON.parse(redact(JSON.stringify(legacy))) as Record<string, unknown>)
+        : null,
+      daemonLog: null,
+      lastPurge: null,
+      vaultUserFolders: countVaultUserFolders(),
+    }
+  }
   const scriptPath =
     process.env.UCXP_PG_BRIDGE || join(projectRoot(), 'scripts', 'pg-vault-bridge.mjs')
   const scriptPresent = existsSync(scriptPath)

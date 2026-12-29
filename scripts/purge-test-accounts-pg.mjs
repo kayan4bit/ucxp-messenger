@@ -1,0 +1,183 @@
+// UCXP — Postgres-primary test-account purge (one command, operator-run).
+//
+//   node scripts/purge-test-accounts-pg.mjs <postgres-url>              # DRY RUN (default)
+//   node scripts/purge-test-accounts-pg.mjs <postgres-url> --apply      # really purge
+//   node scripts/purge-test-accounts-pg.mjs <postgres-url> --apply --keep a,b,c
+//
+// Keeps by default: the owner roster (ucxpproject, ucxpofficial, ucxp),
+// every real human account seen so far (kayan, nova, kay, kaylovegame,
+// ucxpproject, memo) — plus anything passed via --keep.
+// Purges: every OTHER account, with tombstones first (latest DELETED
+// ledger entry wins in every future sync merge, so a stale snapshot can
+// never resurrect a purged user), full manual cascade in FK-safe order.
+//
+// Why this exists: the old cleanup script was written for the SQLite era
+// (db/accounts, db/messages JSON tiers) and its KEEP list did not match
+// the Postgres-primary roster. This one is idempotent, prints a full plan
+// in dry-run, and reports the database size before/after so the 2 GB
+// plan headroom is visible at a glance.
+import { createHash } from 'node:crypto'
+import pg from 'pg'
+
+const args = process.argv.slice(2)
+const APPLY = args.includes('--apply')
+const url = args.find((a) => !a.startsWith('--'))
+const keepIdx = args.indexOf('--keep')
+const EXTRA_KEEP = keepIdx >= 0 ? args[keepIdx + 1].split(',').map((s) => s.trim().toLowerCase()).filter(Boolean) : []
+
+if (!url) {
+  console.error('usage: node scripts/purge-test-accounts-pg.mjs <postgres-url> [--apply] [--keep u1,u2]')
+  process.exit(1)
+}
+
+const KEEP = new Set([
+  // owner roster (auth.ts OWNER_USERNAMES)
+  'ucxpproject', 'ucxpofficial', 'ucxp',
+  // real human accounts (kept by every previous cleanup wave)
+  'kayan', 'nova', 'kay', 'kaylovegame', 'memo',
+  ...EXTRA_KEEP,
+])
+
+const client = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } })
+const q = (text, params) => client.query(text, params)
+
+async function tableCount(table) {
+  try {
+    const r = await q(`SELECT count(*)::int AS n FROM "${table}"`)
+    return r.rows[0].n
+  } catch {
+    return '?'
+  }
+}
+
+try {
+  await client.connect()
+
+  const sizeBefore = (await q(`SELECT pg_size_pretty(pg_database_size(current_database())) AS s`)).rows[0].s
+  const users = (await q(`SELECT id, username, "displayName" FROM "User" ORDER BY "createdAt"`)).rows
+  const doomed = users.filter((u) => u.username && !KEEP.has(u.username.toLowerCase()))
+  // username-less rows are corrupt artifacts — purge them too (they can never sign in)
+  const doomedNoName = users.filter((u) => !u.username)
+  const keep = users.filter((u) => u.username && KEEP.has(u.username.toLowerCase()))
+
+  console.log(`DB size: ${sizeBefore}`)
+  console.log(`KEEP (${keep.length}): ${keep.map((u) => '@' + u.username).join(', ')}`)
+  console.log(`PURGE (${doomed.length + doomedNoName.length}): ${doomed.map((u) => '@' + u.username).join(', ')}${doomedNoName.length ? ` + ${doomedNoName.length} username-less row(s)` : ''}`)
+  if (!APPLY) console.log('\nDRY RUN — pass --apply to execute.')
+
+  const all = [...doomed, ...doomedNoName]
+  const ids = all.map((u) => u.id)
+  if (ids.length === 0) {
+    console.log('nothing to purge.')
+    process.exit(0)
+  }
+
+  // What will be deleted (plan preview — also computed in apply mode for the report)
+  const inList = ids.map((_, i) => `$${i + 1}`).join(',')
+  const memberRows = (await q(`SELECT "conversationId", "userId" FROM "ConversationMember"`)).rows
+  const convMembers = new Map()
+  for (const m of memberRows) {
+    if (!convMembers.has(m.conversationId)) convMembers.set(m.conversationId, [])
+    convMembers.get(m.conversationId).push(m.userId)
+  }
+  const doomedIds = new Set(ids)
+  const doomedConvs = [...convMembers.entries()]
+    .filter(([, members]) => members.length > 0 && members.every((id) => doomedIds.has(id)))
+    .map(([cid]) => cid)
+
+  console.log(`doomed conversations (no keeper is a member): ${doomedConvs.length}`)
+
+  if (!APPLY) {
+    for (const u of all) console.log(`  would purge @${u.username ?? '(no-username)'} "${u.displayName}" (${u.id})`)
+    process.exit(0)
+  }
+
+  // ── APPLY ────────────────────────────────────────────────────
+  // Tombstones FIRST (account-durability contract), then cascade.
+  for (const u of all) {
+    const body = JSON.stringify({ v: 1, id: u.id, username: u.username, reason: 'test-account-purge' })
+    const hash = createHash('sha256').update(`GENESIS|DELETED|${u.id}|${body}`).digest('hex')
+    await q(
+      `INSERT INTO "AccountLedger" ("id","userId","username","kind","payload","prevHash","hash","createdAt")
+       VALUES (concat('tomb-', md5(random()::text)), $1, $2, 'DELETED', $3, 'GENESIS', $4, now())`,
+      [u.id, u.username, body, hash],
+    ).catch((e) => console.log(`  tombstone insert skipped for @${u.username}: ${e.message}`))
+  }
+
+  for (const cid of doomedConvs) {
+    await q(`DELETE FROM "ConversationKey" WHERE "conversationId" = $1`, [cid])
+    await q(`DELETE FROM "Message" WHERE "conversationId" = $1`, [cid])
+    await q(`DELETE FROM "ConversationMember" WHERE "conversationId" = $1`, [cid])
+    await q(`DELETE FROM "Conversation" WHERE "id" = $1`, [cid]).catch(() => {})
+  }
+
+  for (const u of all) {
+    const id = u.id
+    // FK-safe manual cascade (SQLite-era script order, extended for the
+    // Postgres schema's extra tables)
+    await q(`DELETE FROM "BanRecord" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "MediaAsset" WHERE "ownerId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "UploadSession" WHERE "ownerId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "Prekey" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "PushSubscription" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "KeyTransparencyEntry" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "SecurityEvent" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "Session" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "Contact" WHERE "ownerId" = $1 OR "targetUserId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "BlockRecord" WHERE "ownerId" = $1 OR "targetUserId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "PrivacySetting" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "WebAuthnCredential" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "Profile" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "PasswordResetToken" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "MatrixLink" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "PairingCode" WHERE "ownerId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "StatusKey" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "StatusPost" WHERE "authorId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "Message" WHERE "senderId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "ConversationMember" WHERE "userId" = $1`, [id]).catch(() => {})
+    // team-side rows (probe teams from e2e waves)
+    await q(`DELETE FROM "TeamMember" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "TeamSession" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "TeamPushSubscription" WHERE "userId" = $1`, [id]).catch(() => {})
+    await q(`DELETE FROM "TeamKeyWrap" WHERE "userId" = $1`, [id]).catch(() => {})
+    // sessions first, then the user row itself
+    const del = await q(`DELETE FROM "User" WHERE "id" = $1`, [id]).catch((e) => {
+      console.log(`  direct user delete failed for @${u.username}: ${e.message} — trying ledger cleanup`)
+      return null
+    })
+    if (del === null) {
+      await q(`DELETE FROM "AccountLedger" WHERE "userId" = $1 AND kind <> 'DELETED'`, [id]).catch(() => {})
+      await q(`DELETE FROM "User" WHERE "id" = $1`, [id]).catch((e) =>
+        console.log(`  STILL FAILED @${u.username}: ${e.message}`),
+      )
+    }
+    console.log(`  purged @${u.username ?? '(no-username)'} (${u.id})`)
+  }
+
+  // Team purge: teams whose entire roster is gone
+  const teams = (await q(`SELECT t."id", t."slug" FROM "Team" t`)).rows
+  for (const t of teams) {
+    const members = (await q(`SELECT count(*)::int AS n FROM "TeamMember" WHERE "teamId" = $1`, [t.id])).rows[0].n
+    if (members === 0) {
+      await q(`DELETE FROM "TeamMessage" WHERE "teamId" = $1`, [t.id]).catch(() => {})
+      await q(`DELETE FROM "TeamConversationMember" WHERE "teamConversationId" IN (SELECT id FROM "TeamConversation" WHERE "teamId" = $1)`, [t.id]).catch(() => {})
+      await q(`DELETE FROM "TeamConversation" WHERE "teamId" = $1`, [t.id]).catch(() => {})
+      await q(`DELETE FROM "TeamAudit" WHERE "teamId" = $1`, [t.id]).catch(() => {})
+      await q(`DELETE FROM "TeamSession" WHERE "teamId" = $1`, [t.id]).catch(() => {})
+      await q(`DELETE FROM "Team" WHERE "id" = $1`, [t.id]).catch(() => {})
+      console.log(`  purged empty team ${t.slug ?? t.id}`)
+    }
+  }
+
+  const sizeAfter = (await q(`SELECT pg_size_pretty(pg_database_size(current_database())) AS s`)).rows[0].s
+  console.log('\n── AFTER ──')
+  console.log('users:', await tableCount('User'), 'conversations:', await tableCount('Conversation'),
+    'messages:', await tableCount('Message'), 'sessions:', await tableCount('Session'),
+    'ledger:', await tableCount('AccountLedger'), 'teams:', await tableCount('Team'))
+  console.log(`DB size: ${sizeAfter}`)
+} catch (e) {
+  console.error('PURGE FAILED:', e.message)
+  process.exit(1)
+} finally {
+  await client.end().catch(() => {})
+}

@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
@@ -49,6 +51,58 @@ public class UcxpCallBridge {
     private MediaPlayer ringPlayer;
     /** Repeating ring vibration — same lifecycle as the ring loop. */
     private Vibrator ringVibrator;
+    /** Call audio focus — makes a UCXP call behave like a native call:
+     *  other apps' music pauses, the mic switches to the voice-call path
+     *  (MODE_IN_COMMUNICATION) and volume keys control call volume. */
+    private AudioManager audioManager;
+    private Object audioFocusRequest; // AudioFocusRequest on API 26+, null legacy path
+
+    // ── call audio focus (voice-communication path) ─────────────
+
+    @SuppressWarnings("deprecation")
+    private void requestCallAudioFocus() {
+        try {
+            if (audioManager == null) {
+                audioManager = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+            }
+            if (audioManager == null) return;
+            // MODE_IN_COMMUNICATION: routes the mic through the voice-call
+            // hardware path — the same mode WhatsApp/Duo use for calls.
+            audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            audioManager.setSpeakerphoneOn(false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(new AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build())
+                        .setOnAudioFocusChangeListener(focusChange -> { /* best-effort: the WebView keeps playing regardless */ })
+                        .build();
+                audioFocusRequest = req;
+                audioManager.requestAudioFocus(req);
+            } else {
+                audioManager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN);
+            }
+        } catch (Exception ignore) {
+            // never break the web call flow
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void abandonCallAudioFocus() {
+        try {
+            if (audioManager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest instanceof AudioFocusRequest) {
+                audioManager.abandonAudioFocusRequest((AudioFocusRequest) audioFocusRequest);
+            } else {
+                audioManager.abandonAudioFocus(null);
+            }
+            audioManager.setMode(AudioManager.MODE_NORMAL);
+            audioFocusRequest = null;
+        } catch (Exception ignore) {
+            // never break the web call flow
+        }
+    }
 
     public UcxpCallBridge(MainActivity activity) {
         this.activity = activity;
@@ -221,6 +275,7 @@ public class UcxpCallBridge {
     public void callStarted() {
         try {
             stopRing(); // answered — silence the incoming ring
+            requestCallAudioFocus(); // native call audio path (music pauses, voice mic)
             activity.runOnUiThread(() -> activity.keepScreenAwake(true));
             ensureChannels(activity);
             Intent svc = new Intent(activity, CallKeepService.class);
@@ -240,6 +295,7 @@ public class UcxpCallBridge {
     public void callEnded() {
         try {
             stopRing(); // declined / missed / caller gave up
+            abandonCallAudioFocus(); // release the voice path back to the system
             activity.runOnUiThread(() -> activity.keepScreenAwake(false));
             NotificationManagerCompat.from(activity).cancel(CALL_NOTIFICATION_ID);
             try {
