@@ -3,7 +3,7 @@
 // must restore everything from db/accounts/*.json + db/messages/*.json +
 // db/groups/*.json.
 import { PrismaClient } from '@prisma/client'
-const p = new PrismaClient({ datasources: { db: { url: 'file:/home/z/my-project/db/custom.db' } } })
+const p = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL ?? 'file:/home/z/my-project/db/custom.db' } } })
 const target = process.argv[2]
 
 ;(async () => {

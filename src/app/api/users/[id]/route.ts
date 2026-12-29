@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { HttpError, requireUser, toPublicUser, errorResponse } from '@/lib/auth'
+import { HttpError, requireUser, toPublicUser, errorResponse, USER_PUBLIC_SELECT } from '@/lib/auth'
 import { MutualGroupDTO, PublicUser } from '@/lib/contracts'
 import { db } from '@/lib/db'
 
@@ -10,7 +10,9 @@ export async function GET(
   try {
     const me = await requireUser(req)
     const { id } = await params
-    const user = await db.user.findUnique({ where: { id } })
+    // AUD-PERF MEDIUM: full row (vault/backup blobs) → public select; the
+    // profile DTO reads exactly the toPublicUser columns.
+    const user = await db.user.findUnique({ where: { id }, select: USER_PUBLIC_SELECT })
     if (!user) throw new HttpError(404, 'USER NOT FOUND')
 
     // MUTUAL GROUPS — GROUP conversations where BOTH the requester and

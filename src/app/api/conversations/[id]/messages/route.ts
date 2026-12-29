@@ -13,11 +13,12 @@ import {
   MessageKind,
   SendMessageBody,
 } from '@/lib/contracts'
+import { MESSAGE_WITH_RELS_INCLUDE } from '@/lib/serial-selects'
 import { syncConversationFiles } from '@/lib/entity-store'
 import { pushNewMessage } from '@/lib/push'
 import { messageSendDenied } from '@/lib/privacy-server'
 
-type MessageWithRels = Prisma.MessageGetPayload<{ include: { sender: true; media: true } }>
+type MessageWithRels = Prisma.MessageGetPayload<{ include: typeof MESSAGE_WITH_RELS_INCLUDE }>
 
 const MESSAGE_KINDS: MessageKind[] = [
   'TEXT', 'IMAGE', 'FILE', 'REACTION',
@@ -171,7 +172,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
-      include: { sender: true, media: true },
+      include: MESSAGE_WITH_RELS_INCLUDE,
     })
     rows.reverse() // createdAt ASC for the client
 
@@ -301,7 +302,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         iv: body.iv,
         createdAt: { gte: new Date(Date.now() - 10 * 60_000) },
       },
-      include: { sender: true, media: true },
+      include: MESSAGE_WITH_RELS_INCLUDE,
       orderBy: { createdAt: 'desc' },
     })
     if (replay) return NextResponse.json({ message: toMessageDTO(replay), duplicate: true })
@@ -319,7 +320,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         ttlSeconds,
         expiresAt,
       },
-      include: { sender: true, media: true },
+      include: MESSAGE_WITH_RELS_INCLUDE,
     })
 
     // Metadata-grade envelopes (REACTION / VOTE / SIGNAL) never bump the
@@ -330,7 +331,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     // ENTITY-STORE mirror — GROUP → group file; DIRECT → both mailbox files.
-    await syncConversationFiles(id)
+    // AUD-PERF HIGH: this used to be AWAITED inside the send request. The
+    // DIRECT path re-fetches ALL the sender's conversations × last-500
+    // messages (with ciphertext) and rewrites both mailbox JSONC files
+    // synchronously — 100ms-2s of added latency on EVERY single message.
+    // The mirror exists only for disaster recovery; it is best-effort by
+    // design (its own errors are caught internally), so it now runs
+    // detached: the response no longer waits for disk writes.
+    void syncConversationFiles(id)
 
     // ── LOCK-SCREEN PUSH (fire-and-forget, never blocks the response) ──
     // Metadata-only fanout (sender name + conversation name — NEVER

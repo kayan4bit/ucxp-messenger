@@ -455,13 +455,20 @@ export async function reconcileAccounts(): Promise<DurabilityReport> {
   }
   try {
     // 1) Ledger replay — one entry per userId (latest REGISTER/RESTORED/SYNC wins).
+    // AUD-PERF HIGH: boot used to load the ENTIRE ledger (every row incl.
+    // its snapshot payload blob) and the ENTIRE User table (full rows incl.
+    // vault/avatar blobs) BEFORE the server could serve its first request.
+    // Only (userId, kind) of the latest entry per user is needed to decide
+    // who is missing, and only the MISSING users' payloads are ever parsed.
+    // The slim scan moves a few bytes per ledger row; payloads load lazily.
     const ledgerUsers = await db.accountLedger.findMany({
       orderBy: { createdAt: 'asc' },
+      select: { userId: true, kind: true },
     })
     const latestByUser = new Map<string, (typeof ledgerUsers)[number]>()
     for (const e of ledgerUsers) latestByUser.set(e.userId, e)
 
-    const liveUsers = await db.user.findMany()
+    const liveUsers = await db.user.findMany({ select: { id: true } })
     const liveIds = new Set(liveUsers.map((u) => u.id))
     report.checkedUsers = liveIds.size
 
@@ -471,7 +478,13 @@ export async function reconcileAccounts(): Promise<DurabilityReport> {
         continue // test artifact tombstoned — never resurrect
       }
       if (!liveIds.has(userId)) {
-        const snap = JSON.parse(latest.payload) as AccountSnapshot
+        const fullRow = await db.accountLedger.findFirst({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
+          select: { payload: true },
+        })
+        if (!fullRow) continue
+        const snap = JSON.parse(fullRow.payload) as AccountSnapshot
         if (!validSnapshot(snap)) continue
         await restoreFromSnapshot(snap)
         report.restoredFromLedger.push(userId)

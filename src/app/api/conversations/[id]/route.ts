@@ -13,7 +13,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { rmSync } from 'fs'
 import { db } from '@/lib/db'
-import { requireUser, HttpError, errorResponse, toPublicUser, logSecurityEvent, validateAvatarDataUrl, assertBoundedBody } from '@/lib/auth'
+import { requireUser, HttpError, errorResponse, toPublicUser, logSecurityEvent, validateAvatarDataUrl, assertBoundedBody, USER_PUBLIC_SELECT } from '@/lib/auth'
 import {
   ConversationDTO,
   ConversationType,
@@ -22,12 +22,23 @@ import {
   MessageDTO,
   MessageKind,
 } from '@/lib/contracts'
+import { MESSAGE_WITH_RELS_INCLUDE } from '@/lib/serial-selects'
 import { writeGroupFile, purgeGroupFile } from '@/lib/entity-store'
 
-type MessageWithRels = Prisma.MessageGetPayload<{ include: { sender: true; media: true } }>
-type ConversationWithRels = Prisma.ConversationGetPayload<{
-  include: { members: { include: { user: true } }; messages: { include: { sender: true; media: true } } }
-}>
+type MessageWithRels = Prisma.MessageGetPayload<{ include: typeof MESSAGE_WITH_RELS_INCLUDE }>
+// AUD-PERF: members serialize through toPublicUser — select the public
+// columns instead of full User rows (vault/backup blobs never needed here).
+type ConversationWithRels = Prisma.ConversationGetPayload<{ include: typeof CONV_DETAIL_INCLUDE }>
+
+const CONV_DETAIL_INCLUDE = {
+  members: { select: { userId: true, role: true, lastReadAt: true, user: { select: USER_PUBLIC_SELECT } }, orderBy: { joinedAt: 'asc' as const } },
+  messages: {
+    where: { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    include: MESSAGE_WITH_RELS_INCLUDE,
+  },
+} satisfies Prisma.ConversationInclude
 
 function parseJwk(raw: string): ErJWK {
   try {
@@ -174,15 +185,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const conv = await db.conversation.findUnique({
       where: { id },
-      include: {
-        members: { include: { user: true }, orderBy: { joinedAt: 'asc' as const } },
-        messages: {
-          where: { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          include: { sender: true, media: true },
-        },
-      },
+      include: CONV_DETAIL_INCLUDE,
     })
     if (!conv) throw new HttpError(404, 'CONVERSATION NOT FOUND')
 

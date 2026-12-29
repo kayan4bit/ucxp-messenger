@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { rmSync } from 'fs'
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
-import { requireUser, HttpError, errorResponse, toPublicUser, validateAvatarDataUrl, assertBoundedBody, checkRate, randomToken } from '@/lib/auth'
+import { requireUser, HttpError, errorResponse, toPublicUser, validateAvatarDataUrl, assertBoundedBody, checkRate, randomToken, USER_PUBLIC_SELECT } from '@/lib/auth'
 import {
   ConversationDTO,
   ConversationType,
@@ -19,11 +19,28 @@ import {
 } from '@/lib/contracts'
 import { writeGroupFile, writeMailboxFile } from '@/lib/entity-store'
 import { isBlockedPair, getOrCreatePrivacy, audienceAllows } from '@/lib/privacy-server'
+import { MESSAGE_WITH_RELS_INCLUDE, MEDIA_META_SELECT, SENDER_SELECT } from '@/lib/serial-selects'
 
-type MessageWithRels = Prisma.MessageGetPayload<{ include: { sender: true; media: true } }>
-type ConversationWithRels = Prisma.ConversationGetPayload<{
-  include: { members: { include: { user: true } }; messages: { include: { sender: true; media: true } } }
-}>
+type MessageWithRels = Prisma.MessageGetPayload<{ include: typeof MESSAGE_WITH_RELS_INCLUDE }>
+type ConversationWithRels = Prisma.ConversationGetPayload<{ include: typeof CONV_LIST_INCLUDE }>
+
+const MEMBER_WITH_USER_SELECT = {
+  id: true,
+  userId: true,
+  role: true,
+  lastReadAt: true,
+  user: { select: USER_PUBLIC_SELECT },
+} satisfies Prisma.ConversationMemberSelect
+
+const CONV_LIST_INCLUDE = {
+  members: { select: MEMBER_WITH_USER_SELECT },
+  messages: {
+    where: { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    include: MESSAGE_WITH_RELS_INCLUDE,
+  },
+} satisfies Prisma.ConversationInclude
 
 function parseJwk(raw: string): ErJWK {
   try {
@@ -93,21 +110,28 @@ async function loadConversationAggregates(
   ])
   const lastRead = new Map(members.map((m) => [m.conversationId, m.lastReadAt]))
   const now = new Date()
-  await Promise.all(
-    ids.map(async (conversationId) => {
-      const since = lastRead.get(conversationId)
-      if (!since) return
-      const count = await db.message.count({
-        where: {
-          conversationId,
-          senderId: { not: meId },
-          createdAt: { gt: since },
-          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-        },
-      })
-      if (count > 0) unread.set(conversationId, count)
-    }),
-  )
+  // AUD-PERF HIGH — the unread counts used to run ONE message.count PER
+  // conversation (≤500 round trips per list poll, saturating the pool).
+  // One groupBy computes them all in a single indexed query; the
+  // per-conversation `since` is folded in as a per-row maximum filter
+  // (unread = messages newer than the member's lastReadAt).
+  const sinceRows = lastRead
+  if (sinceRows.size > 0) {
+    const orClauses = [...sinceRows.entries()].map(([conversationId, since]) => ({
+      conversationId,
+      senderId: { not: meId },
+      createdAt: { gt: since },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    }))
+    const grouped = await db.message.groupBy({
+      by: ['conversationId'],
+      _count: { conversationId: true },
+      where: { OR: orClauses },
+    })
+    for (const g of grouped) {
+      if (g._count.conversationId > 0) unread.set(g.conversationId, g._count.conversationId)
+    }
+  }
   for (const k of keyRows) {
     const list = keys.get(k.conversationId) ?? []
     list.push({ forUserId: k.forUserId, keyVersion: k.keyVersion })
@@ -243,15 +267,10 @@ export async function GET(req: NextRequest) {
       // incl. ≤400KB avatar data-URLs) on EVERY list poll. 500 conversations
       // covers every real account; the UI paginates naturally by recency.
       take: 500,
-      include: {
-        members: { include: { user: true } },
-        messages: {
-          where: { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          include: { sender: true, media: true },
-        },
-      },
+      // AUD-PERF: members select public columns only (no vault/backup blobs),
+      // last-message sender is the 6-field shape, media carries metadata
+      // without the ciphertext.
+      include: CONV_LIST_INCLUDE,
     })
 
     const aggregates = await loadConversationAggregates(
@@ -325,15 +344,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const fullInclude = {
-      members: { include: { user: true } },
-      messages: {
-        where: { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-        orderBy: { createdAt: 'desc' },
-        take: 1,
-        include: { sender: true, media: true },
-      },
-    } satisfies Prisma.ConversationInclude
+    const fullInclude = CONV_LIST_INCLUDE
 
     if (type === 'DIRECT') {
       const otherId = otherIds[0]

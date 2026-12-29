@@ -119,10 +119,12 @@ export async function applyViewerPrivacy(
  * Batch variant for directory listings: loads privacy rows and
  * contacts in bulk, then strips per-user. Avoids N+1 queries.
  */
-export async function applyViewerPrivacyBatch(
+export async function applyViewerPrivacyBatch<
+  T extends { id: string; avatar: string | null; lastSeenAt: Date | null },
+>(
   viewerId: string | null | undefined,
-  users: User[],
-): Promise<User[]> {
+  users: T[],
+): Promise<T[]> {
   if (users.length === 0) return users
   const ids = users.map((u) => u.id)
   if (viewerId && ids.includes(viewerId)) {
@@ -154,7 +156,7 @@ export async function applyViewerPrivacyBatch(
  * Directory-search filter: hide accounts that opted out of search
  * or that have a block relationship with the searcher.
  */
-export async function filterSearchable(viewerId: string, users: User[]): Promise<User[]> {
+export async function filterSearchable<T extends { id: string }>(viewerId: string, users: T[]): Promise<T[]> {
   if (users.length === 0) return users
   const ids = users.map((u) => u.id).filter((id) => id !== viewerId)
   const [hidden, blocks] = await Promise.all([

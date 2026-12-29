@@ -146,12 +146,23 @@ export interface MutualGroupDTO {
 }
 
 /** Auth / me response. `vault` enables SSSS-style key restore on new devices.
- *  `sessionToken` lets the client authenticate to the realtime mini-service (socket.io). */
+ *  `sessionToken` lets the client authenticate to the realtime mini-service (socket.io).
+ *  TOTP LOGIN STAGE 1: when the account has 2FA enabled the login route answers
+ *  200 { totpRequired: true, loginToken } — no user, no session yet. The client
+ *  must exchange the 120-second single-use loginToken + a valid authenticator
+ *  code at /api/auth/totp (action verify-login) to receive the real AuthPayload. */
 export interface AuthPayload {
   user: PublicUser & { settings: UserSettings }
   vault: { blob: string; salt: string } | null
   sessionToken?: string
+  totpRequired?: boolean
+  loginToken?: string
 }
+
+/** TOTP LOGIN STAGE 1 response shape — { totpRequired: true, loginToken }
+ *  with NO user/session yet. api.login returns this union; the store
+ *  branches on `totpRequired` before any `user` access. */
+export type LoginResponse = AuthPayload | { totpRequired: true; loginToken: string }
 
 export interface SessionDTO {
   id: string

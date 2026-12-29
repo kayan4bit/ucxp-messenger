@@ -124,6 +124,31 @@ const AUTH_TIMEOUT_MS = 25_000 // complete 'erk:auth' within 25s or get dropped
 // never ran. Re-verification is now time-bounded, so a removal the app failed
 // to announce still lands within this window.
 const MEMBERSHIP_TTL_MS = Number(process.env.UCXP_MEMBERSHIP_TTL_MS || 20_000)
+// AUD-PERF MEDIUM: the per-socket SWEEP used to rerun at TTL+2s (≈22s), so
+// 1,000 sockets hammered /api/socket-auth ~45×/sec continuously. The sweep
+// only has to pick up NEW conversations and evict revoked ones — both
+// tolerate a couple of minutes of latency (the fast-path TTL above still
+// gates the SEND-side membership checks, which is where the 20s matters).
+const SWEEP_INTERVAL_MS = Number(process.env.UCXP_SWEEP_INTERVAL_MS || 120_000)
+
+// AUD-PERF MEDIUM — per-user roster of conversation rooms the relay has
+// actually JOINED their sockets to (auth-time roster + sweep diff). The
+// message fan-out used to emit to BOTH `conv:<id>` AND `user:<id>` for every
+// member — every online member received each envelope TWICE and the client
+// deduped it on the wire. When the recipient's roster already contains the
+// conversation (the steady state), the user-room emission is skipped; the
+// `user:<id>` room is only used for conversations created AFTER the
+// recipient's last membership refresh (roster miss). Kicked members keep
+// their stale roster entry — which correctly stops their fan-out too.
+const onlineConvRoster = new Map<string, Set<string>>()
+function rosterOf(userId: string): Set<string> {
+  let s = onlineConvRoster.get(userId)
+  if (!s) {
+    s = new Set()
+    onlineConvRoster.set(userId, s)
+  }
+  return s
+}
 
 // ── LIVE USER COUNTER push (relay → app) ─────────────────
 // engine.io owns this port with path '/' (plain HTTP cannot be served
@@ -471,6 +496,8 @@ io.on('connection', (socket: Socket) => {
       const fresh = new Set(data.conversationIds)
       for (const conversationId of fresh) {
         if (!user.conversationIds.includes(conversationId)) socket.join(`conv:${conversationId}`)
+        // AUD-PERF: keep the per-user roster in sync with joined rooms.
+        rosterOf(user.userId).add(conversationId)
       }
       for (const conversationId of user.conversationIds) {
         if (!fresh.has(conversationId)) socket.leave(`conv:${conversationId}`)
@@ -514,7 +541,7 @@ io.on('connection', (socket: Socket) => {
       void refreshMembership().then((u) => {
         if (u) lastMembershipAt = Date.now()
       })
-    }, MEMBERSHIP_TTL_MS + 2_000)
+    }, SWEEP_INTERVAL_MS)
   }
 
   /** Authenticated AND a member of the conversation (auto-refreshes stale membership). */
@@ -596,6 +623,9 @@ io.on('connection', (socket: Socket) => {
         for (const conversationId of data.conversationIds) {
           socket.join(`conv:${conversationId}`)
         }
+        // AUD-PERF: remember which conv rooms this user's sockets sit in so
+        // the message fan-out can skip redundant user-room emissions.
+        for (const conversationId of data.conversationIds) rosterOf(data.userId).add(conversationId)
 
         const firstSocketForUser = !presence.has(data.userId)
         const sockets = presence.get(data.userId) ?? new Set<string>()
@@ -726,12 +756,17 @@ io.on('connection', (socket: Socket) => {
           message,
         })
 
-        // Fan out to member user rooms so members who have not yet joined
-        // the conv room (e.g. conversation created seconds ago) still learn
-        // about the message and refresh their conversation list.
+        // Fan out to member user rooms ONLY for members whose sockets have
+        // NOT already joined the conv room (AUD-PERF: the old unconditional
+        // fan-out delivered every message twice to every online member).
+        // Roster miss = conversation created after the recipient's last
+        // membership refresh (or the recipient is offline — emission to an
+        // absent room is a no-op). Kicked members keep a stale roster entry,
+        // which correctly stops their delivery here as well.
         const memberIds = user.members[okConv] ?? []
         for (const memberId of memberIds) {
           if (memberId === user.userId) continue
+          if (rosterOf(memberId).has(okConv)) continue
           io.to(`user:${memberId}`).emit('erk:message:new', {
             conversationId: okConv,
             message,

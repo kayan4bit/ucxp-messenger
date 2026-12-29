@@ -28,28 +28,59 @@ import {
   type ReactNode,
 } from 'react'
 import { en } from './dicts/en'
-import { nl } from './dicts/nl'
-import { de } from './dicts/de'
-import { tr } from './dicts/tr'
-import { ar } from './dicts/ar'
-import { ru } from './dicts/ru'
-import { fr } from './dicts/fr'
-import { es } from './dicts/es'
-import { pt } from './dicts/pt'
-import { it } from './dicts/it'
-import { pl } from './dicts/pl'
-import { uk } from './dicts/uk'
-import { hi } from './dicts/hi'
-import { zh } from './dicts/zh'
-import { ja } from './dicts/ja'
-import { ko } from './dicts/ko'
-import { id } from './dicts/id'
-import { vi } from './dicts/vi'
-import { sw } from './dicts/sw'
-import { he } from './dicts/he'
-import { fa } from './dicts/fa'
-import { ur } from './dicts/ur'
 import type { Dict } from './dicts/en'
+
+// ── AUD-PERF: lazy dictionaries ──────────────────────────────
+// All 22 locale dicts used to be STATICALLY imported (~1MB of TS source),
+// so every route — /chat, /signin, marketing — shipped every language on
+// every first load (~150-250KB gz). 'en' stays static (it is the fallback
+// every lookup needs synchronously); the other 21 load on demand when a
+// non-English preference is adopted. Until a dict lands, t() falls back to
+// English (the existing fallback chain), then the provider re-renders once
+// the dictionary arrives.
+const DICT_LOADERS: Record<Exclude<Lang, 'en'>, () => Promise<{ [k: string]: string }>> = {
+  nl: () => import('./dicts/nl').then((m) => m.nl),
+  de: () => import('./dicts/de').then((m) => m.de),
+  tr: () => import('./dicts/tr').then((m) => m.tr),
+  ar: () => import('./dicts/ar').then((m) => m.ar),
+  ru: () => import('./dicts/ru').then((m) => m.ru),
+  fr: () => import('./dicts/fr').then((m) => m.fr),
+  es: () => import('./dicts/es').then((m) => m.es),
+  pt: () => import('./dicts/pt').then((m) => m.pt),
+  it: () => import('./dicts/it').then((m) => m.it),
+  pl: () => import('./dicts/pl').then((m) => m.pl),
+  uk: () => import('./dicts/uk').then((m) => m.uk),
+  hi: () => import('./dicts/hi').then((m) => m.hi),
+  zh: () => import('./dicts/zh').then((m) => m.zh),
+  ja: () => import('./dicts/ja').then((m) => m.ja),
+  ko: () => import('./dicts/ko').then((m) => m.ko),
+  id: () => import('./dicts/id').then((m) => m.id),
+  vi: () => import('./dicts/vi').then((m) => m.vi),
+  sw: () => import('./dicts/sw').then((m) => m.sw),
+  he: () => import('./dicts/he').then((m) => m.he),
+  fa: () => import('./dicts/fa').then((m) => m.fa),
+  ur: () => import('./dicts/ur').then((m) => m.ur),
+}
+
+const dictLoadedListeners = new Set<() => void>()
+const pendingDicts = new Map<Lang, Promise<void>>()
+
+/** Kick the (single-flight) dynamic load for a non-English language. */
+function ensureDict(lang: Lang): Promise<void> {
+  if (lang === 'en') return Promise.resolve()
+  const pending = pendingDicts.get(lang)
+  if (pending) return pending
+  const p = DICT_LOADERS[lang as Exclude<Lang, 'en'>]()
+    .then((dict) => {
+      LOOKUPS[lang] = { ...dict } as Record<string, string>
+      for (const fn of dictLoadedListeners) fn()
+    })
+    .catch(() => {
+      /* load failed — English fallback stays active for this session */
+    })
+  pendingDicts.set(lang, p)
+  return p
+}
 
 export type Lang =
   | 'en' | 'nl' | 'de' | 'tr' | 'ar' | 'ru'
@@ -65,7 +96,7 @@ export type Lang =
 //   3. create src/lib/i18n/dicts/<code>.ts typed as Dict (the
 //      Dict type makes TypeScript fail the build until every key
 //      of the English source dictionary is present),
-//   4. register the dict in DICTS/LOOKUPS below,
+//   4. register the dict loader in DICT_LOADERS below,
 //   5. add a settings.<code> native-name key to every dictionary.
 export const LANGUAGES: { code: Lang; label: string; native: string; dir: 'ltr' | 'rtl' }[] = [
   { code: 'en', label: 'English', native: 'English', dir: 'ltr' },
@@ -96,41 +127,32 @@ const STORAGE_KEY = 'ucxp.lang'
 /** Fired on window by setLangPref; detail = { lang: Lang }. */
 const LANG_EVENT = 'ucxp:lang'
 
-const DICTS: Record<Lang, Partial<Dict>> = {
-  en, nl, de, tr, ar, ru,
-  fr, es, pt, it, pl, uk, hi, zh,
-  ja, ko, id, vi, sw, he, fa, ur,
-}
-
-// t() is fully dynamic (string keys), so lookups go through plain
-// string-indexed records. The typed dicts above remain the
-// compile-time contract; these are just runtime views of them.
-// New languages are PARTIAL dictionaries (high-traffic keys translated,
-// the rest falls back to English at lookup time).
 const EN_LOOKUP: Record<string, string> = { ...en }
+// Non-English lookups start EMPTY and fill when the lazy dict lands —
+// t() falls back to English in the meantime.
 const LOOKUPS: Record<Lang, Record<string, string>> = {
   en: EN_LOOKUP,
-  nl: { ...nl },
-  de: { ...de },
-  tr: { ...tr },
-  ar: { ...ar },
-  ru: { ...ru },
-  fr: { ...fr },
-  es: { ...es },
-  pt: { ...pt },
-  it: { ...it },
-  pl: { ...pl },
-  uk: { ...uk },
-  hi: { ...hi },
-  zh: { ...zh },
-  ja: { ...ja },
-  ko: { ...ko },
-  id: { ...id },
-  vi: { ...vi },
-  sw: { ...sw },
-  he: { ...he },
-  fa: { ...fa },
-  ur: { ...ur },
+  nl: {},
+  de: {},
+  tr: {},
+  ar: {},
+  ru: {},
+  fr: {},
+  es: {},
+  pt: {},
+  it: {},
+  pl: {},
+  uk: {},
+  hi: {},
+  zh: {},
+  ja: {},
+  ko: {},
+  id: {},
+  vi: {},
+  sw: {},
+  he: {},
+  fa: {},
+  ur: {},
 }
 
 function isLang(value: unknown): value is Lang {
@@ -215,6 +237,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // REQUIRED default: 'en' — the stored preference is adopted after
   // mount (microtask) so SSR markup and first client render match.
   const [lang, setLangState] = useState<Lang>('en')
+  // Bumped when a lazy dictionary lands so translated UI replaces the
+  // English fallback without a language re-select.
+  const [dictVersion, setDictVersion] = useState(0)
 
   // Adopt the persisted preference (microtask, post-hydration).
   useEffect(() => {
@@ -225,10 +250,24 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       if (stored) {
         currentLang = stored
         setLangState(stored)
+        void ensureDict(stored)
       }
     })
     return () => {
       cancelled = true
+    }
+  }, [])
+
+  // Load the dictionary whenever the active language changes, and
+  // re-render when ANY dictionary finishes loading.
+  useEffect(() => {
+    if (lang !== 'en') void ensureDict(lang)
+  }, [lang])
+  useEffect(() => {
+    const onLoad = () => setDictVersion((v) => v + 1)
+    dictLoadedListeners.add(onLoad)
+    return () => {
+      dictLoadedListeners.delete(onLoad)
     }
   }, [])
 
@@ -262,7 +301,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       dir,
       isRTL: dir === 'rtl',
     }
-  }, [lang, setLang])
+    // dictVersion is a render trigger only — a dict landing means newly
+    // available translations, so the t() closure must be rebuilt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang, setLang, dictVersion])
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }

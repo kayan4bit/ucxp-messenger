@@ -190,9 +190,10 @@ await step('ISA-006 rotation stores PQ ciphertext', async () => has(rotateFn, 'p
 await step('ISA-008 PUT /api/key-backup applies the same governor gate', async () =>
   has(rotateFn, 'governanceByConv') && has(rotateFn, '> maxVersion && !isGovernor) continue') && has(rotateFn, 'wk.forUserId !== me.id && !isGovernor'))
 
+// key-shield.tsx was deleted with the dead ucxp UI tree (2026-12-30 purge) —
+// the live invariant home is shell/security.tsx.
 const secTsx = read('src/components/shell/security.tsx')
-const shieldTsx = read('src/components/ucxp/key-shield.tsx')
-for (const [label, src] of [['security.tsx', secTsx], ['key-shield.tsx', shieldTsx]]) {
+for (const [label, src] of [['security.tsx', secTsx]]) {
   await step(`F1 rotation self-wrap uses the FRESH public key (${label})`, async () =>
     has(src, '? fresh.identityPubJwk') && has(src, 'isGovernor') && has(src, 'e2ee.wrapKeyFor(entry.keyB64, fresh.identityPrivJwk, fresh.identityPubJwk, conv.id, pq.pub)'))
   await step(`F6 rotation version comes from fresh server keys (${label})`, async () =>
@@ -306,7 +307,8 @@ await step('legacy media fallback present in loadMediaUrl', async () => {
   return has(fn, 'e2ee.deriveMediaKey(vault.identityPrivJwk, peer.publicIdentityKey, conv.id)')
 })
 
-const reprovLogin = sliceFn(store, "if (!payload.vault) {", 2200)
+// The re-provision block moved into the module-level finishLogin helper (2026-12-30).
+const reprovLogin = sliceFn(store, "async function finishLogin(", 2600)
 await step('login reprovision sends password + PQ public key and keeps PQ in vault', async () =>
   has(reprovLogin, 'pqGenerate()') && has(reprovLogin, 'password,') && has(reprovLogin, 'pqPublicKey: pq.pub') && has(reprovLogin, 'pqPriv: pq.priv'))
 

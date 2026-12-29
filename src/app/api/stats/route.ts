@@ -17,6 +17,12 @@ import { assertDatabaseConfigured, db } from '@/lib/db'
 // ─────────────────────────────────────────────────────────────
 
 const PRESENCE_TTL_MS = 2 * 60 * 1000
+// AUD-PERF: the landing page polls this endpoint every 30s per visitor and
+// `user.count({ status: 'ACTIVE' })` had no supporting index — a table scan
+// per request. A 30s in-process cache serves the marketing traffic from
+// memory; the count is a live-counter display, 30s staleness is invisible.
+const REGISTERED_CACHE_MS = 30 * 1000
+const g2 = globalThis as unknown as { ucxRegisteredCount?: number; ucxRegisteredAt?: number }
 
 export async function GET(req: NextRequest) {
   try {
@@ -33,7 +39,16 @@ export async function GET(req: NextRequest) {
     // arithmetic — `registered` already counts only ACTIVE accounts, so
     // subtracting the (disjoint) BANNED count could never change anything.
     // Return the documented contract directly and skip the extra query.
-    const registered = await db.user.count({ where: { status: 'ACTIVE' } })
+    let registered = g2.ucxRegisteredCount
+    if (
+      typeof registered !== 'number' ||
+      !g2.ucxRegisteredAt ||
+      Date.now() - g2.ucxRegisteredAt > REGISTERED_CACHE_MS
+    ) {
+      registered = await db.user.count({ where: { status: 'ACTIVE' } })
+      g2.ucxRegisteredCount = registered
+      g2.ucxRegisteredAt = Date.now()
+    }
     const g = globalThis as unknown as { ucxOnlineCount?: number; ucxOnlineAt?: number }
     const fresh = g.ucxOnlineAt && Date.now() - g.ucxOnlineAt < PRESENCE_TTL_MS
     const online = fresh ? (g.ucxOnlineCount ?? 0) : 0

@@ -8,6 +8,9 @@ import {
   validateAvatarDataUrl,
   assertBoundedBody,
   checkRate,
+  isOwnerUsername,
+  logSecurityEvent,
+  USER_PUBLIC_SELECT,
 } from '@/lib/auth'
 import {
   ProfilePatchBody,
@@ -125,6 +128,11 @@ export async function GET(req: NextRequest) {
       where: { id: { not: me.id } },
       orderBy: { createdAt: 'desc' },
       take: PAGE * 2,
+      // AUD-PERF MEDIUM: the default directory listing pulled FULL User rows
+      // (vaultBlob, keyBackupBlob, recoveryWrapBlob, duress hashes…) for 100
+      // strangers, then threw all of it away in toPublicUser. The public
+      // select is the same 14 small columns the search branch already uses.
+      select: USER_PUBLIC_SELECT,
     })
     // ── PRIVACY: same gates for the default (no-query) listing.
     const visible = await filterSearchable(me.id, latest)
@@ -202,10 +210,23 @@ export async function PATCH(req: NextRequest) {
       if (handle.startsWith('@')) handle = handle.slice(1)
       if (handle === '') throw new HttpError(400, 'USERNAME CANNOT BE EMPTY')
       if (!USERNAME_RE.test(handle)) throw new HttpError(400, 'INVALID USERNAME (3..24: a-z 0-9 _)')
-      const clash = await db.user.findFirst({
-        where: { username: handle, id: { not: me.id } },
-      })
-      if (clash) throw new HttpError(409, 'USERNAME TAKEN')
+      // AUD-SEC HIGH — owner-handle reservation: isOwnerUser() gates every
+      // owner surface purely on the username, and the register route already
+      // reserves these handles — but the RENAME path checked only "not taken
+      // by another user". Any authenticated user could rename into a free
+      // owner alias (ucxp / ucxpofficial) and instantly gain the owner
+      // console, unban powers, team purge and ban immunity. Renames are now
+      // under the same reservation, and audited.
+      if (isOwnerUsername(handle) && handle !== me.username) {
+        throw new HttpError(409, 'USERNAME RESERVED')
+      }
+      if (handle !== me.username) {
+        const clash = await db.user.findFirst({
+          where: { username: handle, id: { not: me.id } },
+        })
+        if (clash) throw new HttpError(409, 'USERNAME TAKEN')
+        logSecurityEvent(me.id, 'USERNAME_CHANGED', `→ @${handle}`)
+      }
       data.username = handle
     }
 

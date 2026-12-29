@@ -88,9 +88,15 @@ export async function POST(req: NextRequest) {
     // string is a CPU DoS against the login path (audit 6-a #2).
     if (password.length > 1024) throw new HttpError(400, 'INVALID BODY')
 
-    // Rate limit: 10 attempts per 15 minutes per identifier (brute-force
-    // shield on top of the per-account 5-fail lockdown).
-    if (!checkRate(`login:${identifier}`, 10, 15 * 60 * 1000)) {
+    // Rate limit: 10 attempts per 15 minutes per identifier+IP pair
+    // (brute-force shield on top of the per-account 5-fail lockdown).
+    // AUD-SEC MEDIUM: this bucket used to be keyed by identifier alone, so
+    // ANYONE who knew a username could submit 10 wrong passwords from
+    // anywhere and deny the LEGITIMATE owner sign-in for the window — an
+    // indefinitely renewable sign-in denial. Keying by ip:identifier means
+    // the attacker only poisons their own pair; distributed guessing is
+    // still stopped by the persistent per-account 5-strike lockdown.
+    if (!checkRate(`login:${rateKeyFromRequest(req)}:${identifier}`, 10, 15 * 60 * 1000)) {
       throw new HttpError(429, 'RATE LIMITED')
     }
 

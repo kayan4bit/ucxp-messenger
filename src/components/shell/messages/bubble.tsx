@@ -845,8 +845,16 @@ function bubblePropsEqual(a: MessageBubbleProps, b: MessageBubbleProps) {
     a.mountedAt === b.mountedAt &&
     a.quotedName === b.quotedName &&
     a.quotedPreview === b.quotedPreview &&
-    a.threadMessages === b.threadMessages &&
-    a.threadPlaintext === b.threadPlaintext &&
+    // AUD-PERF HIGH: the bulk thread props feed ONLY the poll-tally
+    // renderer. Their identities change on EVERY message arrival / decrypt
+    // commit, so comparing them here re-rendered ALL ~120 bubbles on every
+    // incoming message. Non-poll bubbles ignore them entirely (their own
+    // pt/reactions/flags above already cover every visual input); poll
+    // bubbles keep the strict identity check so tallies stay live.
+    (a.m.kind === "POLL"
+      ? a.threadMessages === b.threadMessages &&
+        a.threadPlaintext === b.threadPlaintext
+      : true) &&
     a.PollBody === b.PollBody &&
     a.onReply === b.onReply &&
     a.onEdit === b.onEdit &&

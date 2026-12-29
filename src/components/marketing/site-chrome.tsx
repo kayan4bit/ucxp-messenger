@@ -10,7 +10,26 @@ import { ScrollProgress } from '@/components/marketing/scroll-progress'
 
 export function SiteHeader() {
   return (
-    <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-5">
+    /* AUD-DEADUI B3-4: the marketing header used to scroll away on a 700-line
+       page — it is now sticky with a frosted backdrop so the nav is always
+       reachable (z-index above the content, below modals). */
+    <header
+      className="sticky top-0 z-40 w-full border-b backdrop-blur-xl"
+      style={{
+        borderColor: 'rgba(24,35,47,0.06)',
+        background: 'color-mix(in srgb, #ffffff 78%, transparent)',
+      }}
+    >
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-4">
+        <HeaderInner />
+      </div>
+    </header>
+  )
+}
+
+function HeaderInner() {
+  return (
+    <>
       <ScrollProgress />
       <Link href="/" className="group flex items-center gap-2.5" aria-label="UCXP Messenger home">
         <span
@@ -66,7 +85,7 @@ export function SiteHeader() {
           Sign in
         </Link>
       </div>
-    </header>
+    </>
   )
 }
 

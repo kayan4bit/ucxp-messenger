@@ -9,7 +9,7 @@
 
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { ArrowRight, Building2, KeyRound, ShieldCheck, Users } from 'lucide-react'
+import { ArrowRight, Building2, KeyRound, Loader2, ShieldCheck, Users } from 'lucide-react'
 import s from './auth.module.css'
 
 export type AuthKind = 'personal' | 'team'
@@ -199,14 +199,37 @@ export function AuthSubmit({
       type="submit"
       className={`${s.submit} ${kind === 'team' ? s.submitTeam : ''} erk-sheen erk-focus-glow`}
       disabled={busy}
+      aria-busy={busy || undefined}
+      style={busy ? { minWidth: 172 } : undefined}
     >
+      {busy ? <Loader2 className="animate-spin" strokeWidth={2.4} style={{ width: 15, height: 15 }} aria-hidden /> : null}
       {children}
       <ArrowRight strokeWidth={2.2} />
     </button>
   )
 }
 
-export function AuthAlert({ children }: { children: ReactNode }) {
+export function AuthAlert({
+  children,
+  tone = 'error',
+}: {
+  children: ReactNode
+  tone?: 'error' | 'info'
+}) {
+  if (tone === 'info') {
+    return (
+      <p
+        role="status"
+        className={s.alert}
+        style={{
+          background: 'color-mix(in srgb, var(--blue) 10%, transparent)',
+          borderColor: 'color-mix(in srgb, var(--blue) 35%, transparent)',
+        }}
+      >
+        {children}
+      </p>
+    )
+  }
   return (
     <p role="alert" className={s.alert}>
       {children}

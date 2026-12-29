@@ -13,18 +13,17 @@ import {
 import type { User, Session } from '@prisma/client'
 
 // ── Password hashing (scrypt, no external deps) ─────────────
-// scrypt2 (audit S-1): parameter-encoded format `scrypt2$N$r$p$salt$hash`
-// with N=2^15 (OWASP-recommended range). Legacy `scrypt$salt$hash` rows
-// (default params N=2^14) still verify — verification is format-adaptive,
-// so existing passwords keep working and new registrations get the
-// hardened cost automatically.
-const SCRYPT_N = 2 ** 15
+// scrypt2 (audit S-1): parameter-encoded format `scrypt2$N$r$p$salt$hash`.
+// AUD-SEC LOW: N raised 2^15 → 2^17 (OWASP 2024 interactive floor; 2^15 was
+// the 2017-era value). Verification is format-adaptive, so legacy scrypt /
+// scrypt2 rows keep verifying and get lazily upgraded on password change.
+const SCRYPT_N = 2 ** 17
 const SCRYPT_R = 8
 const SCRYPT_P = 1
-/** Bun's OpenSSL caps scrypt memory (~32MB) — N=2^15/r=8 needs 32MB exactly,
- *  so an explicit maxmem is REQUIRED or scryptSync throws MEMORY_LIMIT.
+/** Bun's OpenSSL caps scrypt memory (~32MB) — N=2^17/r=8 needs 128MB, so an
+ *  explicit maxmem is REQUIRED or scryptSync throws MEMORY_LIMIT.
  *  (Caught the hard way by scripts/verify-scrypt2.mjs.) */
-const SCRYPT_MAXMEM = 64 * 1024 * 1024
+const SCRYPT_MAXMEM = 192 * 1024 * 1024
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex')
@@ -47,7 +46,7 @@ export function verifyPassword(password: string, stored: string): boolean {
       const p = Number(parts[3])
       const salt = parts[4]
       const hash = parts[5]
-      if (!Number.isInteger(N) || N < 2 ** 14 || N > 2 ** 15) return false
+      if (!Number.isInteger(N) || N < 2 ** 14 || N > 2 ** 17) return false
       if (!Number.isInteger(r) || r < 1 || r > 8) return false
       if (!Number.isInteger(p) || p < 1 || p > 8) return false
       if (!salt || !hash) return false
@@ -55,7 +54,7 @@ export function verifyPassword(password: string, stored: string): boolean {
         N,
         r,
         p,
-        maxmem: Math.max(64 * 1024 * 1024, (128 * N * r) | 0),
+        maxmem: Math.max(SCRYPT_MAXMEM, (128 * N * r) | 0),
       })
       const expected = Buffer.from(hash, 'hex')
       return candidate.length === expected.length && timingSafeEqual(candidate, expected)
@@ -281,9 +280,19 @@ export async function registerFailedLogin(user: User): Promise<'fail' | 'lockdow
     // verified password reset.
     await db.user.update({
       where: { id: user.id },
-      data: { lockedUntil: new Date(Date.now() + LOCKOUT_MS) },
+      data: {
+        // AUD-SEC MEDIUM — exponential re-lock backoff: a fixed 15-min window
+        // re-armed FOREVER (ISA-014 keeps the counter at/above threshold), so
+        // an attacker could keep a victim permanently unable to sign in at
+        // ~1 request per window. Each further strike past the threshold
+        // doubles the window: 15min → 30min → 1h → 2h → 4h, capped at 24h.
+        lockedUntil: new Date(
+          Date.now() +
+            Math.min(LOCKOUT_MS * 2 ** (count - LOCKOUT_THRESHOLD), 24 * 60 * 60 * 1000),
+        ),
+      },
     })
-    logSecurityEvent(user.id, 'LOCKDOWN', `AUTO-LOCKDOWN: ${LOCKOUT_THRESHOLD} FAILED LOGINS — NEW SIGN-INS DENIED FOR 15 MIN`)
+    logSecurityEvent(user.id, 'LOCKDOWN', `AUTO-LOCKDOWN: ${LOCKOUT_THRESHOLD} FAILED LOGINS — NEW SIGN-INS DENIED (BACKOFF x${2 ** (count - LOCKOUT_THRESHOLD)})`)
     return 'lockdown'
   }
   // BUG SWEEP R2-F2: no write-back here — the atomic increment above already
@@ -424,10 +433,17 @@ function normalizeHost(raw: string): string {
   return h
 }
 
-/** Every host value the request chain gives us, comma-split and normalized. */
+/** Every host value the request chain gives us, comma-split and normalized.
+ *  AUD-SEC LOW: x-original-host (a client-settable header) is no longer
+ *  trusted as same-origin evidence, and x-forwarded-host is honored only
+ *  when the operator explicitly trusts the proxy chain
+ *  (UCXP_TRUST_PROXY=1). Behind the shipped Caddyfile nothing changes —
+ *  the real Host header still matches. */
 function hostCandidates(req: NextRequest): string[] {
   const out: string[] = []
-  for (const header of ['x-forwarded-host', 'host', 'x-original-host']) {
+  const headers = ['host']
+  if (process.env.UCXP_TRUST_PROXY === '1') headers.unshift('x-forwarded-host')
+  for (const header of headers) {
     const value = req.headers.get(header)
     if (!value) continue
     for (const part of value.split(',')) {
@@ -642,7 +658,35 @@ function parseJWK(raw: string): ErJWK {
   }
 }
 
-export function toPublicUser(user: User): PublicUser {
+// ── AUD-PERF: public-row select ─────────────────────────────
+// toPublicUser() needs ~14 small columns; a full Prisma User row also
+// carries vaultBlob, keyBackupBlob, recoveryWrapBlob, duress blobs and the
+// passwordHash. Every `include: { user: true }` / `sender: true` in a list
+// endpoint therefore shipped MEGABYTES of sealed-blob bytes (up to
+// vault+backup+recovery per MEMBER per conversation row) that the DTO
+// immediately threw away. Routes that serialize public users now select
+// exactly this shape — payload drops 10-50x and the DB moves correspondingly
+// less data per query.
+export const USER_PUBLIC_SELECT = {
+  id: true,
+  username: true,
+  displayName: true,
+  bio: true,
+  accent: true,
+  avatar: true,
+  settings: true,
+  status: true,
+  bannedReason: true,
+  lastSeenAt: true,
+  createdAt: true,
+  publicIdentityKey: true,
+  signingPublicKey: true,
+  pqPubKey: true,
+} satisfies Record<string, boolean>
+
+export type PublicUserRow = Pick<User, keyof typeof USER_PUBLIC_SELECT>
+
+export function toPublicUser(user: PublicUserRow): PublicUser {
   // GHOST MODE — when enabled, the account's presence footprint is stripped
   // from every public serialization: no online/last-seen metadata ever
   // leaves the server for this identity (server-enforced, not just UI).

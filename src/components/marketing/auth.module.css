@@ -435,10 +435,17 @@
 }
 
 .submit:disabled {
-  background: #e6ecf4;
-  color: #93a0b2;
+  /* AUD-DEADUI B2-4: the washed-out disabled state (#e6ecf4 on #93a0b2,
+     ≈2.4:1 contrast) read as "broken" instead of "busy". Keep the ink
+     surface at reduced opacity with white text — legible, clearly inert. */
+  background: rgba(15, 26, 38, 0.4);
+  color: rgba(255, 255, 255, 0.85);
   box-shadow: none;
   cursor: not-allowed;
+}
+
+.submit:disabled:hover {
+  transform: none;
 }
 
 .submitTeam {

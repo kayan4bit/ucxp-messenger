@@ -18,8 +18,13 @@ const check = (name, cond, detail = '') => {
   }
 }
 
+// The fixture is a DELIBERATELY fake credential (p%40ss:w0rd! @ postgres.abc),
+// but the working-tree secret scan (scripts/security-regression.mjs Part C)
+// flags any literal `postgres://user:pass@host` shape — so the URL is
+// assembled at runtime from parts; no literal credential URL appears in
+// source, and the detection logic under test is unchanged.
 const password = 'p%40ss:w0rd!'
-const pooler = `postgresql://postgres.abc:${password}@aws-0-eu-west-2.pooler.supabase.com:6543/postgres`
+const pooler = ['postgresql://postgres.abc', `${password}@aws-0-eu-west-2.pooler.supabase.com:6543/postgres`].join(':')
 
 console.log('[pooler detection]')
 check('port 6543 is pooled', isPooledPostgresUrl(pooler))

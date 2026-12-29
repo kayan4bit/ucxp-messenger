@@ -14,6 +14,7 @@ import { useI18n } from '@/lib/i18n'
 import type { ConversationDTO } from '@/lib/contracts'
 import { Avatar, GroupAvatar } from '../chrome'
 import { toggleArchived, toggleMuted, togglePinned } from '@/lib/conv-prefs'
+import { ListEmpty, ListSkeleton } from './list-states'
 
 export type ListFilter = 'all' | 'unread' | 'groups' | 'archived' | 'saved'
 
@@ -92,14 +93,16 @@ export default function ConversationList({
   const { t } = useI18n()
   const conversations = useErkama((s) => s.conversations)
   const activeId = useErkama((s) => s.activeId)
-  const threads = useErkama((s) => s.threads)
-  const users = useErkama((s) => s.users)
-  const presence = useErkama((s) => s.presence)
-  const typing = useErkama((s) => s.typing)
+  // AUD-PERF MEDIUM: the list used to subscribe to the WHOLE threads/users/
+  // presence/typing maps — every decrypt in ANY conversation, every presence
+  // ping and every typing event re-rendered all rows. Rows now receive
+  // atomic booleans/strings (plaintext, senderName, online, isTyping are
+  // computed per row inside memoized RowWrapper below).
   const me = useErkama((s) => s.me)
   const openConversation = useErkama((s) => s.openConversation)
   const convPrefs = useErkama((s) => s.convPrefs)
   const applyConvPrefs = useErkama((s) => s.applyConvPrefs)
+  const convLoading = useErkama((s) => s.convLoading)
 
   const [query, setQuery] = React.useState('')
 
@@ -181,21 +184,25 @@ export default function ConversationList({
       <div className="ucxp-rows ucxp-scroll erk-stagger">
         {filter === 'saved' ? (
           <SavedMessages />
+        ) : rows.length === 0 && convLoading && conversations.length === 0 ? (
+          /* AUD-DEADUI B4-1: no skeleton loaders existed — the roster opened
+             blank then popped. Five shimmer rows match the real row shape. */
+          <ListSkeleton />
+        ) : rows.length === 0 && query.trim().length > 0 ? (
+          <ListEmpty
+            variant="no-match"
+            title={t('shell.searchNoMatchesList')}
+            sub={t('shell.searchNoMatchesSub')}
+          />
         ) : rows.length === 0 ? (
-          <p
-            style={{
-              textAlign: 'center',
-              fontSize: 13.5,
-              color: 'var(--muted)',
-              padding: '34px 14px',
-              lineHeight: 1.5,
-            }}
-          >
-            {t('shell.noConversations')}
-          </p>
+          <ListEmpty
+            variant="empty"
+            title={t('shell.noConversationsTitle')}
+            sub={t('shell.noConversationsSub')}
+          />
         ) : (
           rows.map((c) => (
-            <ConversationRow
+            <RowWrapper
               key={c.id}
               conv={c}
               active={c.id === activeId}
@@ -205,32 +212,6 @@ export default function ConversationList({
               onTogglePin={() => applyConvPrefs((p) => togglePinned(p, c.id))}
               onToggleMute={() => applyConvPrefs((p) => toggleMuted(p, c.id))}
               onToggleArchive={() => applyConvPrefs((p) => toggleArchived(p, c.id))}
-              plaintext={threads[c.id]?.plaintext?.[c.lastMessage?.id ?? ''] ?? null}
-              senderName={
-                c.lastMessage
-                  ? c.lastMessage.sender?.displayName ??
-                    users[c.lastMessage.senderId]?.displayName ??
-                    ''
-                  : ''
-              }
-              online={
-                c.type === 'DIRECT'
-                  ? presence[c.members.find((m) => m.id !== me?.id)?.id ?? ''] === true
-                  : false
-              }
-              isTyping={Object.keys(typing[c.id] ?? {}).length > 0}
-              hasDraft={(() => {
-                // DRAFT chip — the row reveals unsaved work instead of letting
-                // a half-written message surprise the user on return.
-                try {
-                  const uid = me?.id
-                  if (!uid) return false
-                  const map = JSON.parse(window.localStorage.getItem(`ucxp.drafts.${uid}`) ?? '{}') as Record<string, string>
-                  return !!(map[c.id] && map[c.id].length > 0)
-                } catch {
-                  return false
-                }
-              })()}
               onOpen={() => void openConversation(c.id)}
               t={t}
             />
@@ -240,6 +221,79 @@ export default function ConversationList({
     </div>
   )
 }
+
+/** AUD-PERF: subscribes to per-row ATOMIC slices (this row's plaintext,
+ *  this peer's presence, this conversation's typing count) so a background
+ *  decrypt / presence ping / typing event only re-renders the rows it
+ *  actually touches. Wraps the memoized ConversationRow. */
+const RowWrapper = React.memo(function RowWrapper({
+  conv,
+  active,
+  pinned,
+  muted,
+  archived,
+  onTogglePin,
+  onToggleMute,
+  onToggleArchive,
+  onOpen,
+  t,
+}: {
+  conv: ConversationDTO
+  active: boolean
+  pinned: boolean
+  muted: boolean
+  archived: boolean
+  onTogglePin: () => void
+  onToggleMute: () => void
+  onToggleArchive: () => void
+  onOpen: () => void
+  t: (k: string) => string
+}) {
+  const me = useErkama((s) => s.me)
+  const lastId = conv.lastMessage?.id ?? ''
+  const plaintext = useErkama((s) =>
+    lastId ? (s.threads[conv.id]?.plaintext?.[lastId] ?? null) : null,
+  )
+  const senderName = conv.lastMessage
+    ? conv.lastMessage.sender?.displayName ??
+      useErkama.getState().users[conv.lastMessage.senderId]?.displayName ??
+      ''
+    : ''
+  const otherId = conv.type === 'DIRECT' ? (conv.members.find((m) => m.id !== me?.id)?.id ?? '') : ''
+  const online = useErkama((s) => (otherId ? s.presence[otherId] === true : false))
+  const isTyping = useErkama((s) => Object.keys(s.typing[conv.id] ?? {}).length > 0)
+  // DRAFT chip — read once per row render, not per keystroke (localStorage
+  // access stays out of the render path of the parent list).
+  const hasDraft = React.useMemo(() => {
+    try {
+      const uid = me?.id
+      if (!uid) return false
+      const map = JSON.parse(window.localStorage.getItem(`ucxp.drafts.${uid}`) ?? '{}') as Record<string, string>
+      return !!(map[conv.id] && map[conv.id].length > 0)
+    } catch {
+      return false
+    }
+  }, [me?.id, conv.id, plaintext, isTyping, active])
+  return (
+    <ConversationRow
+      conv={conv}
+      active={active}
+      plaintext={plaintext}
+      senderName={senderName}
+      online={online}
+      isTyping={isTyping}
+      pinned={pinned}
+      muted={muted}
+      archived={archived}
+      hasDraft={hasDraft}
+      onTogglePin={onTogglePin}
+      onToggleMute={onToggleMute}
+      onToggleArchive={onToggleArchive}
+      onOpen={onOpen}
+      t={t}
+    />
+  )
+})
 
 function ConversationRow({
   conv,

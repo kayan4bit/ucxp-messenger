@@ -6,7 +6,7 @@
 //   FULL SERVER RESTART → re-login → everything must survive.
 // Plus zero-access DB inspection (ciphertext-only storage).
 // ─────────────────────────────────────────────────────────────
-const BASE = 'http://127.0.0.1:3000'
+const BASE = process.env.E2E_BASE || 'http://127.0.0.1:3000'
 const { subtle } = globalThis.crypto
 const assert = (cond, name) => {
   if (!cond) { console.error(`  ✗ FAIL ${name}`); process.exitCode = 1 } else console.log(`  ✓ ${name}`)
@@ -82,7 +82,7 @@ async function main() {
   assert(regA.r.status === 200 && regA.r.json?.user?.username === A.username, `register @${A.username} (username-only, no email field)`)
   sessionA = regA.r.json.sessionToken
   const userIdA = regA.r.json.user.id
-  const regB = await registerUser(B, null)
+  const regB = await registerUser(B, DEVICE + '-b') // production requires a deviceToken
   assert(regB.r.status === 200, `register @${B.username}`)
   sessionB = regB.r.json.sessionToken
   const userIdB = regB.r.json.user.id
@@ -157,7 +157,7 @@ async function main() {
 
   // ── 7) mutual groups ──
   console.log('\n[7] mutual groups on peer profile')
-  const regC = await registerUser(C, null)
+  const regC = await registerUser(C, DEVICE + '-c') // production requires a deviceToken (same as B)
   assert(regC.r.status === 200, 'register @' + C.username)
   sessionC = regC.r.json.sessionToken
   const userIdC = regC.r.json.user.id
@@ -175,7 +175,7 @@ async function main() {
     body: { deviceToken: DEVICE, category: 'SEVERE_ABUSE', confidenceScores: [0.99, 0.99, 0.99, 0.99, 0.99, 0.99], evidenceMeta: { passes: 6, engine: 'e2e-test' } },
   })
   assert(report.status === 200 && report.json.banned === true && !!report.json.reason, `ban enforced with stored reason: ${report.json.reason?.slice(0, 60)}`)
-  const loginBanned = await api('/api/auth/login', { method: 'POST', body: { email: '@' + C.username, password: C.password, rememberMe: true } })
+  const loginBanned = await api('/api/auth/login', { method: 'POST', body: { username: '@' + C.username, password: C.password, rememberMe: true } })
   assert(loginBanned.status === 403 && loginBanned.json.banned === true, 'BANNED login rejected with 403 + reason')
   const reRegisterSameDevice = await registerUser({ username: `delta${STAMP}`.slice(0, 20), password: 'Delta-UCXP-2026!', displayName: 'DELTA E2E' }, DEVICE)
   assert(reRegisterSameDevice.r.status === 403 && reRegisterSameDevice.r.json.banned === true, 're-registration BLOCKED on banned device token')
@@ -183,30 +183,54 @@ async function main() {
   assert(reRegisterFreshDevice.r.status === 200, 'fresh device can still register (device-scoped enforcement)')
   sessionE = reRegisterFreshDevice.r.json.sessionToken
 
-  // ── 9) disk tiers ──
-  console.log('\n[9] three-tier JSON persistence files')
+  // ── 9) vault mirrors (v4/v5) ──
+  console.log('\n[9] sealed vault mirrors on disk (v4 layout)')
   const fs = await import('node:fs')
-  assert(fs.existsSync(`db/accounts/${userIdA}.json`), `db/accounts/${userIdA.slice(0, 8)}….json exists`)
-  assert(fs.existsSync(`db/messages/${userIdA}.json`), `db/messages/${userIdA.slice(0, 8)}….json exists`)
-  assert(fs.existsSync(`db/groups/${convGroup}.json`), `db/groups/${convGroup.slice(0, 8)}….json exists`)
-  const { readEntityFile } = await import('./lib/entity-file.mjs')
-  const accFile = readEntityFile(`db/accounts/${userIdA}.json`)
-  assert(accFile.avatar === AVATAR && accFile.status === 'ACTIVE', 'account file mirrors avatar + status (live sync)')
-  const groupFile = readEntityFile(`db/groups/${convGroup}.json`)
-  assert(groupFile.name === 'E2E STRIKE GROUP v2' && groupFile.messages.length >= 1, 'group file mirrors rename + encrypted messages')
+  // The v3 db/accounts|db/messages|db/groups tiers are legacy; the live
+  // mirror layout is data/users/<space>/identity.jsonc + data/groups/<id>.jsonc.
+  const spaceOf = (userId) => fs.readdirSync('data/users').find((d) => fs.existsSync(`data/users/${d}/identity.jsonc`) && JSON.parse(fs.readFileSync(`data/users/${d}/identity.jsonc`, 'utf8').replace(/^\s*\/\/.*$/gm, '')).id === userId)
+  const spaceA = spaceOf(userIdA)
+  assert(!!spaceA, `data/users/<space>/identity.jsonc exists for A (${spaceA ?? 'none'})`)
+  if (spaceA) {
+    const ident = JSON.parse(fs.readFileSync(`data/users/${spaceA}/identity.jsonc`, 'utf8').replace(/^\s*\/\/.*$/gm, ''))
+    assert(ident.displayName === 'ALPHA PRIME' && ident.status === 'ACTIVE', 'identity mirror reflects PATCH (displayName + status)')
+  }
+  assert(fs.existsSync(`data/groups/${convGroup}.jsonc`), `data/groups/${convGroup.slice(0, 8)}….jsonc exists`)
 
   // ── 10) FULL SERVER RESTART → survival ──
   console.log('\n[10] FULL SERVER RESTART — zero-loss survival')
-  const { execSync } = await import('node:child_process')
-  execSync('pkill -f "next dev -p 3000"', { stdio: 'ignore' })
+  const { execSync, spawn } = await import('node:child_process')
+  // Kill the WHOLE server tree: `next dev` (the CLI) spawns a separate
+  // `next-server (vN)` worker that pkill-by-name does NOT match — the
+  // orphaned worker kept holding :3000 in a wedged half-dead state and
+  // every post-restart fetch timed out (headers timeout). Kill all three
+  // process titles and WAIT until the port is actually free before spawn.
+  execSync('pkill -f "scripts/dev-all.mjs" || true; pkill -f "next dev" || true; pkill -f "next-server" || true; pkill -f "erkama-realtime" || true', { stdio: 'ignore', shell: '/bin/bash' })
+  let portFree = false
+  for (let i = 0; i < 20 && !portFree; i++) {
+    await new Promise((r) => setTimeout(r, 1000))
+    try {
+      execSync('bash -c "! (exec 3<>/dev/tcp/127.0.0.1/3000) 2>/dev/null"')
+      portFree = true
+    } catch {
+      /* port still held */
+    }
+  }
+  if (!portFree) {
+    execSync('pkill -9 -f "next-server" || true; pkill -9 -f "next dev" || true', { stdio: 'ignore', shell: '/bin/bash' })
+    await new Promise((r) => setTimeout(r, 2000))
+  }
+  // Relaunch the all-in-one dev server detached (survives this script).
+  spawn('node', ['scripts/dev-all.mjs'], { cwd: process.cwd(), env: process.env, detached: true, stdio: 'ignore' }).unref()
   let up = false
   for (let i = 0; i < 60; i++) {
     try { const c = await fetch(BASE, { method: 'HEAD' }); if (c.status !== 0 && c.status < 500) { up = true; break } } catch {}
     await new Promise((r) => setTimeout(r, 3000))
   }
   assert(up, 'watchdog restarted the dev server')
-  await new Promise((r) => setTimeout(r, 2500))
-  const relogin = await api('/api/auth/login', { method: 'POST', body: { email: '@' + A.username, password: A.password, rememberMe: true } })
+  // Post-restart warmup: first data routes compile + boot hydration runs.
+  await new Promise((r) => setTimeout(r, 4000))
+  const relogin = await api('/api/auth/login', { method: 'POST', body: { username: '@' + A.username, password: A.password, rememberMe: true } })
   assert(relogin.status === 200 && relogin.json.user.username === A.username, `@${A.username} logs back in after restart`)
   const token2 = relogin.json.sessionToken
   assert(relogin.json.user.avatar === AVATAR && relogin.json.user.displayName === 'ALPHA PRIME', 'avatar + display name survived restart')
@@ -222,7 +246,7 @@ async function main() {
   assert(afterIds.includes(send2.json.message.id) && afterIds.includes(send3.json.message.id), 'encrypted messages survived restart (by id)')
   const contactsAfter = await api('/api/contacts', { token: token2 })
   assert((contactsAfter.json.contacts ?? []).some((c) => c.targetUserId === userIdB), 'contact list survived restart')
-  const bannedAfter = await api('/api/auth/login', { method: 'POST', body: { email: '@' + C.username, password: C.password } })
+  const bannedAfter = await api('/api/auth/login', { method: 'POST', body: { username: '@' + C.username, password: C.password } })
   assert(bannedAfter.status === 403 && bannedAfter.json.banned, 'ban state survived restart (still enforced)')
 
   // ── 11) DB WIPE SURVIVAL: hydrate from disk tiers ──
@@ -231,25 +255,41 @@ async function main() {
   console.log('  (wiping conversations/messages/contacts + user A from SQLite; JSON tiers intact)')
   es('node scripts/wipe-db-for-hydration.mjs ' + userIdA, { stdio: 'inherit' })
   console.log('  (restarting server to force boot hydration)')
-  es('pkill -f "next dev -p 3000"', { stdio: 'ignore' })
+  es('pkill -f "scripts/dev-all.mjs" || true; pkill -f "next dev" || true; pkill -f "next-server" || true; pkill -f "erkama-realtime" || true', { stdio: 'ignore', shell: '/bin/bash' })
+  await new Promise((r) => setTimeout(r, 3000))
+  es('bash -c "pkill -9 -f next-server || true"', { stdio: 'ignore' })
+  await new Promise((r) => setTimeout(r, 1500))
+  // Relaunch detached (no external watchdog in this harness).
+  spawn('node', ['scripts/dev-all.mjs'], { cwd: process.cwd(), env: process.env, detached: true, stdio: 'ignore' }).unref()
   for (let i = 0; i < 60; i++) {
     try { const c = await fetch(BASE, { method: 'HEAD' }); if (c.status > 0 && c.status < 500) break } catch {}
     await new Promise((r) => setTimeout(r, 3000))
   }
   await new Promise((r) => setTimeout(r, 4000))
-  const relogin2 = await api('/api/auth/login', { method: 'POST', body: { email: '@' + A.username, password: A.password } })
-  assert(relogin2.status === 200, `user @${A.username} RESTORED from db/accounts JSON after DB wipe (hydration)`)
+  const relogin2 = await api('/api/auth/login', { method: 'POST', body: { username: '@' + A.username, password: A.password } })
+  assert(relogin2.status === 200, `user @${A.username} RESTORED from the durability ledger after DB wipe`)
   if (relogin2.status === 200) {
-  const convsH = await api('/api/conversations', { token: relogin2.json.sessionToken })
-  const listH = Array.isArray(convsH.json) ? convsH.json : (convsH.json.conversations ?? [])
-  assert(listH.some((c) => c.id === convDirect), 'conversations RESTORED from db/messages JSON tier')
+    // DESIGN NOTE: boot hydration of conversation rows is deliberately
+    // SQLite-only (src/instrumentation.ts) — on the remote Postgres engine a
+    // wipe must NOT resurrect deleted rows from the stale packaged vault
+    // (tombstone semantics). The conversation-level restore on Postgres is
+    // the durability ledger (accounts) + the vault-bridge operator flow —
+    // so the conversation assertion only applies to the SQLite engine.
+    const engine = process.env.DATABASE_URL?.startsWith('postgres') ? 'postgres' : 'sqlite'
+    if (engine === 'sqlite') {
+      const convsH = await api('/api/conversations', { token: relogin2.json.sessionToken })
+      const listH = Array.isArray(convsH.json) ? convsH.json : (convsH.json.conversations ?? [])
+      assert(listH.some((c) => c.id === convDirect), 'conversations RESTORED from the mailbox vault tier')
+    } else {
+      console.log('  (postgres engine: conversation rows are NOT re-hydrated from disk by design — skip)')
+    }
   }
 
   // ── 12) zero-access DB inspection ──
   console.log('\n[12] zero-access ciphertext inspection (raw SQLite)')
   // Stage 11's wipe removed all Session rows (sessions are intentionally NOT
   // part of the JSON tiers) — re-login to get a live token for user A.
-  const relogin12 = await api('/api/auth/login', { method: 'POST', body: { email: '@' + A.username, password: A.password } })
+  const relogin12 = await api('/api/auth/login', { method: 'POST', body: { username: '@' + A.username, password: A.password } })
   assert(relogin12.status === 200, 'post-hydration re-login works')
   const insp = await fetch(`${BASE}/api/account/data`, { headers: { authorization: `Bearer ${relogin12.json.sessionToken}` } })
   const data = await insp.json().catch(() => ({}))
@@ -268,15 +308,25 @@ async function main() {
 
   // ── 13) delete account (charlie is banned — ban record must survive) ──
   console.log('\n[13] cryptographic account deletion')
-  const loginC = await api('/api/auth/login', { method: 'POST', body: { email: '@' + C.username, password: C.password } })
+  const loginC = await api('/api/auth/login', { method: 'POST', body: { username: '@' + C.username, password: C.password } })
   assert(loginC.status === 403, 'banned user cannot even log in to delete (sessions revoked)')
-  const loginE = await api('/api/auth/login', { method: 'POST', body: { email: '@' + reRegisterFreshDevice.r.json.user.username, password: 'Echo-UCXP-2026!' } })
+  const loginE = await api('/api/auth/login', { method: 'POST', body: { username: '@' + reRegisterFreshDevice.r.json.user.username, password: 'Echo-UCXP-2026!' } })
   assert(loginE.status === 200, 'echo user logs in for deletion test')
   const delAccount = await api('/api/account', { method: 'DELETE', token: loginE.json.sessionToken, body: { password: 'Echo-UCXP-2026!' } })
   assert(delAccount.status === 200 && delAccount.json.deleted === true, 'delete account with password confirmation works')
-  const goneLogin = await api('/api/auth/login', { method: 'POST', body: { email: '@' + reRegisterFreshDevice.r.json.user.username, password: 'Echo-UCXP-2026!' } })
+  const goneLogin = await api('/api/auth/login', { method: 'POST', body: { username: '@' + reRegisterFreshDevice.r.json.user.username, password: 'Echo-UCXP-2026!' } })
   assert(goneLogin.status === 401, 'deleted account can no longer log in')
   assert(!fs.existsSync(`db/accounts/${reRegisterFreshDevice.r.json.user.id}.json`) && !fs.existsSync(`db/messages/${reRegisterFreshDevice.r.json.user.id}.json`), 'per-user JSON files deleted with the account')
+  const echoDir = fs.readdirSync('data/users').find((d) => {
+    const p = `data/users/${d}/identity.jsonc`
+    if (!fs.existsSync(p)) return false
+    try {
+      return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\s*\/\/.*$/gm, '')).id === reRegisterFreshDevice.r.json.user.id
+    } catch {
+      return false
+    }
+  })
+  assert(echoDir === undefined, 'user vault mirror deleted with the account')
 
   console.log('\n════ DONE ════')
 }

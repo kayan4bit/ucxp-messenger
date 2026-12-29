@@ -12,6 +12,7 @@
 import * as React from "react";
 import { formatDistanceToNow } from "date-fns";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowUp,
   BarChart3,
@@ -518,8 +519,8 @@ function Composer({
             padding: "8px 14px",
             marginBottom: 8,
             borderRadius: 14,
-            background: "rgba(255,255,255,0.6)",
-            border: "1px solid rgba(255,255,255,0.7)",
+            background: "color-mix(in srgb, var(--card) 72%, transparent)",
+            border: "1px solid var(--edge-soft, var(--edge))",
           }}
         >
           <span
@@ -585,8 +586,8 @@ function Composer({
             padding: "8px 14px",
             marginBottom: 8,
             borderRadius: 14,
-            background: "rgba(255,255,255,0.6)",
-            border: "1px solid rgba(255,255,255,0.7)",
+            background: "color-mix(in srgb, var(--card) 72%, transparent)",
+            border: "1px solid var(--edge-soft, var(--edge))",
           }}
         >
           <span
@@ -1166,7 +1167,12 @@ export default function ChatPane({
   const { t } = useI18n();
   const activeId = useErkama((s) => s.activeId);
   const conversations = useErkama((s) => s.conversations);
-  const threads = useErkama((s) => s.threads);
+  // AUD-PERF MEDIUM: subscribing to the WHOLE threads map re-rendered the
+  // pane whenever ANY thread's plaintext/media map was replaced (any decrypt
+  // in any background conversation). Only the ACTIVE thread drives render.
+  const activeThread = useErkama((s) =>
+    s.activeId ? s.threads[s.activeId] : undefined,
+  );
   const users = useErkama((s) => s.users);
   const presence = useErkama((s) => s.presence);
   const typing = useErkama((s) => s.typing);
@@ -1245,8 +1251,24 @@ export default function ChatPane({
   // messages" separator. (Conv-open marks read instantly, so unread
   // count cannot be used — this is the honest visual boundary.)
   const openedAtRef = React.useRef<number>(0);
+  // AUD-BUG HIGH: opening/switching a conversation never scrolled to the
+  // newest message — the auto-scroll effect only fires when already
+  // near-bottom or when the last message is your own, so long threads
+  // opened at the OLDEST message of the render window and the scroll FAB
+  // stayed hidden (it only arms on real scroll events). This ref arms a
+  // one-shot instant jump-to-bottom whenever the active chat changes.
+  const openScrollPendingRef = React.useRef(false);
+  // message-count tracker (FAB badge + open-jump) — declared here so the
+  // activeId effect below can reset it on conversation switch.
+  const prevMsgCountRef = React.useRef(0);
   React.useEffect(() => {
-    if (activeId) openedAtRef.current = Date.now();
+    if (activeId) {
+      openedAtRef.current = Date.now();
+      openScrollPendingRef.current = true;
+      setBelowCount(0);
+      setAwayFromBottom(false);
+      prevMsgCountRef.current = 0;
+    }
   }, [activeId]);
   // ── IN-THREAD SEARCH (2026-12-30) — client-side over decrypted plaintext
   // only; the server never learns the query (zero-knowledge by design).
@@ -1331,7 +1353,7 @@ export default function ChatPane({
   const conv = activeId
     ? conversations.find((c) => c.id === activeId)
     : undefined;
-  const thread = activeId ? threads[activeId] : undefined;
+  const thread = activeThread;
   const other =
     conv?.type === "DIRECT"
       ? (conv.members.find((m) => m.id !== me?.id) ?? conv.members[0])
@@ -1350,6 +1372,15 @@ export default function ChatPane({
   const visibleMessages = messages.filter(
     (m) => m.kind !== "REACTION" && m.kind !== "VOTE" && m.kind !== "SIGNAL",
   );
+  // AUD-BUG MEDIUM — thread-load-failure detection. openConversation's catch
+  // sets { messages: [], loading: false } on a failed fetch, which used to
+  // render the cheerful "Say hi" empty state (the conversation LOOKED empty,
+  // the classic "messages don't show" report). The server-side roster still
+  // carries lastMessage — so a non-empty lastMessage with an empty,
+  // finished local thread means the FETCH failed, not that the chat is
+  // empty. Conversations with zero real messages have lastMessage === null.
+  const threadLoadFailed =
+    !!thread && !thread.loading && messages.length === 0 && !!conv?.lastMessage;
 
   // ── RENDER WINDOW (performance) ────────────────────────────────
   // A thread with thousands of bubbles makes React re-diff all of them
@@ -1409,7 +1440,7 @@ export default function ChatPane({
 
   // auto-scroll: stick to bottom when near it or when own message lands
   const msgCount = messages.length;
-  const prevMsgCount = React.useRef(0);
+  const prevMsgCount = prevMsgCountRef;
   React.useEffect(() => {
     // Count how many messages arrived BELOW the viewport while away —
     // that is the FAB badge (the classic unread-above-the-fold pattern).
@@ -1419,6 +1450,15 @@ export default function ChatPane({
     prevMsgCount.current = msgCount;
     const el = scrollRef.current;
     if (!el || !activeId) return;
+    // One-shot jump on open/switch (AUD-BUG HIGH): instant, before paint —
+    // a fresh conversation always opens at its newest message.
+    if (openScrollPendingRef.current && msgCount > 0) {
+      openScrollPendingRef.current = false;
+      el.scrollTop = el.scrollHeight;
+      setAwayFromBottom(false);
+      setBelowCount(0);
+      return;
+    }
     const lastMsg = useErkama
       .getState()
       .threads[activeId]?.messages.slice(-1)[0];
@@ -1465,7 +1505,7 @@ export default function ChatPane({
               style={{
                 width: 74,
                 height: 74,
-                background: "rgba(255,255,255,0.6)",
+                background: "color-mix(in srgb, var(--card) 72%, transparent)",
               }}
             />
             <span
@@ -1494,7 +1534,7 @@ export default function ChatPane({
       >
         <span
           className="ucxp-avatar"
-          style={{ width: 74, height: 74, background: "rgba(255,255,255,0.6)" }}
+          style={{ width: 74, height: 74, background: "color-mix(in srgb, var(--card) 72%, transparent)" }}
         >
           <Lock
             strokeWidth={1.8}
@@ -1785,6 +1825,16 @@ export default function ChatPane({
               fontSize: 11.5,
             }}
             onClick={() => {
+              // AUD-BUG MEDIUM: the fetch alone never widened the render
+              // window — older rows entered the store but the slice stayed
+              // at the newest N, so the button looked like a no-op. Widen
+              // BEFORE the fetch; the useLayoutEffect on renderLimit
+              // preserves the scroll offset while the window grows.
+              const el = scrollRef.current;
+              if (el) preGrowHeightRef.current = el.scrollHeight;
+              const next = renderLimitRef.current + RENDER_WINDOW;
+              renderLimitRef.current = next;
+              setRenderLimit(next);
               void useErkama.getState().loadOlderMessages();
             }}
           >
@@ -1903,8 +1953,57 @@ export default function ChatPane({
           </span>
         ) : null}
 
+        {/* failed thread fetch — never fake an empty state over a load
+            failure; offer an explicit retry (AUD-BUG MEDIUM). */}
+        {threadLoadFailed ? (
+          <div
+            role="alert"
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 10,
+              margin: "24px auto 0",
+              maxWidth: 320,
+              padding: "18px 20px",
+              borderRadius: 16,
+              border: "1px solid var(--edge)",
+              background: "var(--card)",
+              textAlign: "center",
+            }}
+          >
+            <AlertTriangle strokeWidth={2} style={{ width: 22, height: 22, color: "var(--warn, #b8860b)" }} />
+            <p style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: "var(--ink)" }}>
+              {t("chat.loadFailed")}
+            </p>
+            <p style={{ margin: 0, fontSize: 12.5, color: "var(--muted)" }}>
+              {t("chat.loadFailedSub")}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeId) void useErkama.getState().openConversation(activeId);
+              }}
+              className="erk-focus-glow"
+              style={{
+                marginTop: 2,
+                padding: "7px 18px",
+                borderRadius: 999,
+                border: 0,
+                background: "var(--blue)",
+                color: "#fff",
+                fontWeight: 700,
+                fontSize: 12.5,
+                cursor: "pointer",
+              }}
+            >
+              {t("common.retry")}
+            </button>
+          </div>
+        ) : null}
+
         {/* empty thread — friendly state instead of a silent shell */}
-        {visibleMessages.length === 0 && !thread?.loading ? (
+        {visibleMessages.length === 0 && !thread?.loading && !threadLoadFailed ? (
           <EmptyThread
             label={t("chat.noMessagesSayHi")}
             sub={

@@ -31,10 +31,10 @@ export async function POST(req: NextRequest) {
       where: { conversationId_userId: { conversationId: conv.id, userId: me.id } },
     })
     if (existing) {
-      const full = await db.conversation.findUnique({
-        where: { id: conv.id },
-        include: { members: { include: { user: true } } },
-      })
+      // AUD-PERF: the serializer below never reads members — the old
+      // include pulled every member's FULL User row (vault blobs, backups)
+      // for nothing. A plain fetch is enough.
+      const full = await db.conversation.findUnique({ where: { id: conv.id } })
       return NextResponse.json({
         conversation: serialize(full ?? conv),
         joined: false,
@@ -54,10 +54,7 @@ export async function POST(req: NextRequest) {
     })
     await writeGroupFile(conv.id)
 
-    const full = await db.conversation.findUnique({
-      where: { id: conv.id },
-      include: { members: { include: { user: true } } },
-    })
+    const full = await db.conversation.findUnique({ where: { id: conv.id } })
     return NextResponse.json({ conversation: serialize(full ?? conv), joined: true })
   } catch (err) {
     return errorResponse(err)

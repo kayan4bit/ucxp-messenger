@@ -609,6 +609,13 @@ interface ErkamaState {
     rememberMe: boolean
   }) => Promise<void>
   login: (p: { username: string; password: string; rememberMe: boolean }) => Promise<void>
+  /** TOTP step 2 — exchange the password-stage loginToken + authenticator
+   *  code for a full session. The SignIn screen branches to a code field
+   *  when the server answers `totpRequired` (store.totpPending). */
+  verifyTotpLogin: (code: string) => Promise<void>
+  /** True after login() got {totpRequired, loginToken} — the password stage
+   *  succeeded but a 6-digit authenticator code is still required. */
+  totpPending: boolean
   unlockVault: (p: { password: string; rememberMe: boolean }) => Promise<void>
   /** PANIC LOCK — instantly re-seal the vault and drop every in-memory
    *  secret (keys, ratchets, threads, plaintext). The server session is
@@ -879,6 +886,89 @@ function notificationSeq(): number {
   return notifSeq++
 }
 
+/** LoginToken stashed between the password stage and the TOTP stage.
+ *  120-second single-use server-side — holding it in module scope (never
+ *  persisted) is safe and dies with the tab. */
+let pendingTotpToken: string | null = null
+
+type FinishSet = (
+  partial: Partial<ErkamaState> | ((s: ErkamaState) => Partial<ErkamaState>),
+) => void
+
+/** Shared tail of the PASSWORD login path: banned gate + vault unpack /
+ *  re-provision + session adopt + post-auth init. (The TOTP path has its
+ *  own tail — it never holds the password, so it restores via the
+ *  device-sealed vault or the unlock screen instead.) */
+async function finishLogin(
+  set: FinishSet,
+  get: () => ErkamaState,
+  payload: Awaited<ReturnType<typeof api.login>>,
+  password: string,
+  rememberMe: boolean,
+) {
+  const auth = assertAuthPayload(payload, 'SERVER RESPONSE INVALID — TRY AGAIN')
+  if (auth.user.status === 'BANNED') {
+    set({ me: auth.user, bannedReason: auth.user.bannedReason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+    return
+  }
+  if (!auth.vault) {
+    // ── IDENTITY RE-PROVISIONING ─────────────────────────────
+    // Login succeeded but the server has no sealed vault (owner-level
+    // password reset, or a blob that was irrecoverably lost). The
+    // ACCOUNT always survives — username, password, chats, durability
+    // anchor. Only the cryptographic identity is re-issued: fresh keys
+    // are generated locally, sealed with the password just entered and
+    // anchored in the key-transparency chain + durability ledger.
+    // Old ciphertexts sealed to the previous identity keys stay
+    // unreadable (that is what end-to-end encryption guarantees).
+    const keys = await e2ee.generateIdentityKeys()
+    // Re-provisioning also issues a fresh ML-KEM-1024 pair so the account
+    // keeps hybrid post-quantum wraps after a vault-less login.
+    const pq = pqGenerate()
+    const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password, pq)
+    await api.reprovision({
+      publicIdentityKey: keys.identityPubJwk,
+      signingPublicKey: keys.signingPubJwk,
+      vaultBlob: packed.blob,
+      vaultSalt: packed.salt,
+      password,
+      pqPublicKey: pq.pub,
+    })
+    const freshVault: Vault = {
+      identityPrivJwk: keys.identityPrivJwk,
+      signingPrivJwk: keys.signingPrivJwk,
+      pqPub: pq.pub,
+      pqPriv: pq.priv,
+      userId: auth.user.id,
+      savedAt: Date.now(),
+    }
+    saveVault(freshVault, rememberMe)
+    adoptSessionToken(payload.sessionToken)
+    set((s) => ({
+      me: auth.user,
+      vault: freshVault,
+      sessionToken: payload.sessionToken ?? null,
+      rememberMe,
+      users: { ...s.users, [auth.user.id]: auth.user },
+      phase: 'app',
+    }))
+    void postAuthInit(set, get)
+    return
+  }
+  const vault = await unpackVault(auth.vault.blob, auth.vault.salt, password)
+  saveVault({ ...vault, userId: auth.user.id }, rememberMe)
+  adoptSessionToken(payload.sessionToken)
+  set((s) => ({
+    me: auth.user,
+    vault: { ...vault, userId: auth.user.id },
+    sessionToken: payload.sessionToken ?? null,
+    rememberMe,
+    users: { ...s.users, [auth.user.id]: auth.user },
+    phase: 'app',
+  }))
+  void postAuthInit(set, get)
+}
+
 export const useErkama = create<ErkamaState>()((set, get) => ({
   phase: 'boot',
   bootError: null,
@@ -889,6 +979,7 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   sessionToken: null,
   rememberMe: false,
   realtimeOk: false,
+  totpPending: false,
 
   conversations: [],
   convLoading: false,
@@ -1124,10 +1215,15 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
   async login({ username, password, rememberMe }) {
     let payload: Awaited<ReturnType<typeof api.login>>
     try {
-      payload = assertAuthPayload(
-        await api.login({ username, password, rememberMe }),
-        'SERVER RESPONSE INVALID — TRY AGAIN',
-      )
+      payload = await api.login({
+        username,
+        password,
+        rememberMe,
+        // AUD-BUG LOW: login never sent a deviceToken, so new-device sign-in
+        // alerts and device-scoped session rows were dead on the browser path.
+        // Same token the registration path already uses (localStorage, no PII).
+        deviceToken: await getDeviceToken(),
+      })
     } catch (err) {
       // ACCOUNT BANNED (or banned-device registration block): the server
       // responds 403 { banned: true, reason } — surface the BannedScreen.
@@ -1137,66 +1233,80 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       }
       throw err
     }
-    if (payload.user.status === 'BANNED') {
-      set({ me: payload.user, bannedReason: payload.user.bannedReason ?? 'SEVERE POLICY VIOLATION', phase: 'banned' })
+    // ── TOTP SECOND FACTOR — the password stage succeeded but the server
+    // issued only a 120-second single-use loginToken (no `user`, no session).
+    // AUD-BUG HIGH: this branch used to fall through into assertAuthPayload,
+    // which threw "SERVER RESPONSE INVALID" — 2FA users were PERMANENTLY
+    // LOCKED OUT of their accounts. The SignIn screen now shows a code field.
+    const totp = payload as { totpRequired?: boolean; loginToken?: string }
+    if (totp && typeof totp.totpRequired === 'boolean' ? totp.totpRequired : false) {
+      pendingTotpToken = typeof totp.loginToken === 'string' ? totp.loginToken : null
+      if (!pendingTotpToken) throw new ApiError(502, 'SERVER RESPONSE INVALID — TRY AGAIN')
+      set({ totpPending: true, rememberMe })
       return
     }
-    if (!payload.vault) {
-      // ── IDENTITY RE-PROVISIONING ─────────────────────────────
-      // Login succeeded but the server has no sealed vault (owner-level
-      // password reset, or a blob that was irrecoverably lost). The
-      // ACCOUNT always survives — username, password, chats, durability
-      // anchor. Only the cryptographic identity is re-issued: fresh keys
-      // are generated locally, sealed with the password just entered and
-      // anchored in the key-transparency chain + durability ledger.
-      // Old ciphertexts sealed to the previous identity keys stay
-      // unreadable (that is what end-to-end encryption guarantees).
-      const keys = await e2ee.generateIdentityKeys()
-      // Re-provisioning also issues a fresh ML-KEM-1024 pair so the account
-      // keeps hybrid post-quantum wraps after a vault-less login.
-      const pq = pqGenerate()
-      const packed = await packVault(keys.identityPrivJwk, keys.signingPrivJwk, password, pq)
-      await api.reprovision({
-        publicIdentityKey: keys.identityPubJwk,
-        signingPublicKey: keys.signingPubJwk,
-        vaultBlob: packed.blob,
-        vaultSalt: packed.salt,
-        password,
-        pqPublicKey: pq.pub,
-      })
-      const freshVault: Vault = {
-        identityPrivJwk: keys.identityPrivJwk,
-        signingPrivJwk: keys.signingPrivJwk,
-        pqPub: pq.pub,
-        pqPriv: pq.priv,
-        userId: payload.user.id,
-        savedAt: Date.now(),
+    await finishLogin(set, get, payload, password, rememberMe)
+  },
+
+  async verifyTotpLogin(code) {
+    if (!pendingTotpToken) throw new ApiError(400, 'NO PENDING SIGN-IN — START AGAIN')
+    const rememberMe = get().rememberMe
+    let payload: Awaited<ReturnType<typeof api.login>>
+    try {
+      payload = await api.totpVerifyLogin(pendingTotpToken, code, rememberMe)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403) {
+        set({ bannedReason: err.message || 'SEVERE POLICY VIOLATION', phase: 'banned', totpPending: false })
+        pendingTotpToken = null
+        return
       }
-      saveVault(freshVault, rememberMe)
-      adoptSessionToken(payload.sessionToken)
+      throw err
+    }
+    const auth = assertAuthPayload(payload, 'SERVER RESPONSE INVALID — TRY AGAIN')
+    const user = auth.user
+    pendingTotpToken = null
+    if (user.status === 'BANNED') {
+      set({ me: user, bannedReason: user.bannedReason ?? 'SEVERE POLICY VIOLATION', phase: 'banned', totpPending: false })
+      return
+    }
+    adoptSessionToken(payload.sessionToken)
+    // The password is deliberately NOT retained between the two stages —
+    // so the vault restores the same way boot() does it: a device-sealed
+    // vault from a previous rememberMe login opens without a password;
+    // otherwise the existing UNLOCK screen asks for it (never a re-provision
+    // here — re-provisioning would forge fresh identity keys).
+    const localVault = await loadVault().catch(() => null)
+    const vaultValid =
+      localVault && (!localVault.userId || localVault.userId === user.id) ? localVault : null
+    if (vaultValid) {
       set((s) => ({
-        me: payload.user,
-        vault: freshVault,
+        me: user,
+        vault: vaultValid,
         sessionToken: payload.sessionToken ?? null,
         rememberMe,
-        users: { ...s.users, [payload.user.id]: payload.user },
+        totpPending: false,
+        users: { ...s.users, [user.id]: user },
         phase: 'app',
       }))
       void postAuthInit(set, get)
       return
     }
-    const vault = await unpackVault(payload.vault.blob, payload.vault.salt, password)
-    saveVault({ ...vault, userId: payload.user.id }, rememberMe)
-    adoptSessionToken(payload.sessionToken)
-    set((s) => ({
-      me: payload.user,
-      vault: { ...vault, userId: payload.user.id },
-      sessionToken: payload.sessionToken ?? null,
-      rememberMe,
-      users: { ...s.users, [payload.user.id]: payload.user },
-      phase: 'app',
-    }))
-    void postAuthInit(set, get)
+    if (payload.vault) {
+      sealedVaultCache = payload.vault
+      set({
+        me: user,
+        pendingUnlock: payload.vault,
+        sessionToken: payload.sessionToken ?? null,
+        rememberMe,
+        totpPending: false,
+        phase: 'unlock',
+      })
+      return
+    }
+    // Vault-less 2FA account (owner-level reset wiped the blob): the
+    // password stage is required to re-provision — send back to sign-in.
+    set({ me: user, totpPending: false, phase: 'auth' })
+    get().pushToast('error', 'SIGN IN AGAIN TO RESTORE YOUR KEYS')
   },
 
   async unlockVault({ password, rememberMe }) {
@@ -1727,8 +1837,17 @@ export const useErkama = create<ErkamaState>()((set, get) => ({
       // Local messages that arrived DURING the fetch (socket path) are
       // kept — the server snapshot predates them. Older local-only ids are
       // retracted/deleted server-side and must NOT resurrect.
+      // AUD-BUG LOW: optimistic ECHO bubbles (echo-* ids — pending sends and
+      // FAILED sends awaiting retry) are exempt from the age cutoff. Their
+      // ids can never collide with server rows, and retryEchoSend depends on
+      // them surviving a refetch — a message the user failed to send used to
+      // silently VANISH (text gone, no retry affordance) when a reconnect
+      // resync or visibility resync re-ran this fetch.
       const inFlight = (get().threads[id]?.messages ?? []).filter(
-        (m) => !serverIds.has(m.id) && new Date(m.createdAt).getTime() >= fetchStartedAt - 1500,
+        (m) =>
+          !serverIds.has(m.id) &&
+          (m.id.startsWith('echo-') ||
+            new Date(m.createdAt).getTime() >= fetchStartedAt - 1500),
       )
       const merged = inFlight.length > 0 ? [...messages, ...inFlight] : messages
       set((s) => ({

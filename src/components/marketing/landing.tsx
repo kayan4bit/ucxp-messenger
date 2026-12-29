@@ -580,15 +580,14 @@ export default function Landing() {
                 Your accounts survive every redeploy
               </h2>
               <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#3c445e]">
-                Every account, mailbox, group and team lives as an encrypted JSONC file in the
-                on-machine vault, mirrored to Postgres — never trapped in a container filesystem. The
-                embedded SQLite engine is rebuilt from the vault on boot, and a health probe proves
-                all of it.
+                Every account, mailbox, group and team is sealed ciphertext in remote Postgres, with
+                an encrypted on-machine vault mirror rebuilt on boot — never trapped in a container
+                filesystem. A health probe proves all of it, every minute.
               </p>
             </div>
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                ['The vault is the source of truth', 'Every account and message is an encrypted file, mirrored to Postgres.'],
+                ['The vault is the source of truth', 'Every account and message is sealed ciphertext in Postgres with a vault mirror.'],
                 ['Per-user, per-team folders', 'Each signup gets data/users/<handle>/; each team gets data/teams/<slug>/.'],
                 ['Redeploys erase nothing', 'Boot hydration rebuilds the engine from the vault.'],
                 ['One health probe', '/api/health checks the engine, schema and the vault.'],

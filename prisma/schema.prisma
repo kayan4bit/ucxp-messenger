@@ -140,6 +140,11 @@ model User {
   passkeys             WebAuthnCredential[] @relation("passkeyOwner")
   profile              Profile?             @relation("profileOwner")
   resetTokens          PasswordResetToken[]
+
+  // AUD-PERF: /api/stats polls the ACTIVE count every 30s per landing-page
+  // visitor — the (status, createdAt) composite makes that count an
+  // index-only scan (see 20261230230000_stats_status_partial_index).
+  @@index([status, createdAt(sort: Desc)])
 }
 
 // ── ZERO-KNOWLEDGE PASSWORD RESET TOKENS ────────────────────

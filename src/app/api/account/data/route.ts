@@ -46,9 +46,15 @@ export async function GET(req: NextRequest) {
         // PERF (faster pull): SUM(LENGTH(ciphertext)) in SQL instead of
         // shipping every inline base64 blob to the app layer just to
         // measure it — the old path moved megabytes per request.
+        // BUGFIX (2026-12-30 e2e, Postgres engine): the identifiers MUST be
+        // quoted. PostgreSQL folds unquoted `MediaAsset`/`ownerId` to
+        // lowercase (42P01: relation "mediaasset" does not exist) and the
+        // whole export 500'd for EVERY user on the production engine — the
+        // query only worked on the legacy SQLite engine, which is
+        // case-insensitive. Quoted = correct on both.
         db.$queryRaw<{ files: number | bigint; bytes: number | bigint }[]>`
-          SELECT COUNT(*) AS files, COALESCE(SUM(LENGTH(ciphertext)), 0) AS bytes
-          FROM MediaAsset WHERE ownerId = ${me.id} AND storagePath IS NULL`,
+          SELECT COUNT(*) AS files, COALESCE(SUM(LENGTH("ciphertext")), 0) AS bytes
+          FROM "MediaAsset" WHERE "ownerId" = ${me.id} AND "storagePath" IS NULL`,
         db.mediaAsset.findMany({
           where: { ownerId: me.id, storagePath: { not: null } },
           select: { storagePath: true },

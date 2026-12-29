@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { requireUser, HttpError, errorResponse, toPublicUser, checkRate, assertBoundedBody } from '@/lib/auth'
+import { requireUser, HttpError, errorResponse, toPublicUser, checkRate, assertBoundedBody, USER_PUBLIC_SELECT } from '@/lib/auth'
 import type { PostStatusBody, StatusAudienceMemberDTO, StatusDTO, StatusKeyDTO } from '@/lib/contracts'
 
 const STATUS_TTL_MS = 24 * 60 * 60 * 1000
@@ -71,7 +71,7 @@ export async function GET(req: NextRequest) {
       },
       orderBy: { createdAt: 'desc' },
       take: 200,
-      include: { user: true, keys: true },
+      include: { user: { select: USER_PUBLIC_SELECT }, keys: true },
     })
     const statuses: StatusDTO[] = rows.map((r) => ({
       id: r.id,
@@ -175,7 +175,7 @@ export async function POST(req: NextRequest) {
           })),
         },
       },
-      include: { user: true, keys: true },
+      include: { user: { select: USER_PUBLIC_SELECT }, keys: true },
     })
 
     const dto: StatusDTO = {

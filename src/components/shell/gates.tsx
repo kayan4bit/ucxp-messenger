@@ -120,6 +120,10 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
   const register = useErkama((s) => s.register)
   const pushToast = useErkama((s) => s.pushToast)
   const liveStats = useErkama((s) => s.liveStats)
+  // ── TOTP 2FA step — the password stage succeeded; the server is waiting
+  // for the 6-digit authenticator code (120-second single-use loginToken).
+  const totpPending = useErkama((s) => s.totpPending)
+  const verifyTotpLogin = useErkama((s) => s.verifyTotpLogin)
   const { t } = useI18n()
 
   const [mode, setMode] = React.useState<Mode>(initialMode ?? 'signin')
@@ -132,6 +136,7 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [noticeDismissed, setNoticeDismissed] = React.useState(false)
+  const [totpCode, setTotpCode] = React.useState('')
   const greeting = useGreeting()
   // ── ZERO-KNOWLEDGE RESET state ──
   const resetRequest = useErkama((s) => s.resetRequest)
@@ -222,6 +227,26 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
     e.preventDefault()
     if (busy) return
     setError(null)
+
+    // ── TOTP STAGE 2 — the code step. Password already verified server-side.
+    if (mode === 'signin' && totpPending) {
+      const code = totpCode.trim().replace(/\s+/g, '')
+      if (!/^\d{6}$/.test(code)) {
+        setError(t('auth.totpInvalid'))
+        return
+      }
+      setBusy(true)
+      try {
+        await verifyTotpLogin(code)
+        pushToast('ok', t('auth.welcomeBack', { name: useErkama.getState().me?.displayName ?? 'UCXP' }))
+        setTotpCode('')
+      } catch (err) {
+        setError(friendlyAuthError(err, t('auth.signInFailed')))
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
 
     const name = displayName.trim()
     let explicitHandle = ''
@@ -351,6 +376,29 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
           </div>
         ) : (
           <form onSubmit={onSubmit} noValidate className="ucxp-gate-form">
+            {mode === 'signin' && totpPending ? (
+              <AuthAlert tone="info">
+                <div className="ucxp-gate-form" style={{ gap: 10 }}>
+                  <p style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.04em' }}>{t('auth.totpTitle')}</p>
+                  <p style={{ fontSize: 12.5 }}>{t('auth.totpHint')}</p>
+                  <input
+                    className={authInput}
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    aria-label={t('auth.totpTitle')}
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={6}
+                    autoFocus
+                    disabled={busy}
+                    style={{ letterSpacing: '0.35em', textAlign: 'center', fontWeight: 700 }}
+                  />
+                </div>
+              </AuthAlert>
+            ) : null}
+
             {mode === 'register' ? (
               <>
                 <AuthField label={t('auth.displayName')}>
@@ -390,7 +438,7 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
                   maxLength={24}
                   autoComplete="username"
                   spellCheck={false}
-                  disabled={busy}
+                  disabled={busy || totpPending}
                 />
               </AuthField>
             ) : null}
@@ -404,7 +452,7 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                  disabled={busy}
+                  disabled={busy || totpPending}
                   style={{ paddingRight: 44 }}
                   onKeyUp={(e) => setCapsOn(e.getModifierState?.('CapsLock') ?? false)}
                   onBlur={() => setCapsOn(false)}
@@ -458,7 +506,7 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
               </div>
             </div>
 
-            {mode === 'signin' && !resetOpen ? (
+            {mode === 'signin' && !resetOpen && !totpPending ? (
               <button
                 type="button"
                 onClick={() => void beginReset()}
@@ -470,7 +518,7 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
               </button>
             ) : null}
 
-            {resetOpen ? (
+            {resetOpen && !totpPending ? (
               <AuthAlert>
                 <div className="ucxp-gate-form" style={{ gap: 10 }}>
                   <p style={{ fontSize: 13, fontWeight: 700 }}>{t('auth.resetTitle')}</p>
@@ -532,12 +580,16 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
 
             <AuthSubmit busy={busy}>
               {busy
-                ? mode === 'register'
-                  ? t('auth.generatingKeypair')
-                  : t('auth.authenticating')
-                : mode === 'register'
-                  ? t('auth.registerSubmit')
-                  : t('auth.signInSubmit')}
+                ? totpPending
+                  ? t('auth.authenticating')
+                  : mode === 'register'
+                    ? t('auth.generatingKeypair')
+                    : t('auth.authenticating')
+                : totpPending
+                  ? t('auth.totpVerify')
+                  : mode === 'register'
+                    ? t('auth.registerSubmit')
+                    : t('auth.signInSubmit')}
             </AuthSubmit>
 
             <p className="ucxp-gate-foot">
