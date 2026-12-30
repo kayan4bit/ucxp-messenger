@@ -1,0 +1,374 @@
+/* ═══════════════════════════════════════════════════════════════
+   /blood/components — THE BLOOD COMPONENT FORGE.
+   Same deep-black + blood-red monospace language as /blood, with
+   a card grid of live Blood components. Works with every
+   data-theme (hard surface props, no theme variables assumed).
+   ═══════════════════════════════════════════════════════════════ */
+.ucxp-forge {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1200px 500px at 80% -10%, rgba(215, 25, 33, 0.09), transparent 60%),
+    #05070a;
+  color: #f2e9ea;
+  padding: clamp(16px, 4vw, 44px);
+  gap: 18px;
+}
+.ucxp-forge-head {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+}
+.ucxp-forge-back {
+  color: rgba(242, 233, 234, 0.65);
+  text-decoration: none;
+  font: 700 12px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.18em;
+  padding-top: 6px;
+  white-space: nowrap;
+}
+.ucxp-forge-back:hover { color: #ff3b3b; }
+.ucxp-forge-head h1 {
+  margin: 0;
+  font: 800 clamp(22px, 4vw, 34px)/1.1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+}
+.ucxp-forge-lede {
+  margin: 8px 0 0;
+  max-width: 74ch;
+  font: 500 12.5px/1.65 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: rgba(242, 233, 234, 0.72);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ucxp-forge-lede a { color: #ff3b3b; }
+.ucxp-forge-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+}
+.ucxp-forge-verify {
+  font: 800 12px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.16em;
+  color: #fff;
+  background: linear-gradient(160deg, #d71921, #8f0f16);
+  border: 1px solid rgba(255, 90, 90, 0.55);
+  border-radius: 10px;
+  padding: 10px 22px;
+  cursor: pointer;
+  box-shadow: 0 8px 28px rgba(215, 25, 33, 0.35);
+}
+.ucxp-forge-verify:disabled { opacity: 0.55; cursor: wait; }
+.ucxp-forge-verify:hover:not(:disabled) { filter: brightness(1.12); }
+.ucxp-forge-count {
+  font: 700 11px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.1em;
+  color: rgba(242, 233, 234, 0.55);
+}
+.ucxp-forge-prog {
+  font: 600 10.5px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.1em;
+  color: rgba(255, 150, 150, 0.85);
+}
+.ucxp-forge-summary {
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+  font: 800 12.5px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.1em;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.ucxp-forge-summary.is-ok {
+  color: #2fc98d;
+  border: 1px solid rgba(47, 201, 141, 0.4);
+  background: rgba(47, 201, 141, 0.08);
+}
+.ucxp-forge-summary.is-bad {
+  color: #ff5c68;
+  border: 1px solid rgba(255, 92, 104, 0.4);
+  background: rgba(255, 92, 104, 0.08);
+}
+.ucxp-forge-family {
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+}
+.ucxp-forge-family h2 {
+  margin: 18px 0 4px;
+  font: 800 13px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.24em;
+  color: #ff8a8f;
+}
+.ucxp-forge-family-blurb {
+  margin: 0 0 12px;
+  font: 500 11px/1.6 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(242, 233, 234, 0.45);
+}
+.ucxp-forge-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 14px;
+}
+.ucxp-forge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid rgba(255, 59, 59, 0.22);
+  border-radius: 16px;
+  background: rgba(10, 8, 10, 0.72);
+  padding: 14px;
+  overflow: hidden;
+}
+.ucxp-forge-card.is-target {
+  border-color: #ff3b3b;
+  box-shadow: 0 0 0 1px rgba(255, 59, 59, 0.45), 0 10px 34px rgba(215, 25, 33, 0.25);
+}
+.ucxp-forge-card-top {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.ucxp-forge-card h3 {
+  margin: 0;
+  font: 800 14px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.14em;
+}
+.ucxp-forge-card-ns {
+  font: 500 9.5px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: rgba(242, 233, 234, 0.4);
+  white-space: nowrap;
+}
+.ucxp-forge-blurb {
+  margin: 0;
+  font: 500 11px/1.6 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: rgba(242, 233, 234, 0.6);
+}
+/* — the demo stage — */
+.ucxp-forge-stage {
+  border: 1px solid rgba(255, 59, 59, 0.14);
+  border-radius: 12px;
+  background: rgba(5, 7, 10, 0.8);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 96px;
+}
+.ucxp-forge-stage .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ucxp-forge-badge {
+  font: 700 10px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.12em;
+  border-radius: 999px;
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+}
+.tone-ok { color: #2fc98d; }
+.tone-danger { color: #ff5c68; }
+.tone-warn { color: #ffb454; }
+.tone-info { color: #5aa9ff; }
+.ucxp-forge-chip {
+  font: 600 10px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: #f2e9ea;
+  border: 1px solid rgba(255, 90, 90, 0.35);
+  background: rgba(215, 25, 33, 0.12);
+  border-radius: 999px;
+  padding: 6px 10px;
+}
+.ucxp-forge-chip em {
+  font-style: normal;
+  color: rgba(242, 233, 234, 0.45);
+  margin-left: 6px;
+  text-transform: uppercase;
+}
+.ucxp-forge-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 800 10px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.06em;
+  color: #0a0c10;
+}
+.ucxp-forge-avatar-row { display: flex; gap: 14px; align-items: center; }
+.ucxp-forge-knob-row { display: flex; gap: 10px; align-items: center; }
+.ucxp-forge-knob-label {
+  font: 600 10px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.12em;
+  color: rgba(242, 233, 234, 0.7);
+}
+.ucxp-forge-knob {
+  width: 38px;
+  height: 20px;
+  border-radius: 999px;
+  position: relative;
+  flex: none;
+}
+.ucxp-forge-knob i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0a0c10;
+  transition: left 0.18s ease;
+}
+.ucxp-forge-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(242, 233, 234, 0.08);
+  overflow: hidden;
+}
+.ucxp-forge-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d71921, #ff5c68);
+}
+.ucxp-forge-meta {
+  font: 600 9.5px/1.4 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.1em;
+  color: rgba(242, 233, 234, 0.55);
+}
+.ucxp-forge-mono {
+  font: 500 11px/1.7 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: rgba(242, 233, 234, 0.82);
+  white-space: pre-wrap;
+  margin: 0;
+}
+.ucxp-forge-dots { display: flex; gap: 3px; align-items: flex-end; height: 34px; }
+.ucxp-forge-dots i {
+  width: 9px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, #ff5c68, #d71921);
+}
+.ucxp-forge-seg { display: flex; }
+.ucxp-forge-seg span {
+  font: 700 10px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.1em;
+  padding: 7px 12px;
+  color: rgba(242, 233, 234, 0.55);
+  border: 1px solid rgba(255, 59, 59, 0.16);
+  border-right-width: 0;
+}
+.ucxp-forge-seg span:last-child { border-right-width: 1px; }
+.ucxp-forge-seg span.is-on {
+  color: #fff;
+  background: rgba(215, 25, 33, 0.3);
+  box-shadow: inset 0 -2px 0 0 #ff3b3b;
+}
+.ucxp-forge-ring {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 59, 59, 0.25);
+  border-top-color: #ff3b3b;
+  animation: forge-spin 0.9s linear infinite;
+}
+@keyframes forge-spin { to { transform: rotate(360deg); } }
+.ucxp-forge-swatch {
+  width: 46px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.ucxp-forge-toast {
+  border: 1px solid rgba(47, 201, 141, 0.4);
+  background: rgba(47, 201, 141, 0.07);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.ucxp-forge-toast b {
+  display: block;
+  font: 800 10.5px/1.4 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: #2fc98d;
+}
+.ucxp-forge-toast span {
+  font: 500 10.5px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: rgba(242, 233, 234, 0.7);
+}
+.ucxp-forge-steps { display: flex; align-items: center; gap: 8px; }
+.ucxp-forge-steps span {
+  font: 800 12px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: #ff8a8f;
+}
+.ucxp-forge-qr {
+  font: 700 12px/1.15 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.05em;
+  color: #ff8a8f;
+  white-space: pre;
+}
+/* — source drawer — */
+.ucxp-forge-src { border-top: 1px solid rgba(255, 59, 59, 0.14); }
+.ucxp-forge-src summary {
+  cursor: pointer;
+  font: 700 10px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.18em;
+  color: rgba(255, 150, 150, 0.75);
+  padding: 10px 2px 6px;
+  list-style: none;
+}
+.ucxp-forge-src summary::before { content: '▸ '; }
+.ucxp-forge-src details[open] summary::before { content: '▾ '; }
+.ucxp-forge-src pre {
+  margin: 0 0 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(255, 59, 59, 0.05);
+  border: 1px solid rgba(255, 59, 59, 0.18);
+  font: 500 10.5px/1.7 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: #ffd7da;
+  white-space: pre-wrap;
+  overflow-x: auto;
+  max-height: 320px;
+}
+/* — verify verdict per card — */
+.ucxp-forge-verdict {
+  font: 800 10px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.16em;
+  border-radius: 999px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+.ucxp-forge-verdict.is-ok { color: #2fc98d; border: 1px solid rgba(47, 201, 141, 0.4); }
+.ucxp-forge-verdict.is-bad { color: #ff5c68; border: 1px solid rgba(255, 92, 104, 0.4); }
+.ucxp-forge-verdict.is-wait { color: rgba(242, 233, 234, 0.5); border: 1px solid rgba(242, 233, 234, 0.2); }
+.ucxp-forge-diag {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 59, 59, 0.06);
+  border: 1px solid rgba(255, 59, 59, 0.2);
+  font: 500 10px/1.6 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: #ffb0b6;
+  white-space: pre-wrap;
+}
+.ucxp-forge-footnote {
+  max-width: 1180px;
+  width: 100%;
+  margin: 6px auto 0;
+  font: 500 11px/1.7 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: rgba(242, 233, 234, 0.5);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.ucxp-forge-footnote a { color: #ff3b3b; }
+@media (max-width: 720px) {
+  .ucxp-forge-cards { grid-template-columns: 1fr; }
+}

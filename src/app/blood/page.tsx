@@ -12,7 +12,10 @@
 // ─────────────────────────────────────────────────────────────
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Answer } from 'blood-web'
+import { BLOOD_COMPONENTS } from '@/lib/blood'
 import './blood.css'
+
+const FORGE_COUNT = BLOOD_COMPONENTS.length
 
 const SAMPLES: Record<string, string> = {
   HELLO: `namespace app
@@ -45,7 +48,92 @@ pub fn total(xs: [i64]) -> i64 {
   sum
 }
 
-test "adds up" { assert total([1, 2, 3, 4]) == 10 }
+test "t_adds" { assert total([1, 2, 3, 4]) == 10 }
+`,
+  STRUCT: `namespace app
+
+// Records are structs; rebuild them, never mutate a borrow.
+struct Ctr { n: i64, min: i64, max: i64 }
+
+pub fn inc(c: Ctr) -> Ctr {
+  Ctr { n: std.num.min(c.n + 1, c.max), min: c.min, max: c.max }
+}
+
+test "t_clamps" { assert inc(inc(Ctr { n: 0, min: 0, max: 1 })).n == 1 }
+`,
+  ENUM: `namespace app
+
+// Match is the switch of Blood: patterns bare, values qualified.
+enum State { Queued, Sent, Read }
+
+pub fn glyph(s: State) -> str {
+  match s { Queued => "◔", Sent => "○", _ => "●" }
+}
+
+test "t_sent" { assert glyph(State.Sent) == "○" }
+test "t_read" { assert glyph(State.Read) == "●" }
+`,
+  STRINGS: `namespace app
+
+// Strings interpolate "\${x}" — there is no + for str.
+pub fn label(name: str, n: i64) -> str {
+  "\${name} · \${n * 2} bytes"
+}
+
+pub fn shout(s: str) -> str { let out = s.clone()
+out.push("!")
+out }
+
+test "t_label" { assert label("KEY", 21) == "KEY · 42 bytes" }
+test "t_shout" { assert shout("RUN") == "RUN!" }
+`,
+  GRID: `namespace app
+
+// Responsive columns are pure math — no media query can disagree.
+pub fn cols(width: i64) -> i64 {
+  if width < 480 { 1 } else if width < 768 { 2 } else if width < 1100 { 3 } else { 4 }
+}
+
+test "t_phone" { assert cols(390) == 1 }
+test "t_tablet" { assert cols(820) == 3 }
+test "t_desk" { assert cols(1440) == 4 }
+`,
+  METER: `namespace app
+
+// One number becomes a ratio, a band and a label.
+pub fn band(v: i64) -> str {
+  if v < 34 { "low" } else if v < 67 { "mid" } else { "high" }
+}
+
+pub fn label(v: i64) -> str {
+  "\${v}% · \${band(v)}"
+}
+
+test "t_band" { assert band(82) == "high" }
+test "t_label" { assert label(82) == "82% · high" }
+`,
+  WHILE: `namespace app
+
+// u64 walks arrays: .len() is u64, so count with u64.
+pub fn sum(xs: [i64]) -> i64 {
+  let i: u64 = 0
+  let s: i64 = 0
+  while i < xs.len() {
+    s = s + xs[i]
+    i = i + 1
+  }
+  s
+}
+
+test "t_sum" { assert sum([3, 8, 5, 12]) == 28 }
+`,
+  QRGRID: `namespace app
+
+// A checkerboard from parity — data, not randomness.
+pub fn dark(x: i64, y: i64) -> bool { (x * 7 + y * 13) % 2 == 0 }
+
+test "t_parity" { assert dark(0, 0) && !dark(1, 0) }
+test "t_diag" { assert dark(2, 2) }
 `,
 }
 
@@ -185,7 +273,9 @@ export default function BloodPage() {
               BLOOD
             </a>{' '}
             — THE STUPIDLY FAST LANGUAGE FOR BUILDING ANYTHING. RUN IT LIVE, RIGHT HERE: THE COMPILER IS WEBASSEMBLY
-            IN YOUR BROWSER AND YOUR CODE NEVER LEAVES THIS DEVICE.
+            IN YOUR BROWSER AND YOUR CODE NEVER LEAVES THIS DEVICE. WANT MORE? THE{' '}
+            <a href="/blood/components">COMPONENT FORGE</a>{' '}
+            SHIPS {FORGE_COUNT} REAL UI COMPONENTS IN BLOOD.
           </p>
         </div>
       </header>
@@ -207,6 +297,9 @@ export default function BloodPage() {
             <button type="button" className="ucxp-blood-share" onClick={() => void share()} title="Copy a link to this exact program">
               {copied ? 'LINK COPIED ✓' : 'SHARE'}
             </button>
+            <a className="ucxp-blood-share" href="/blood/components" title={`${FORGE_COUNT} UI components written in Blood`}>
+              FORGE ◈
+            </a>
             {progress !== null && progress < 1 ? (
               <span className="ucxp-blood-prog">COMPILER {Math.round(progress * 100)}%</span>
             ) : null}
