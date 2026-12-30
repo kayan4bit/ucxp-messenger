@@ -20,13 +20,35 @@ export interface ThemeDef {
   swatch: [string, string, string]
   /** One-line uppercase description ≤ 34 chars, ndot style. */
   blurb: string
+  /** NOTHING GLASS KILL-SWITCH — themes flagged true disable every
+   *  liquid-glass surface (backdrop blur, translucency) and render
+   *  flat, bordered panels instead. The first OS theme is the flagship. */
+  noGlass?: boolean
 }
 
 export const DEFAULT_THEME_ID = 'silk'
 
+/** SITE DEFAULT — the FIRST OS theme, back by owner directive 2026-12-31:
+ *  every page EXCEPT the messenger itself defaults to NOTHING OS
+ *  (flat monochrome, NO liquid glass) unless the user picks a theme
+ *  there. The messenger keeps the user's own skin; choosing NOTHING OS
+ *  in the messenger picker is opt-in ("unless user does it"). */
+export const SITE_DEFAULT_THEME_ID = 'nothing-os'
+
 export const GROUP_ORDER = ['OLED CORE', 'AMOLED COLOR', 'PAPER', 'SPECIAL'] as const
 
 export const THEMES: ThemeDef[] = [
+  // ── THE FIRST OS THEME — back as its own skin (owner directive) ──
+  {
+    id: 'nothing-os',
+    name: 'NOTHING OS',
+    mode: 'dark',
+    group: 'OLED CORE',
+    accent: '#D71921',
+    swatch: ['#000000', '#FFFFFF', '#111111'],
+    blurb: 'THE FIRST OS THEME. NO GLASS.',
+    noGlass: true,
+  },
   // ── OLED CORE (11) — SILK NIGHT leads: the owner's design, after dark ──
   {
     id: 'silk-night',

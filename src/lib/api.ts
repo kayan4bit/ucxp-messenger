@@ -387,11 +387,14 @@ export const api = {
       pqSignedPrekey?: { keyId: number; pubJwk: { k: string; pk: string }; signature?: string | null } | null
       pqOneTimePrekey?: { keyId: number; pubJwk: { k: string; pk: string }; signature?: string | null } | null
     }>(`/api/prekeys?userId=${encodeURIComponent(userId)}`),
-  /** Publish the account's ML-DSA-65 public signing key (pure-PQ upgrade). */
-  publishPQSigning: (pqSigningPublicKey: string) =>
-    request<{ ok: boolean; publishedAt: string }>('/api/account/pq-signing', {
+  /** Publish the account's ML-DSA-65 public signing key (pure-PQ upgrade).
+   *  pqPublicKey (device ML-KEM-1024) is optional-but-recommended: it is the
+   *  wrap target for group keys + PQKEM-INIT payloads on devices that never
+   *  re-provisioned. Idempotent. */
+  publishPQSigning: (pqSigningPublicKey: string, pqPublicKey?: string) =>
+    request<{ ok: boolean; publishedAt: string; kem: boolean }>('/api/account/pq-signing', {
       method: 'POST',
-      body: JSON.stringify({ pqSigningPublicKey }),
+      body: JSON.stringify({ pqSigningPublicKey, ...(pqPublicKey ? { pqPublicKey } : {}) }),
     }),
 
   // media

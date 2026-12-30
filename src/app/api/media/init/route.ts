@@ -19,7 +19,9 @@ import { dbDir } from '@/lib/paths'
 // BUGFIX (standalone cwd): resolve through the project root — the
 // standalone server chdir's into .next/standalone, where every
 // rebuild would wipe process.cwd()-relative uploads.
-export const UPLOAD_DIR = join(dbDir(), 'uploads')
+// NOTE: Next.js route files may only export handlers/config — a route-level
+// export here broke the production type-check. Local const, same value.
+const UPLOAD_DIR = join(dbDir(), 'uploads')
 
 /** SECURITY (audit M-2): a user may hold at most this many ACTIVE upload
  *  sessions — init used to be unlimited, so one account could reserve

@@ -1,0 +1,482 @@
+/* ═══════════════════════════════════════════════════════════════
+   UCXP MESSENGER — THE 3D LAB / DIMENSION ENGINE STYLES.
+   40 spatial features, all local-only: CSS 3D + canvas + WebAudio.
+   Gated: [data-d3='on'] is set on .ucxp-root by the engine when the
+   master switch is ON and the user's reduced-motion preference is
+   not set. Every effect degrades to a no-op when its feature flag
+   is off (feature classes: .d3-<id>).
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── ENGINE LAYER STACK ─────────────────────────────────────── */
+.d3-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60; /* below call takeover + modals (100+), above content */
+  contain: strict;
+}
+.d3-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── 3D PARALLAX WALLPAPER (+ bubble shadows) ────────────────── */
+[data-d3='on'] .d3-parallax .ucxp-wallpaper,
+[data-d3='on'] .d3-parallax [class*='wallpaper'] {
+  transform: perspective(1200px) rotateX(calc(var(--d3-ry, 0) * -0.04deg))
+    rotateY(calc(var(--d3-rx, 0) * 0.05deg))
+    scale(calc(1 + var(--d3-mag, 0) * 0.012));
+  transition: transform 0.18s cubic-bezier(0.2, 0.7, 0.3, 1);
+  will-change: transform;
+}
+[data-d3='on'] .d3-parallax.d3-bubble-shadows .ucxp-bubble {
+  box-shadow: calc(var(--d3-rx, 0) * -0.45px + 2px)
+    calc(var(--d3-ry, 0) * 0.45px + 6px) 18px rgba(0, 0, 0, 0.28);
+  transition: box-shadow 0.2s ease;
+}
+
+/* ── DEPTH-OF-FIELD CHAT FOCUS ───────────────────────────────── */
+[data-d3='on'] .d3-depth-focus .ucxp-bubble {
+  filter: blur(var(--d3-blur, 0px)) brightness(calc(1 - var(--d3-dim, 0) * 0.25));
+  transform: translateZ(calc(var(--d3-lift, 0) * 10px)) scale(calc(1 + var(--d3-lift, 0) * 0.015));
+  transition: filter 0.45s ease, transform 0.45s ease;
+}
+[data-d3='on'] .d3-depth-focus .ucxp-bubble:hover,
+[data-d3='on'] .d3-depth-focus .ucxp-bubble:focus-within {
+  filter: none;
+  transform: none;
+}
+
+/* ── WEATHER OVERLAY (canvas) ────────────────────────────────── */
+[data-d3='on'] .d3-weather .d3-weather-tint {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(120, 160, 255, 0.06), transparent 40%);
+}
+
+/* ── GHOST TRAIL (canvas footsteps) ──────────────────────────── */
+
+/* ── CAMPFIRE MODE ───────────────────────────────────────────── */
+[data-d3='on'] .d3-campfire .ucxp-root,
+[data-d3='on'] .d3-campfire.ucxp-root {
+  filter: brightness(0.82) saturate(0.9) sepia(0.08);
+}
+[data-d3='on'] .d3-campfire .d3-campfire-glow {
+  position: fixed;
+  left: 50%;
+  bottom: 8%;
+  width: 46vmin;
+  height: 46vmin;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 72%, rgba(255, 170, 60, 0.3), rgba(255, 120, 30, 0.12) 40%, transparent 70%);
+  animation: d3-firepulse 3.6s ease-in-out infinite alternate;
+}
+@keyframes d3-firepulse {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
+}
+
+/* ── PORTAL DOORS (conversation transition) ──────────────────── */
+.d3-portal-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at center, transparent 12%, rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0.9));
+  opacity: 0;
+  animation: d3-portalveil 700ms cubic-bezier(0.3, 0.8, 0.2, 1) forwards;
+}
+.d3-portal-door {
+  width: 34vmin;
+  height: 60vmin;
+  border: 2px solid var(--erk-accent-override, #d71921);
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.02) 60%, transparent);
+  box-shadow: 0 0 60px 12px color-mix(in srgb, var(--erk-accent-override, #d71921) 55%, transparent);
+  transform: perspective(900px) rotateX(14deg);
+  transform-origin: bottom center;
+  animation: d3-portaldoor 700ms cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+@keyframes d3-portaldoor {
+  from { transform: perspective(900px) rotateX(14deg) translateY(12%) scale(0.86); opacity: 0; }
+  55% { opacity: 1; }
+  to { transform: perspective(900px) rotateX(0deg) translateY(0) scale(1.06); opacity: 0; }
+}
+@keyframes d3-portalveil {
+  from { opacity: 0; }
+  45% { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ── KINETIC TYPOGRAPHY (HEAVY mode) ─────────────────────────── */
+[data-d3='on'] .d3-kinetic .ucxp-bubble.is-out {
+  animation: d3-slam 640ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  transform-origin: 50% 100%;
+}
+@keyframes d3-slam {
+  0% { transform: perspective(800px) translateY(-120px) rotateX(48deg) scale(1.18); opacity: 0; }
+  55% { transform: perspective(800px) translateY(0) rotateX(0) scale(0.97); opacity: 1; }
+  75% { transform: perspective(800px) scale(1.02, 0.93); }
+  100% { transform: perspective(800px) scale(1); }
+}
+.d3-crack {
+  position: fixed;
+  inset: 0;
+  z-index: 71;
+  pointer-events: none;
+  background:
+    linear-gradient(75deg, transparent 47%, rgba(255, 255, 255, 0.5) 48%, transparent 49%),
+    linear-gradient(-60deg, transparent 61%, rgba(255, 255, 255, 0.35) 62%, transparent 63%);
+  opacity: 0;
+  animation: d3-crack 480ms ease-out both;
+}
+@keyframes d3-crack {
+  0% { opacity: 0; }
+  30% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+/* ── 3D SCULPTURE REACTIONS ──────────────────────────────────── */
+.d3-sculpt {
+  position: fixed;
+  z-index: 72;
+  pointer-events: none;
+  font-size: 44px;
+  line-height: 1;
+  filter: drop-shadow(8px 12px 10px rgba(0, 0, 0, 0.45));
+  animation: d3-sculptdrop 900ms cubic-bezier(0.3, 1.4, 0.4, 1) both;
+}
+.d3-sculpt.is-jelly {
+  animation: d3-jelly 1400ms cubic-bezier(0.25, 1.5, 0.45, 1) both;
+}
+@keyframes d3-sculptdrop {
+  0% { transform: perspective(700px) translateY(-140px) rotateZ(-14deg) scale(1.3); opacity: 0; }
+  45% { opacity: 1; }
+  70% { transform: perspective(700px) translateY(6px) rotateZ(4deg) scale(1.02, 0.86); }
+  100% { transform: perspective(700px) translateY(0) rotateZ(0) scale(1); opacity: 1; }
+}
+@keyframes d3-jelly {
+  0% { transform: scale(1.5, 0.4) translateY(-120px); opacity: 0; }
+  30% { transform: scale(0.65, 1.45) translateY(8px); opacity: 1; }
+  50% { transform: scale(1.25, 0.7); }
+  70% { transform: scale(0.9, 1.12); }
+  100% { transform: scale(1, 1); }
+}
+.d3-sculpt-squish {
+  animation: d3-squish 520ms ease-out 1;
+}
+@keyframes d3-squish {
+  0% { transform: scale(1, 1); }
+  35% { transform: scale(1.08, 0.82); }
+  100% { transform: scale(1, 1); }
+}
+
+/* ── 3D ACOUSTIC ECHO MESSAGES ──────────────────────────────── */
+[data-d3='on'] .d3-echo .ucxp-bubble.d3-echoed {
+  position: relative;
+}
+[data-d3='on'] .d3-echo .ucxp-bubble.d3-echoed::before,
+[data-d3='on'] .d3-echo .ucxp-bubble.d3-echoed::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  border: 1px solid currentColor;
+  opacity: 0;
+  animation: d3-echowave 2.6s ease-out infinite;
+  pointer-events: none;
+}
+[data-d3='on'] .d3-echo .ucxp-bubble.d3-echoed::after { animation-delay: 0.55s; }
+@keyframes d3-echowave {
+  0% { transform: perspective(700px) translateZ(0) scale(1); opacity: 0.5; }
+  100% { transform: perspective(700px) translateZ(90px) scale(1.13); opacity: 0; }
+}
+
+/* ── ORIGAMI MESSAGES ───────────────────────────────────────── */
+.d3-origami {
+  position: fixed;
+  z-index: 73;
+  width: 300px;
+  max-width: 86vw;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--card, #fff);
+  border: 1px solid var(--edge, rgba(0, 0, 0, 0.12));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  transform-style: preserve-3d;
+  animation: d3-unfold 1.4s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes d3-unfold {
+  0% { transform: perspective(900px) rotateY(88deg) rotateZ(24deg) scale(0.42); opacity: 0; }
+  60% { opacity: 1; }
+  100% { transform: perspective(900px) rotateY(0) rotateZ(0) scale(1); opacity: 1; }
+}
+
+/* ── FACE-SCAN PARALLAX PHOTO BUBBLES ────────────────────────── */
+[data-d3='on'] .d3-face-scan .ucxp-bubble img {
+  transform: perspective(900px)
+    translateX(calc(var(--d3-rx, 0) * 0.5px)) translateY(calc(var(--d3-ry, 0) * 0.35px))
+    rotateY(calc(var(--d3-rx, 0) * 0.035deg)) rotateX(calc(var(--d3-ry, 0) * -0.025deg));
+  transition: transform 0.25s ease;
+  will-change: transform;
+}
+
+/* ── TIME-SLICE TRAIL (photo clones) ─────────────────────────── */
+.d3-timeslice-clone {
+  position: fixed;
+  z-index: 74;
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  animation: d3-freezeclone 1.8s ease-out both;
+}
+@keyframes d3-freezeclone {
+  0% { opacity: 0; transform: perspective(800px) translateZ(120px) rotateY(22deg); }
+  25% { opacity: 0.9; }
+  100% { opacity: 0; transform: perspective(800px) translateZ(-60px) rotateY(-14deg); }
+}
+
+/* ── ZERO-GRAVITY MODE ──────────────────────────────────────── */
+[data-d3='on'] .d3-zerog .ucxp-panel {
+  overflow: hidden;
+}
+.d3-zerog-bubble {
+  position: fixed;
+  z-index: 75;
+  pointer-events: auto;
+  cursor: grab;
+  transform-origin: center;
+  will-change: transform;
+  touch-action: none;
+}
+.d3-zerog-bubble:active { cursor: grabbing; }
+
+/* ── MICRO-EXPRESSION AVATAR ────────────────────────────────── */
+[data-d3='on'] .d3-micro [class*='avatar'] img,
+[data-d3='on'] .d3-micro .ucxp-avatar {
+  transform: perspective(600px) rotateY(calc(var(--d3-rx, 0) * 0.5deg)) rotateX(calc(var(--d3-ry, 0) * -0.4deg));
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* ── HOLO CARD (profile overlay) ────────────────────────────── */
+.d3-holocard-stage {
+  perspective: 1100px;
+}
+.d3-holocard {
+  transform-style: preserve-3d;
+  transition: transform 0.25s ease;
+  animation: d3-holofloat 7s ease-in-out infinite;
+}
+@keyframes d3-holofloat {
+  0%, 100% { transform: translateY(0) rotateX(2deg); }
+  50% { transform: translateY(-10px) rotateX(-2deg); }
+}
+.d3-holo-orbit {
+  position: absolute;
+  inset: -34px;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  animation: d3-orbit 12s linear infinite;
+}
+.d3-holo-orbit span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(calc(var(--i) * 45deg)) translateX(118px);
+  font-size: 20px;
+  filter: drop-shadow(0 0 8px rgba(120, 200, 255, 0.5));
+}
+@keyframes d3-orbit {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(360deg); }
+}
+
+/* ── MEMORY GALAXY / MINI-WORLD / STREET (canvas worlds) ─────── */
+
+/* ── OVERLAY SHELL (all 3D Lab experiences) ───────────────────── */
+.d3-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  background: color-mix(in srgb, var(--backdrop, #05070c) 88%, transparent);
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  animation: d3-fadein 220ms ease both;
+}
+@keyframes d3-fadein {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.d3-overlay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--edge, rgba(255, 255, 255, 0.14));
+  border-radius: 14px;
+  background: var(--card, #101014);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+.d3-overlay-body {
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+  border: 1px solid var(--edge, rgba(255, 255, 255, 0.14));
+  border-radius: 18px;
+  overflow: hidden;
+  position: relative;
+  background: rgba(0, 0, 0, 0.4);
+}
+.d3-overlay-body canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── 3D LAB PANEL (the control room) ─────────────────────────── */
+.d3-lab {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--scrim, rgba(0, 0, 0, 0.7));
+  animation: d3-fadein 180ms ease both;
+}
+.d3-lab-sheet {
+  width: min(720px, 100%);
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px 22px 0 0;
+  background: var(--card-strong, #141418);
+  border: 1px solid var(--edge, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 -24px 80px rgba(0, 0, 0, 0.55);
+  animation: d3-sheetup 280ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes d3-sheetup {
+  from { transform: translateY(40%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.d3-lab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+}
+.d3-lab-row:hover { border-color: var(--edge-soft, rgba(255, 255, 255, 0.08)); background: var(--hover, rgba(255, 255, 255, 0.05)); }
+.d3-lab-row .nm { font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; }
+.d3-lab-row .ds { font-size: 11px; color: var(--muted, rgba(255, 255, 255, 0.6)); margin-top: 2px; }
+.d3-lab-group {
+  margin: 10px 14px 2px;
+  font-size: 10.5px;
+  letter-spacing: 0.22em;
+  color: var(--faint, rgba(255, 255, 255, 0.45));
+  text-transform: uppercase;
+}
+.d3-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--track-off, rgba(255, 255, 255, 0.2));
+  border: 1px solid var(--edge, rgba(255, 255, 255, 0.16));
+  cursor: pointer;
+  flex: none;
+  transition: background 0.2s ease;
+}
+.d3-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  transition: transform 0.2s cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+.d3-switch[aria-checked='true'] {
+  background: var(--erk-accent-override, #d71921);
+}
+.d3-switch[aria-checked='true']::after {
+  transform: translateX(20px);
+}
+
+/* ── 3D LAB FAB (floating trigger) ───────────────────────────── */
+.d3-fab {
+  position: fixed;
+  right: 14px;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  z-index: 62;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--edge, rgba(255, 255, 255, 0.2));
+  background: var(--card-strong, #141418);
+  color: var(--ink, #fff);
+  cursor: pointer;
+  font-size: 19px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  transform: perspective(500px) rotateY(0deg);
+  transition: transform 0.25s cubic-bezier(0.2, 1.2, 0.3, 1);
+}
+.d3-fab:hover { transform: perspective(500px) rotateY(14deg) scale(1.08); }
+.d3-fab.is-active {
+  border-color: var(--erk-accent-override, #d71921);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--erk-accent-override, #d71921) 55%, transparent);
+}
+
+/* ── GESTURE EMOJI (particle burst) ─────────────────────────── */
+.d3-gesture-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 76;
+  pointer-events: none;
+}
+.d3-gesture-cast {
+  position: fixed;
+  z-index: 77;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px dashed var(--edge-bright, rgba(255, 255, 255, 0.3));
+  color: var(--ink, #fff);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  background: rgba(0, 0, 0, 0.35);
+  animation: d3-castfly 1.2s ease-out both;
+}
+@keyframes d3-castfly {
+  0% { opacity: 0; transform: translateY(30px) scale(0.8); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-70px) scale(1.1); }
+}
+
+/* ── REDUCED MOTION: the whole engine is a no-op ─────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .d3-layer, .d3-fab { display: none !important; }
+}
+
+/* ── COMPACT / MOBILE: soften heavy ambient fx on small screens ─ */
+@media (max-width: 720px) {
+  [data-d3='on'] .d3-parallax .ucxp-wallpaper,
+  [data-d3='on'] .d3-parallax [class*='wallpaper'] {
+    transform: perspective(1000px) rotateX(calc(var(--d3-ry, 0) * -0.02deg)) rotateY(calc(var(--d3-rx, 0) * 0.025deg));
+  }
+}

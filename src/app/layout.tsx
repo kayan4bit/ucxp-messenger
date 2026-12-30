@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { headers } from 'next/headers'
 import { DegradedBanner } from '@/components/shell/degraded-banner'
+import { SiteThemeSync } from '@/components/shell/site-theme-sync'
 import './globals.css'
 // POLISH LAYER (new file): additive glass / bubble / composer refinement
 // plus the immersive Focus Mode. Loaded after globals so it only overrides.
@@ -68,15 +69,23 @@ export default async function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* THEME ENGINE — pre-paint restore (no flash). The theme id
-            lives in localStorage['ucxp.theme']; the [data-theme] token
-            blocks in globals.css do the rest. Runs before first paint. */}
+        {/* THEME ENGINE — pre-paint restore (no flash). Owner directive
+            2026-12-31: the FIRST OS theme (NOTHING OS) is the DEFAULT for
+            every page EXCEPT the messenger itself — there the user's own
+            ucxp.theme skin applies (NOTHING OS in the messenger is opt-in,
+            "unless user does it"). Messenger routes: /chat (+ legacy /app
+            alias). The [data-theme] token blocks in globals.css do the rest.
+            Runs before first paint. */}
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('ucxp.theme')||'silk';document.documentElement.dataset.theme=t;var m=localStorage.getItem('ucxp.theme-mode')||'light';document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(m)}catch(e){}`,
+            __html: `try{var p=location.pathname;var isMsg=/^\\/(chat|app)(\\/|$)/.test(p);var t=isMsg?(localStorage.getItem('ucxp.theme')||'silk'):(localStorage.getItem('ucxp.siteTheme')||'nothing-os');var m=isMsg?(localStorage.getItem('ucxp.theme-mode')||'light'):(localStorage.getItem('ucxp.siteThemeMode')||'dark');document.documentElement.dataset.theme=t;document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(m)}catch(e){}`,
           }}
         />
+        {/* Route-aware theme sync — the bootstrap above only runs on full
+            page loads; this keeps the right theme when the router soft-
+            navigates between messenger and non-messenger surfaces. */}
+        <SiteThemeSync />
       </head>
       <body className="antialiased">
         {/* C3-F2 — no-JS surface: the messenger is 100% client-side (E2EE

@@ -4937,6 +4937,80 @@ html[data-theme='silk-night'] {
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.75);
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   NOTHING OS — THE FIRST OS THEME (owner directive 2026-12-31)
+   Back by owner request: the original monochrome operating-system
+   skin. Site-default on every page EXCEPT the messenger (the user's
+   own skin applies there; this one is opt-in via the picker).
+   NO LIQUID GLASS: zero backdrop-filter, zero translucency — flat
+   pure-black surfaces, white hairline borders, dot-matrix grid,
+   one red accent. Fonts stay on-device (CSP font-src 'self').
+   ═══════════════════════════════════════════════════════════════ */
+html[data-theme='nothing-os'] {
+  color-scheme: dark;
+  --ink: #ffffff;
+  --body: rgba(255, 255, 255, 0.92);
+  --muted: rgba(255, 255, 255, 0.64);
+  --faint: rgba(255, 255, 255, 0.44);
+  --blue: #d71921; /* NOTHING RED — the only accent */
+  --blue-press: #b8151c;
+  --on-accent: #ffffff;
+  --green: #2fc98d;
+  --red: #ff5c68;
+  --green-bright: #43e0a8;
+  /* FLAT SURFACES — fully opaque, no glass blending */
+  --panel: #0b0b0b;
+  --panel-border: rgba(255, 255, 255, 0.16);
+  --card: #101010;
+  --card-strong: #141414;
+  --nav-bg: #0d0d0d;
+  --field: #121212;
+  --solid: #000000;
+  --ink-chip: #1a1a1a;
+  --bubble-out: #d71921;
+  --bubble-in: #161616;
+  --tile: rgba(255, 255, 255, 0.08);
+  --track: rgba(255, 255, 255, 0.12);
+  --track-off: rgba(255, 255, 255, 0.2);
+  --divider: rgba(255, 255, 255, 0.12);
+  --divider-strong: rgba(255, 255, 255, 0.22);
+  --edge-soft: rgba(255, 255, 255, 0.07);
+  --edge: rgba(255, 255, 255, 0.16);
+  --edge-bright: rgba(255, 255, 255, 0.34);
+  --hover: rgba(255, 255, 255, 0.08);
+  --scroll: rgba(255, 255, 255, 0.24);
+  --backdrop: #000000;
+  --scrim: rgba(0, 0, 0, 0.82);
+  --wallpaper-filter: grayscale(1) brightness(0.5);
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.14);
+  --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.18);
+  /* Dot-matrix signature: faint dot grid behind every surface */
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+  background-position: -11px -11px;
+}
+/* GLASS KILL-SWITCH — nothing in this theme blurs, frosts or floats.
+   Hard override of every liquid-glass surface (globals + polish layer). */
+html[data-theme='nothing-os'] *:not(svg):not(canvas):not(video):not(img) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-theme='nothing-os'] ::selection {
+  background: #d71921;
+  color: #ffffff;
+}
+/* Dot-matrix emphasis: headings + labels track out like the wordmark */
+html[data-theme='nothing-os'] h1,
+html[data-theme='nothing-os'] h2,
+html[data-theme='nothing-os'] h3 {
+  letter-spacing: 0.02em;
+}
+html[data-theme='nothing-os'] a {
+  text-underline-offset: 3px;
+}
+
 html[data-theme='ucxp-black'] {
   color-scheme: dark;
   --ink: #F2F2F7;

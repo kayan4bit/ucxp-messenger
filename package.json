@@ -48,6 +48,7 @@
     "@opennextjs/cloudflare": "^1.21.2",
     "@prisma/client": "^6.11.1",
     "@scure/bip39": "^2.5.0",
+    "blood-web": "^0.4.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "framer-motion": "^12.23.2",

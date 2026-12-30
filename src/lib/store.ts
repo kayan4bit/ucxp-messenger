@@ -3664,16 +3664,45 @@ let sealedVaultCache: { blob: string; salt: string } | null = null
 async function ensureDSAKey(set: SetState, get: GetState): Promise<void> {
   const { me, vault, rememberMe } = get()
   if (!me || !vault) return
-  if (vault.dsaPriv && vault.dsaPub) return
-  if (me.pqSigningPublicKey) return
+  if (vault.dsaPriv && vault.dsaPub && vault.pqPriv && vault.pqPub) return
+  // MULTI-DEVICE CONTRACT: the account-level DSA/KEM keys belong to the
+  // device that published them. A device that does NOT hold the private
+  // must never mint a competing public key (it would break verification
+  // and unwrapping on the owning device) — it stays hybrid until it
+  // re-provisions. Single-device accounts (the common case) upgrade fully.
+  if (me.pqSigningPublicKey && !vault.dsaPriv) return
   try {
-    const kp = generateDSAKeyPair()
-    const next: Vault = { ...vault, dsaPub: kp.pub, dsaPriv: kp.priv }
+    // FULL POST-QUANTUM ON EVERY DEVICE — publish both halves:
+    //   • ML-DSA-65 signing key (session transcripts, PQ prekey signatures)
+    //   • ML-KEM-1024 device key (group-key wraps, PQKEM-INIT payload wraps)
+    // Only clobber a published KEM key when THIS device owns the private.
+    const dsaKeys = vault.dsaPriv && vault.dsaPub ? null : generateDSAKeyPair()
+    const kemExistsElsewhere = !!me.pqPublicKey && !vault.pqPriv
+    const kemKeys = !kemExistsElsewhere && !(vault.pqPriv && vault.pqPub) ? pqGenerate() : null
+    if (!dsaKeys && !kemKeys) return
+    const next: Vault = {
+      ...vault,
+      ...(dsaKeys ? { dsaPub: dsaKeys.pub, dsaPriv: dsaKeys.priv } : {}),
+      ...(kemKeys ? { pqPub: kemKeys.pub, pqPriv: kemKeys.priv } : {}),
+    }
     saveVault(next, rememberMe)
     set({ vault: next })
-    await api.publishPQSigning(JSON.stringify(kp.pub))
-    set((s) => ({ me: s.me ? { ...s.me, pqSigningPublicKey: kp.pub } : s.me }))
-    get().pushToast('ok', 'POST-QUANTUM SIGNING UPGRADED [ML-DSA-65]')
+    const dsaPubToPublish = vault.dsaPub ?? dsaKeys?.pub
+    const kemPubToPublish = next.pqPub ?? undefined
+    await api.publishPQSigning(
+      JSON.stringify(dsaPubToPublish),
+      kemPubToPublish ? JSON.stringify(kemPubToPublish) : undefined,
+    )
+    set((s) => ({
+      me: s.me
+        ? {
+            ...s.me,
+            pqSigningPublicKey: dsaPubToPublish ?? s.me.pqSigningPublicKey,
+            pqPublicKey: kemPubToPublish ?? s.me.pqPublicKey,
+          }
+        : s.me,
+    }))
+    get().pushToast('ok', 'FULL POST-QUANTUM KEYS PUBLISHED [ML-DSA-65 + ML-KEM-1024]')
   } catch {
     /* upgrade is best-effort — never block the session */
   }
@@ -4776,8 +4805,32 @@ async function adoptDirectSeed(
       try {
         // PURE POST-QUANTUM wrap — KEM-only KEK (no ECDH).
         if (k.wrapMode === 'PQ') {
-          if (!vault.pqPriv || !k.pqCt) continue
-          const raw = await e2ee.unwrapBytesForPQ(k.wrappedKey, k.iv, vault.pqPriv, k.pqCt)
+          if (!k.pqCt) continue
+          // Decapsulation key: the device's account-level ML-KEM-1024 private,
+          // with the PQ SIGNED PREKEY privates as fallback (initiators may
+          // wrap the transcript to the prekey when the account has not yet
+          // published a device KEM key — pre-provision devices still join).
+          let raw: Uint8Array | null = null
+          if (vault.pqPriv) {
+            try {
+              raw = await e2ee.unwrapBytesForPQ(k.wrappedKey, k.iv, vault.pqPriv, k.pqCt)
+            } catch {
+              raw = null
+            }
+          }
+          if (!raw) {
+            const privs = await loadPrekeyPrivs(me.id)
+            for (const cand of [privs.pqSigned?.priv, privs.pqSignedPrev?.priv]) {
+              if (!cand) continue
+              try {
+                raw = await e2ee.unwrapBytesForPQ(k.wrappedKey, k.iv, cand, k.pqCt)
+                break
+              } catch {
+                raw = null
+              }
+            }
+          }
+          if (!raw) continue
           if (raw.length === 32) {
             const seedB64 = e2ee.toB64(raw)
             const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: k.keyVersion } }
@@ -4976,7 +5029,7 @@ async function initiatePQKem(
   const { vault, me } = get()
   if (!vault || !me) throw new Error('[pqkem] NOT SIGNED IN')
   if (!vault.dsaPriv || !vault.pqPub) throw new Error('[pqkem] DEVICE LACKS ML-DSA/ML-KEM KEYS')
-  if (!peer.pqPublicKey || !peer.pqSigningPublicKey) throw new Error('[pqkem] PEER LACKS PQ KEYS')
+  if (!peer.pqSigningPublicKey) throw new Error('[pqkem] PEER LACKS ML-DSA SIGNING KEY')
   const spk = bundle.pqSignedPrekey
   if (!spk) throw new Error('[pqkem] NO PQ SIGNED PREKEY')
 
@@ -5027,7 +5080,12 @@ async function initiatePQKem(
       sig,
     }),
   )
-  const forPeer = await e2ee.wrapBytesForPQ(payload, peer.pqPublicKey as PQPub)
+  // Wrap target — the peer's account-level ML-KEM-1024 key when present;
+  // otherwise the peer's SIGNED PQ PREKEY (the responder holds that
+  // private and falls back to it — see the PQ unwrap path). Either way the
+  // transcript rides a KEM-only wrap: no ECDH anywhere in the session.
+  const wrapTarget = (peer.pqPublicKey ?? spk.pubJwk) as PQPub
+  const forPeer = await e2ee.wrapBytesForPQ(payload, wrapTarget)
   const forMe = await e2ee.wrapBytesForPQ(e2ee.utf8ToBytes(root), vault.pqPub as PQPub)
 
   const { keys: existingKeys } = await api.keys(conversationId)
