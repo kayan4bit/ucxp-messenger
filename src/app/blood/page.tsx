@@ -49,18 +49,68 @@ test "adds up" { assert total([1, 2, 3, 4]) == 10 }
 `,
 }
 
+const CODE_KEY = 'ucxp.blood.code'
+const SHARE_MAX = 20_000
+
+/** Read a #p=<base64url> shared program from the URL — one-shot, on
+ *  first mount only. Length-capped; malformed payloads fall back to
+ *  the default sample. The decoded text only ever enters the <textarea>
+ *  value (React text node), never markup — no XSS surface. */
+function readSharedProgram(): string | null {
+  try {
+    const m = /(?:^|[#&])p=([A-Za-z0-9_-]+)/.exec(window.location.hash)
+    if (!m) return null
+    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/')
+    const bin = atob(b64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const text = new TextDecoder().decode(bytes)
+    if (!text || text.length > SHARE_MAX) return null
+    return text
+  } catch {
+    return null
+  }
+}
+
+function encodeShareProgram(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
 interface BloodLike {
   check: (files: Record<string, string>) => Promise<Answer>
   close: () => void
 }
 
 export default function BloodPage() {
-  const [code, setCode] = useState(SAMPLES.HELLO)
+  const [code, setCode] = useState(() => {
+    const shared = readSharedProgram()
+    if (shared) return shared
+    try {
+      const saved = window.localStorage.getItem(CODE_KEY)
+      if (saved) return saved
+    } catch {
+      /* private mode — default sample */
+    }
+    return SAMPLES.HELLO
+  })
+  const [copied, setCopied] = useState(false)
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const bloodRef = useRef<BloodLike | null>(null)
+
+  // The editor is the visitor's scratchpad — keep it across reloads.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CODE_KEY, code)
+    } catch {
+      /* storage full or private mode — session-only */
+    }
+  }, [code])
 
   // Lazy-load the Blood compiler ONLY when the visitor presses RUN
   // (the compiler is ~18 MB, cached by the browser after the first
@@ -108,6 +158,19 @@ export default function BloodPage() {
     }
   }, [code, ensureBlood])
 
+  const share = useCallback(async () => {
+    const url = `${window.location.origin}/blood#p=${encodeShareProgram(code)}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+    } catch {
+      // Clipboard blocked (older browser / permissions) — show the URL
+      // in the note row so the visitor can copy it by hand.
+      setNote(url.length > 90 ? `${url.slice(0, 90)}…` : url)
+    }
+  }, [code])
+
   return (
     <main className="ucxp-blood">
       <header className="ucxp-blood-head">
@@ -140,6 +203,9 @@ export default function BloodPage() {
           <div className="ucxp-blood-runrow">
             <button type="button" className="ucxp-blood-run" onClick={() => void run()} disabled={busy}>
               {busy ? 'RUNNING…' : 'RUN ◈'}
+            </button>
+            <button type="button" className="ucxp-blood-share" onClick={() => void share()} title="Copy a link to this exact program">
+              {copied ? 'LINK COPIED ✓' : 'SHARE'}
             </button>
             {progress !== null && progress < 1 ? (
               <span className="ucxp-blood-prog">COMPILER {Math.round(progress * 100)}%</span>

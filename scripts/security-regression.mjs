@@ -183,7 +183,7 @@ await step('ISA-011 vault-sync DELETED writes durable tombstone (even without li
 const keyBackup = read('src/app/api/key-backup/route.ts')
 const rotateFn = sliceFn(keyBackup, 'export async function PUT(', 16000)
 await step('ISA-003 key rotation requires password + TOTP re-auth', async () =>
-  has(rotateFn, 'verifyPassword(pw, me.passwordHash)') && has(rotateFn, 'verifyTotp(secret, code)') && has(rotateFn, 'PASSWORD REQUIRED TO ROTATE E2EE IDENTITY'))
+  has(rotateFn, 'verifyPassword(pw, me.passwordHash)') && has(rotateFn, 'verifyTotp(secret, code, 1, me.totpLastStep)') && has(rotateFn, 'PASSWORD REQUIRED TO ROTATE E2EE IDENTITY'))
 await step('ISA-003 rotation guards stale versions and foreign wraps', async () =>
   has(rotateFn, 'maxVersionByConv') && has(rotateFn, 'existing.fromUserId !== me.id'))
 await step('ISA-006 rotation stores PQ ciphertext', async () => has(rotateFn, 'pqCt,') && has(rotateFn, 'wk.pqCt'))
@@ -275,7 +275,7 @@ await step('CVE-2026-160211 relay socket error handlers on both servers', async 
   has(relay, "httpServer.on('connection', (socket) => {") && has(relay, "controlServer.on('connection', (socket) => {"))
 
 const store = read('src/lib/store.ts')
-const initiateFn = sliceFn(store, 'async function initiateX3dh(', 4200)
+const initiateFn = sliceFn(store, 'async function initiateX3dh(', 7000)
 await step('ISA-004 X3DH binds bundle keys to the peer directory identity', async () =>
   has(initiateFn, 'bundle.identityKey') && has(initiateFn, 'peer.publicIdentityKey') &&
   has(initiateFn, 'bundle.signingKey') && has(initiateFn, 'peer.signingPublicKey') &&
