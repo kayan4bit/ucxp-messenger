@@ -367,7 +367,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             cmds.haptic(.Light)
         }
         .OpenWeb => {
-            cmds.open_url("$API/")
+            // Opens the full messenger activity inside this APK (E2EE, calls, files).
+            cmds.open_url("ucxp-full://open")
             cmds.haptic(.Light)
         }
         .SignOut => {
@@ -984,8 +985,8 @@ priv fn chats_tab(s: State, mut v: native.View<Msg>, look: Look) {
         } else if s.convs_error.is_empty() {
             v.col("empty", native.Style { padding: 24.0, gap: 10.0, align: .Center }) { v =>
                 v.text("empty_title", "No conversations yet", native.Style { font_size: 19.0, weight: .Semibold, color: look.ink, text_align: .Center })
-                v.text("empty_sub", "Chats from your UCXP account appear here. Open the web messenger to start a new chat.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
-                v.button("open_web", "Open web messenger", .OpenWeb, wide_button(look))
+                v.text("empty_sub", "Chats from your UCXP account appear here. Open the full messenger inside this app to start a new chat.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
+                v.button("open_web", "Open full messenger", .OpenWeb, wide_button(look))
             }
         }
     } else if matches.is_empty() {
@@ -1044,8 +1045,8 @@ priv fn conversation(s: State, c: Conversation, mut v: native.View<Msg>, look: L
         }
         v.col("lock", native.Style { gap: 10.0, padding: 16.0, radius: 20.0, background: look.card2, border_width: 1.0, border_color: look.line }) { v =>
             v.text("lock_title", "End-to-end encrypted", native.Style { font_size: 17.0, weight: .Semibold, color: look.ink })
-            v.text("lock_body", "UCXP stores only encrypted bytes. This native Blood build shows your conversation directory, but reading and sending encrypted messages is not available in it yet. Your messages stay safe on the UCXP web messenger.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft })
-            v.button("open_web", "Open web messenger", .OpenWeb, wide_button(look))
+            v.text("lock_body", "UCXP stores only encrypted bytes. This Blood native sheet shows your conversation directory. Use the full messenger inside this app for encrypted messages, files, calls and notifications.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft })
+            v.button("open_web", "Open full messenger", .OpenWeb, wide_button(look))
         }
         v.col("last", native.Style { gap: 5.0, padding: 16.0, radius: 20.0, background: look.card, border_width: 1.0, border_color: look.line }) { v =>
             v.text("last_title", "Latest activity", native.Style { font_size: 15.0, weight: .Semibold, color: look.ink })
@@ -1100,7 +1101,7 @@ priv fn account_tab(s: State, mut v: native.View<Msg>, look: Look) {
             v.text("endpoint", API, native.Style { font: .Mono, font_size: 11.0, line_height: 16.0, color: look.soft, selectable: true })
             v.text("how", "This app is drawn and connected by Blood Native. There is no WebView and no JavaScript in it.", native.Style { font_size: 13.0, line_height: 19.0, color: look.soft })
         }
-        v.button("open_web", "Open UCXP web messenger", .OpenWeb, quiet_button(look))
+        v.button("open_web", "Open UCXP full messenger", .OpenWeb, quiet_button(look))
         v.button("signout", "Sign out", .SignOut, danger_button(look))
         v.text("version", "UCXP Messenger v2.0.0 · Blood Native Plasma · Blood 0.0.28", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint, text_align: .Center })
     }

@@ -60,6 +60,8 @@ test "a valid login starts home, saves the token, and lists conversations" {
     assert t.text("nav/conversation/conversation_scroll/last/last_line") == "Grace sent a message · 12-30 19:00 UTC"
     assert t.text("nav/conversation/conversation_scroll/member0/top/name") == "Ada"
     assert t.has("nav/conversation/conversation_scroll/member1/top/name")
+    t.tap("nav/conversation/conversation_scroll/lock/open_web")
+    assert t.called("linking", "openURL") == "[\"ucxp-full://open\"]"
 }
 
 test "two-factor login asks for the code and then opens home" {

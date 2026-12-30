@@ -2,12 +2,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="false">
+
+        <!-- Blood Native modules enabled for the embedded native app. -->
+        <meta-data
+            android:name="plasma.modules"
+            android:value="enabled,ExpoCamera" />
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
@@ -21,9 +28,36 @@
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- The Blood Native shell opens this in-app full messenger. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ucxp-full" android:host="open" />
+            </intent-filter>
+
+        </activity>
+
+        <!-- Blood Native app (pure Blood logic on the Plasma host).
+             This is the primary UCXP Messenger launcher. -->
+        <activity
+            android:name="dev.bloodnative.tour.MainActivity"
+            android:label="UCXP Messenger"
+            android:icon="@mipmap/ic_launcher_blood"
+            android:roundIcon="@mipmap/ic_launcher_blood"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:launchMode="singleTop"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden|fontScale|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
         </activity>
 
         <!-- Call keep-alive: foreground service of type camera|microphone so

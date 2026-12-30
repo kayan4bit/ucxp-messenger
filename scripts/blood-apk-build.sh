@@ -23,8 +23,7 @@ BLOOD_HOME="$ROOT/.blood-home"
 BUILD_TOOLS_VERSION="36.0.0"
 NDK_VERSION="27.1.12297006"
 APP_ID="space.z.ucxp.messenger"
-OUT_PRIMARY="download/UCXPMESSENGER-APK-V2.apk"
-OUT_NAMED="download/UCXPMESSENGER APK V2.apk"
+OUT_PRIMARY="download/UCXPMESSENGER-Blood-Native.apk"
 EXPECTED_CERT_SHA256="c489ffa630c49409f5e393353458c0c42180689dcd4359ac54e5d92e87aa04a6"
 
 die() { echo "blood-apk: $*" >&2; exit 1; }
@@ -155,7 +154,6 @@ UCXP_KS_PASS="$KS_PASS" UCXP_KEY_PASS="$KEY_PASS" "$TOOLS/apksigner" sign \
   --out "$ROOT/$OUT_PRIMARY" \
   "$ALIGNED"
 rm -f "$ROOT/$OUT_PRIMARY.idsig"
-cp "$ROOT/$OUT_PRIMARY" "$ROOT/$OUT_NAMED"
 
 # ── Verify identity and signature ────────────────────────────
 BADGING="$("$TOOLS/aapt2" dump badging "$ROOT/$OUT_PRIMARY")"

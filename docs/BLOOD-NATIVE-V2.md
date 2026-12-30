@@ -1,5 +1,15 @@
 # Blood Native v2 APK — build and audit report
 
+> **Updated hybrid release (same day, commit after this report):**
+> `download/UCXPMESSENGER-APK-V2.apk` is now the **hybrid v2 APK** (4,620,323 bytes,
+> SHA-256 `5d563d2472136ae5f9d132d3f277e6b91e736a499242652de2313bf511c69c1f`).
+> It contains the **Blood Native app as the main launcher** (`UCXP Messenger`,
+> pure Blood screens) plus the original **Capacitor web shell** (`UCXP Full`)
+> for E2EE messages, calls, camera/microphone, notifications, and keep-alive
+> services. Build: `bash scripts/full-apk-build.sh`. The pure-Blood standalone
+> APK remains at `download/UCXPMESSENGER-Blood-Native.apk`. The notes below
+> describe the pure-Blood APK and its 40-check audit.
+
 Date: 2026-12-30
 
 ## Deliverable

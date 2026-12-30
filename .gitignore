@@ -172,3 +172,10 @@ attic/
 .clang/
 .clang-debs/
 .build/
+
+# Build outputs copied from Blood Native / Capacitor sync (rebuild with scripts/full-apk-build.sh)
+android/app/src/main/jniLibs/*.so
+android/app/src/main/jniLibs/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
