@@ -17,7 +17,7 @@ cd "$ROOT"
 
 BLOOD_VERSION="0.0.28"
 UPSTREAM_URL="https://github.com/erkamyaman/blood-native.git"
-UPSTREAM_REV="7a3a2e9"
+UPSTREAM_REV="7a3a2e93d87ebdb7ffcd66c601866597b0e2fa0e"
 UPSTREAM="$ROOT/.blood-native-upstream"
 BLOOD_HOME="$ROOT/.blood-home"
 BUILD_TOOLS_VERSION="36.0.0"
@@ -25,6 +25,7 @@ NDK_VERSION="27.1.12297006"
 APP_ID="space.z.ucxp.messenger"
 OUT_PRIMARY="download/UCXPMESSENGER-APK-V2.apk"
 OUT_NAMED="download/UCXPMESSENGER APK V2.apk"
+EXPECTED_CERT_SHA256="c489ffa630c49409f5e393353458c0c42180689dcd4359ac54e5d92e87aa04a6"
 
 die() { echo "blood-apk: $*" >&2; exit 1; }
 
@@ -65,7 +66,7 @@ if [ ! -d "$UPSTREAM/.git" ]; then
   echo "[blood-apk] fetching Blood Native..."
   git clone --depth 1 "$UPSTREAM_URL" "$UPSTREAM"
 fi
-if [ "$(git -C "$UPSTREAM" rev-parse --short HEAD 2>/dev/null || true)" != "$UPSTREAM_REV" ]; then
+if [ "$(git -C "$UPSTREAM" rev-parse HEAD 2>/dev/null || true)" != "$UPSTREAM_REV" ]; then
   git -C "$UPSTREAM" fetch --depth 1 origin "$UPSTREAM_REV" >/dev/null 2>&1 || true
   if git -C "$UPSTREAM" rev-parse --verify -q "$UPSTREAM_REV^{commit}" >/dev/null 2>&1; then
     git -C "$UPSTREAM" checkout -q "$UPSTREAM_REV"
@@ -153,12 +154,17 @@ UCXP_KS_PASS="$KS_PASS" UCXP_KEY_PASS="$KEY_PASS" "$TOOLS/apksigner" sign \
   --key-pass env:UCXP_KEY_PASS \
   --out "$ROOT/$OUT_PRIMARY" \
   "$ALIGNED"
+rm -f "$ROOT/$OUT_PRIMARY.idsig"
 cp "$ROOT/$OUT_PRIMARY" "$ROOT/$OUT_NAMED"
 
 # ── Verify identity and signature ────────────────────────────
 BADGING="$("$TOOLS/aapt2" dump badging "$ROOT/$OUT_PRIMARY")"
 echo "$BADGING" | grep -Fq "package: name='$APP_ID'" || die "Unexpected package id in built APK."
+EXPECTED_BUILD="$(python3 -c 'import json; print(json.load(open("blood/plasma.json"))["build"])')"
+echo "$BADGING" | grep -Fq "versionCode='$EXPECTED_BUILD'" || die "Unexpected versionCode in built APK."
 "$TOOLS/apksigner" verify --verbose "$ROOT/$OUT_PRIMARY" >/dev/null || die "APK signature verification failed."
+CERT_SHA="$("$TOOLS/apksigner" verify --print-certs "$ROOT/$OUT_PRIMARY" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)"
+[ "$CERT_SHA" = "$EXPECTED_CERT_SHA256" ] || die "Signing certificate mismatch: $CERT_SHA"
 
 echo "[blood-apk] built $OUT_PRIMARY ($(du -h "$ROOT/$OUT_PRIMARY" | cut -f1))"
 echo "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|application-label:|native-code:)" || true

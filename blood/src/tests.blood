@@ -12,6 +12,18 @@ const LOGIN_USER: str = "nav/home/shell/login_wrap/login/form/username"
 const LOGIN_PASS: str = "nav/home/shell/login_wrap/login/form/password"
 const LOGIN_BTN: str = "nav/home/shell/login_wrap/login/form/signin"
 
+priv fn home() -> native.Test<State, Msg> {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 404, "")
+    t.reply("http", 200, HEALTH_OK)
+    t.type_text(LOGIN_USER, "ada")
+    t.type_text(LOGIN_PASS, "test password")
+    t.tap(LOGIN_BTN)
+    t.reply("http", 200, AUTH_OK)
+    t.reply("http", 200, CONVS_OK)
+    t
+}
+
 test "boot asks the keystore and checks server health before sign in" {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     assert t.called("secure", "get") == "[\"ucxp.session\"]"
@@ -82,6 +94,33 @@ test "an expired token returns to sign in and clears the keystore" {
     assert t.text("nav/home/shell/login_wrap/login/brand/title") == "Welcome back"
     assert t.text("nav/home/shell/login_wrap/login/form/error/message") == "Your session ended. Sign in again."
     assert t.app.state.token.is_empty()
+}
+
+test "a corrupt stored token is wiped before any request" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 200, "bad token with spaces")
+    assert t.called("secure", "remove") == "[\"ucxp.session\"]"
+    t.reply("http", 200, HEALTH_OK)
+    assert !t.called("http", "fetch").contains("/api/auth/me")
+    assert t.text("nav/home/shell/login_wrap/login/brand/title") == "Welcome back"
+    assert t.app.state.token.is_empty()
+}
+
+test "a wrong two-factor code goes back to sign in and clears the challenge" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 404, "")
+    t.reply("http", 200, HEALTH_OK)
+    t.type_text(LOGIN_USER, "ada")
+    t.type_text(LOGIN_PASS, "test password")
+    t.tap(LOGIN_BTN)
+    t.reply("http", 200, "{\"totpRequired\":true,\"loginToken\":\"challenge_token_1\"}")
+    t.type_text("nav/home/shell/totp_wrap/totp/form/code", "000000")
+    t.tap("nav/home/shell/totp_wrap/totp/form/verify")
+    t.reply("http", 401, "{\"error\":\"INVALID CODE\"}")
+    assert t.text("nav/home/shell/login_wrap/login/brand/title") == "Welcome back"
+    assert t.text("nav/home/shell/login_wrap/login/form/error/message") == "That code was not valid or the sign-in window ended. Sign in again."
+    assert t.app.state.login_token.is_empty()
+    assert !t.app.state.auth_busy
 }
 
 test "an offline restore offers retry instead of dumping the session" {
@@ -187,4 +226,104 @@ test "helpers refuse unsafe date slicing and map server codes" {
     assert friendly_error(0, "boom") == "No connection. Check your network and try again."
     assert friendly_error(500, "boom") == "The UCXP server has a problem right now. Try again soon."
     assert friendly_error(403, "{\"error\":\"ACCOUNT BANNED\",\"banned\":true,\"reason\":\"SPAM\"}") == "This account is banned: SPAM"
+    assert valid_token("tok_1234567890abcdef")
+    assert !valid_token("short")
+    assert !valid_token("tok_1234567890abc def")
+    assert !valid_token("tok_1234567890abc\nnewline")
+    assert valid_id("sess_123.abc-9")
+    assert !valid_id("")
+    assert !valid_id("../sessions")
+    assert !valid_id("sess/2")
+    assert safe_ucxp_link("https://ucxpmessenger-67kj.zai-ai.site/chat/abc?x=1") == "https://ucxpmessenger-67kj.zai-ai.site/chat/abc?x=1"
+    assert safe_ucxp_link("https://ucxpmessenger-67kj.zai-ai.site") == "https://ucxpmessenger-67kj.zai-ai.site"
+    assert safe_ucxp_link("https://ucxpmessenger-67kj.zai-ai.site.evil.example/") == ""
+    assert safe_ucxp_link("https://evil.example/?u=https://ucxpmessenger-67kj.zai-ai.site") == ""
+    assert safe_ucxp_link("javascript:alert(1)") == ""
+    assert safe_ucxp_link("https://ucxpmessenger-67kj.zai-ai.site/a b") == ""
+    assert safe_ucxp_link("https://ucxpmessenger-67kj.zai-ai.site/<bad>") == ""
+    assert contains_ci("Launch Room", "launch room")
+    assert contains_ci("Ada Lovelace", "LOVE")
+    assert !contains_ci("Launch Room", "zebra")
+    assert contains_ci("anything", "   ")
+}
+
+test "conversation search and unread filter narrow the list locally" {
+    let t = home()
+    let search = "nav/home/shell/content/filterbar/search"
+    let sub = "nav/home/shell/content/chats_head/titles/sub"
+    t.type_text(search, "ship it")
+    assert t.text(sub) == "1 of 2 encrypted chats"
+    assert t.text("nav/home/shell/content/convs/0/row/main/title") == "Launch room"
+    assert !t.has("nav/home/shell/content/convs/1/row")
+    t.tap("nav/home/shell/content/convs/0/row")
+    assert t.text("nav/conversation/conversation_scroll/hero/title") == "Launch room"
+    t.back()
+    t.type_text(search, "grace")
+    assert t.text("nav/home/shell/content/convs/0/row/main/title") == "Grace"
+    t.tap("nav/home/shell/content/filterbar/filters/filter_unread")
+    assert t.app.state.only_unread
+    assert t.text(sub) == "1 of 2 encrypted chats"
+    t.type_text(search, "launch")
+    assert t.text("nav/home/shell/content/no_match/no_title") == "No chats match"
+    assert !t.has("nav/home/shell/content/convs/0/row")
+    t.tap("nav/home/shell/content/no_match/clear_filters")
+    assert t.app.state.query.is_empty()
+    assert !t.app.state.only_unread
+    assert t.text(sub) == "2 encrypted chats"
+    assert t.has("nav/home/shell/content/convs/1/row")
+}
+
+test "camera scanner asks consent, rejects other links, and opens a UCXP link" {
+    let t = home()
+    t.tap("nav/home/shell/bottom/nav_scan")
+    assert t.app.state.scan_open
+    assert t.app.state.scan_stage == .Checking
+    t.reply("ExpoCamera", 200, "{\"granted\":false,\"canAskAgain\":true}")
+    assert t.text("nav/scanner/scanner_view/deny/title") == "Camera is off"
+    t.tap("nav/scanner/scanner_view/retry")
+    assert t.app.state.scan_stage == .Checking
+    t.reply("ExpoCamera", 200, "{\"granted\":false,\"canAskAgain\":false}")
+    assert t.text("nav/scanner/scanner_view/blocked/title") == "Camera is blocked"
+    t.tap("nav/scanner/scanner_view/settings")
+    assert t.called("cameraSettings", "open") == "[]"
+    t.tap("nav/scanner/scanner_view/retry")
+    t.reply("ExpoCamera", 200, "{\"granted\":true}")
+    assert t.app.state.scan_stage == .Ready
+    let preview = "nav/scanner/scanner_view/preview"
+    assert t.prop(preview, "facing") == "back"
+    assert t.prop(preview, "barcodeScannerEnabled") == "true"
+    assert t.prop(preview, "barcodeScannerSettings").contains("qr")
+    assert !t.prop(preview, "mute").contains("false")
+    t.view_event(preview, "onBarcodeScanned", "not json")
+    assert t.app.state.scan_stage == .Ready
+    t.view_event(preview, "onBarcodeScanned", "{\"data\":\"https://evil.example/ucxp\"}")
+    assert t.app.state.scan_stage == .Found
+    assert t.text("nav/scanner/scanner_view/found/title") == "Not a UCXP link"
+    assert !t.has("nav/scanner/scanner_view/found/open")
+    t.tap("nav/scanner/scanner_view/found/actions/again")
+    assert t.app.state.scan_stage == .Ready
+    t.view_event(preview, "onBarcodeScanned", "{\"type\":\"qr\",\"data\":\"https://ucxpmessenger-67kj.zai-ai.site/chat/abc?x=1\"}")
+    assert t.text("nav/scanner/scanner_view/found/title") == "UCXP link found"
+    assert t.text("nav/scanner/scanner_view/found/link") == "https://ucxpmessenger-67kj.zai-ai.site/chat/abc?x=1"
+    t.tap("nav/scanner/scanner_view/found/open")
+    assert t.called("linking", "openURL") == "[\"https://ucxpmessenger-67kj.zai-ai.site/chat/abc?x=1\"]"
+    t.tap("nav/scanner/scanner_view/found/actions/close")
+    assert !t.app.state.scan_open
+    assert t.has("nav/home/shell/bottom/nav_chats")
+}
+
+test "a camera mount error falls back to a retry instead of a black preview" {
+    let t = home()
+    t.tap("nav/home/shell/bottom/nav_scan")
+    t.reply("ExpoCamera", 200, "{\"granted\":true}")
+    assert t.has("nav/scanner/scanner_view/preview")
+    t.view_event("nav/scanner/scanner_view/preview", "onMountError", "{}")
+    assert t.app.state.scan_stage == .Unavailable
+    assert t.text("nav/scanner/scanner_view/unavailable/title") == "Camera unavailable"
+    t.tap("nav/scanner/scanner_view/retry")
+    t.reply("ExpoCamera", 404, "")
+    assert t.app.state.scan_stage == .Missing
+    assert t.text("nav/scanner/scanner_view/missing/title") == "No camera in this build"
+    t.tap("nav/scanner/scanner_view/close")
+    assert !t.app.state.scan_open
 }

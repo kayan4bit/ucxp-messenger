@@ -1,5 +1,7 @@
 {
   "version": "2.0.0",
-  "build": 200,
-  "permissions": {}
+  "build": 201,
+  "permissions": {
+    "camera": "Scan UCXP QR links and open them in the browser."
+  }
 }

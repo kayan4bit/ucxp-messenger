@@ -6,6 +6,11 @@ namespace app
 
 pub const API: str = "https://ucxpmessenger-67kj.zai-ai.site"
 
+// ExpoCamera preview settings: back lens, QR scanning only, no sound.
+pub const CAMERA_PREVIEW: str = "{\"facing\":\"back\",\"mode\":\"picture\",\"mute\":true,\"active\":true,\"barcodeScannerSettings\":{\"barcodeTypes\":[\"qr\"]},\"barcodeScannerEnabled\":true}"
+
+pub const SCAN_HINT: str = "Point the camera at a UCXP QR code."
+
 @derive(Eq, std.Json)
 pub struct User {
     id: str = ""
@@ -84,6 +89,17 @@ pub struct ApiError {
     banned: bool = false
     reason: str = ""
     revoked: u64 = 0
+}
+
+@derive(Eq, std.Json)
+pub struct CameraPermission {
+    granted: bool = false
+    canAskAgain: Option<bool> = .None
+}
+
+@derive(Eq, std.Json)
+pub struct Barcode {
+    data: str = ""
 }
 
 // ── text helpers ─────────────────────────────────────────────
@@ -182,6 +198,86 @@ pub fn date_only(iso: str) -> str {
     let t = iso.trim()
     if !is_iso(t) { return "unknown".clone() }
     t[0..10].clone()
+}
+
+// Session tokens are opaque base64url/hex text. Reject anything else before use.
+pub fn valid_token(token: str) -> bool {
+    if token.len() < 16 || token.len() > 512 { return false }
+    for i in 0..token.len() {
+        let c = token.byte(i)
+        let alnum = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+        let extra = c == 45 || c == 46 || c == 61 || c == 43 || c == 47 || c == 95
+        if !alnum && !extra { return false }
+    }
+    true
+}
+
+// Route ids (session ids) are short opaque identifiers. Reject path syntax.
+pub fn valid_id(id: str) -> bool {
+    if id.is_empty() || id.len() > 128 { return false }
+    for i in 0..id.len() {
+        let c = id.byte(i)
+        let ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 95 || c == 46
+        if !ok { return false }
+    }
+    true
+}
+
+// Only plain links on the UCXP origin may leave the scanner.
+pub fn safe_ucxp_link(raw: str) -> str {
+    let u = raw.trim()
+    if u.len() < API.len() || u.len() > 512 { return "".clone() }
+    if !u.starts_with(API) { return "".clone() }
+    if u.len() > API.len() {
+        let next = u.byte(API.len())
+        if next != 47 && next != 63 && next != 35 { return "".clone() }
+    }
+    for i in 0..u.len() {
+        let c = u.byte(i)
+        if c < 33 || c > 126 { return "".clone() }
+        if c == 34 || c == 39 || c == 92 || c == 96 || c == 60 || c == 62 { return "".clone() }
+    }
+    u.clone()
+}
+
+// ASCII case-insensitive substring check with a fixed query bound.
+pub fn contains_ci(hay: str, needle: str) -> bool {
+    let n = needle.trim()
+    if n.is_empty() { return true }
+    if n.len() > 64 || hay.len() < n.len() { return false }
+    let h = 0
+    while h + n.len() <= hay.len() {
+        let ok = true
+        let j = 0
+        while j < n.len() {
+            let a = hay.byte(h + j)
+            let b = n.byte(j)
+            let low_a = if a >= 65 && a <= 90 { a + 32 } else { a }
+            let low_b = if b >= 65 && b <= 90 { b + 32 } else { b }
+            if low_a != low_b { ok = false }
+            j += 1
+        }
+        if ok { return true }
+        h += 1
+    }
+    false
+}
+
+pub fn conv_matches(c: Conversation, me_id: str, query: str, only_unread: bool) -> bool {
+    if only_unread && c.unread == 0 { return false }
+    let q = query.trim()
+    if q.is_empty() { return true }
+    let title = conv_title(c, me_id)
+    if contains_ci(title, q) { return true }
+    let topic = conv_topic(c)
+    if contains_ci(topic, q) { return true }
+    for m in c.members {
+        let label = user_label(m)
+        if contains_ci(label, q) { return true }
+        let handle = user_handle(m)
+        if contains_ci(handle, q) { return true }
+    }
+    false
 }
 
 pub fn session_device(se: Session) -> str {

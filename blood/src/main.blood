@@ -3,6 +3,9 @@ namespace app
 @derive(Copy, Eq, std.Json)
 pub enum Stage { Booting, Login, Totp, Offline, Home }
 
+@derive(Copy, Eq, std.Json)
+pub enum ScanStage { Closed, Checking, Denied, Blocked, Unavailable, Missing, Ready, Found }
+
 @derive(std.Json)
 pub struct State {
     stage: Stage = .Booting,
@@ -35,6 +38,12 @@ pub struct State {
     notice: str = "",
     logout_token: str = "",
     logout_loading: bool = false,
+    scan_open: bool = false,
+    scan_stage: ScanStage = .Closed,
+    scan_link: str = "",
+    scan_msg: str = "",
+    query: str = "",
+    only_unread: bool = false,
 }
 
 @derive(Eq)
@@ -69,6 +78,17 @@ pub enum Msg {
     RevokeAll
     RevokeAllDone(bool, u32, str)
     ClearNotice
+    OpenScanner
+    CloseScanner
+    Camera(bool, u32, str)
+    RetryCamera
+    CameraSettings
+    ScanEvent(str)
+    ScanAgain
+    OpenScanLink
+    Query(str)
+    FilterUnread(bool)
+    ClearFilters
     Keep
 }
 
@@ -140,6 +160,12 @@ priv fn clear_local(mut s: State, mut cmds: native.Cmds<Msg>) {
     s.tab = 0
     s.notice = ""
     s.checking_me = false
+    s.scan_open = false
+    s.scan_stage = .Closed
+    s.scan_link = ""
+    s.scan_msg = ""
+    s.query = ""
+    s.only_unread = false
     cmds.call("secure", "remove", "[\"ucxp.session\"]")
 }
 
@@ -155,12 +181,14 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.booted = true
             if ok {
                 let token = body.trim().clone()
-                if token.len() >= 16 && token.len() <= 512 && !token.contains(" ") {
+                if valid_token(token) {
                     s.token = move token
                     s.stage = .Booting
                     s.checking_me = true
                     s.error = ""
                 } else {
+                    // Wipe a corrupt or tampered stored token before asking for sign in.
+                    cmds.call("secure", "remove", "[\"ucxp.session\"]")
                     s.stage = .Login
                 }
             } else {
@@ -252,6 +280,15 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             if !s.auth_busy { return }
             s.auth_busy = false
             if !ok {
+                if s.stage == .Totp {
+                    // A two-factor challenge is single-use. Go back so a wrong code cannot dead-end.
+                    s.stage = .Login
+                    s.login_token = ""
+                    s.totp_code = ""
+                    s.error = if status == 401 { "That code was not valid or the sign-in window ended. Sign in again.".clone() } else { friendly_error(status, body) }
+                    cmds.haptic(.Error)
+                    return
+                }
                 s.error = friendly_error(status, body)
                 cmds.haptic(.Error)
                 return
@@ -449,7 +486,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Revoke(id) => {
             if s.revoking || s.revoking_all || s.token.is_empty() { return }
             let clean = id.trim()
-            if clean.is_empty() || clean.len() > 128 { return }
+            if !valid_id(clean) { return }
             s.revoke_id = clean.clone()
             s.revoking = true
             s.sessions_error = ""
@@ -507,6 +544,94 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             }
         }
         .ClearNotice => { s.notice = "" }
+        .OpenScanner => {
+            if s.stage != .Home { return }
+            s.scan_open = true
+            s.scan_stage = .Checking
+            s.scan_link = ""
+            s.scan_msg = ""
+            cmds.blur()
+            cmds.haptic(.Light)
+        }
+        .CloseScanner => {
+            s.scan_open = false
+            s.scan_stage = .Closed
+            s.scan_link = ""
+            s.scan_msg = ""
+            cmds.haptic(.Light)
+        }
+        .Camera(ok, status, body) => {
+            if !s.scan_open { return }
+            if s.scan_stage == .Ready {
+                if status == 404 { s.scan_stage = .Missing } else if !ok { s.scan_stage = .Unavailable }
+                return
+            }
+            if s.scan_stage != .Checking { return }
+            if status == 404 { s.scan_stage = .Missing; return }
+            if !ok { s.scan_stage = .Unavailable; return }
+            let p = std.json.decode<CameraPermission>(body) catch { _ => CameraPermission {} }
+            if p.granted {
+                s.scan_stage = .Ready
+                s.scan_msg = SCAN_HINT.clone()
+            } else if p.canAskAgain is .Some(true) {
+                s.scan_stage = .Denied
+            } else {
+                s.scan_stage = .Blocked
+            }
+        }
+        .RetryCamera => {
+            if !s.scan_open { return }
+            s.scan_stage = .Checking
+            s.scan_msg = ""
+            cmds.haptic(.Light)
+        }
+        .CameraSettings => {
+            cmds.call("cameraSettings", "open", "[]")
+            cmds.haptic(.Light)
+        }
+        .ScanEvent(body) => {
+            if !s.scan_open || s.scan_stage != .Ready { return }
+            let found = std.json.decode<Barcode>(body) catch { _ => Barcode {} }
+            let raw = found.data.trim()
+            if raw.is_empty() { return }
+            let link = safe_ucxp_link(raw)
+            s.scan_stage = .Found
+            if link.is_empty() {
+                s.scan_link = ""
+                s.scan_msg = "This is not a UCXP link. Only https://ucxpmessenger-67kj.zai-ai.site links are accepted.".clone()
+                cmds.haptic(.Error)
+            } else {
+                s.scan_link = move link
+                s.scan_msg = "UCXP link found. Check the address before you open it.".clone()
+                cmds.haptic(.Success)
+            }
+        }
+        .ScanAgain => {
+            if !s.scan_open { return }
+            s.scan_stage = .Ready
+            s.scan_link = ""
+            s.scan_msg = SCAN_HINT.clone()
+            cmds.haptic(.Light)
+        }
+        .OpenScanLink => {
+            let link = safe_ucxp_link(s.scan_link)
+            if link.is_empty() { return }
+            cmds.open_url(link)
+            cmds.haptic(.Light)
+        }
+        .Query(text) => {
+            if text.len() > 64 { return }
+            s.query = move text
+        }
+        .FilterUnread(on) => {
+            s.only_unread = on
+            cmds.haptic(.Select)
+        }
+        .ClearFilters => {
+            s.query = ""
+            s.only_unread = false
+            cmds.haptic(.Light)
+        }
         .Keep => ()
     }
 }
@@ -561,6 +686,12 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                     v.on_back(.Close)
                     conversation(s, c, mut v, look)
                 }
+            }
+        }
+        if s.stage == .Home && s.scan_open {
+            v.screen("scanner", native.Screen { title: "Scan QR link", tint: look.blood, bar: look.card, background: look.paper }) { v =>
+                v.on_back(.CloseScanner)
+                scanner_view(s, mut v, look)
             }
         }
     }
@@ -661,14 +792,15 @@ priv fn topbar(s: State, mut v: native.View<Msg>, look: Look) {
 
 priv fn bottom_nav(s: State, mut v: native.View<Msg>, look: Look) {
     v.row("bottom", native.Style { margin_x: 18.0, margin_bottom: v.env.bottom + 10.0, gap: 6.0, background: look.card, padding: 6.0, radius: 18.0, border_width: 1.0, border_color: look.line }) { v =>
-        nav_button(mut v, look, "nav_chats", "Chats", 0, s.tab == 0)
-        nav_button(mut v, look, "nav_account", "Account", 1, s.tab == 1)
-        nav_button(mut v, look, "nav_security", "Security", 2, s.tab == 2)
+        nav_button(mut v, look, "nav_chats", "Chats", .Tab(0), s.tab == 0)
+        nav_button(mut v, look, "nav_scan", "Scan", .OpenScanner, false)
+        nav_button(mut v, look, "nav_account", "Account", .Tab(1), s.tab == 1)
+        nav_button(mut v, look, "nav_security", "Security", .Tab(2), s.tab == 2)
     }
 }
 
-priv fn nav_button(mut v: native.View<Msg>, look: Look, key: str, label: str, tab: u64, active: bool) {
-    v.button(key, label, .Tab(tab), native.Style { flex: 1.0, padding_y: 11.0, radius: 13.0, background: if active { look.blood } else { look.card }, color: if active { native.WHITE } else { look.soft }, font_size: 14.0, weight: .Semibold, press_scale: 0.97 })
+priv fn nav_button(mut v: native.View<Msg>, look: Look, key: str, label: str, move msg: Msg, active: bool) {
+    v.button(key, label, move msg, native.Style { flex: 1.0, padding_y: 11.0, radius: 13.0, background: if active { look.blood } else { look.card }, color: if active { native.WHITE } else { look.soft }, font_size: 13.0, weight: .Semibold, press_scale: 0.97 })
 }
 
 // ── login / two-factor / offline ─────────────────────────────
@@ -736,19 +868,114 @@ priv fn offline_view(s: State, mut v: native.View<Msg>, look: Look) {
     }
 }
 
+// ── QR link scanner (camera) ─────────────────────────────────
+
+priv fn filter_chip(mut v: native.View<Msg>, look: Look, key: str, label: str, hot: bool, move msg: Msg) {
+    v.button(key, label, move msg, native.Style { padding_x: 12.0, padding_y: 7.0, radius: 11.0, background: if hot { look.deep } else { look.card }, color: if hot { native.WHITE } else { look.soft }, font_size: 12.0, weight: .Semibold, border_width: 1.0, border_color: if hot { look.blood } else { look.line }, press_scale: 0.96 })
+}
+
+priv fn scan_note(mut v: native.View<Msg>, look: Look, key: str, title: str, body: str) {
+    v.col(key, native.Style { flex: 1.0, align: .Center, justify: .Center, gap: 10.0, padding: 20.0 }) { v =>
+        v.text("title", title, native.Style { font_size: 22.0, line_height: 28.0, weight: .Bold, color: look.ink, text_align: .Center })
+        v.text("body", body, native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
+    }
+}
+
+priv fn scanner_view(s: State, mut v: native.View<Msg>, look: Look) {
+    v.col("scanner_view", native.Style { flex: 1.0, padding_x: 18.0, padding_bottom: v.env.bottom + 16.0, gap: 12.0 }) { v =>
+        match s.scan_stage {
+            .Checking => {
+                v.call("camera", "ExpoCamera", "requestCameraPermissionsAsync", "[]") { move r => .Camera(r.ok, r.status, r.body.clone()) }
+                loading(mut v, look, "Checking camera permission")
+            }
+            .Denied => {
+                scan_note(mut v, look, "deny", "Camera is off", "UCXP uses the camera only to read QR links. Allow access to scan a UCXP link.")
+                v.button("retry", "Allow camera", .RetryCamera, wide_button(look))
+                v.button("close", "Close scanner", .CloseScanner, quiet_button(look))
+            }
+            .Blocked => {
+                scan_note(mut v, look, "blocked", "Camera is blocked", "Open Android Settings for UCXP Messenger and allow Camera. Then come back and check again.")
+                v.button("settings", "Open Settings", .CameraSettings, wide_button(look))
+                v.button("retry", "Check again", .RetryCamera, quiet_button(look))
+                v.button("close", "Close scanner", .CloseScanner, quiet_button(look))
+            }
+            .Unavailable => {
+                scan_note(mut v, look, "unavailable", "Camera unavailable", "The camera could not start on this phone. Check camera access or try again.")
+                v.button("retry", "Try again", .RetryCamera, wide_button(look))
+                v.button("close", "Close scanner", .CloseScanner, quiet_button(look))
+            }
+            .Missing => {
+                scan_note(mut v, look, "missing", "No camera in this build", "Rebuild the app with the camera permission to scan QR links.")
+                v.button("close", "Close scanner", .CloseScanner, quiet_button(look))
+            }
+            .Ready => {
+                v.native("preview", "ExpoCamera", CAMERA_PREVIEW, native.Style { flex: 1.0, radius: 20.0, background: look.card, border_width: 1.0, border_color: look.line }) { v =>
+                    v.on_event("onBarcodeScanned") { move r => .ScanEvent(r.body.clone()) }
+                    v.on_event("onMountError") { move _ => .Camera(false, 500, "") }
+                    v.on_event("onMissing") { move _ => .Camera(false, 404, "") }
+                }
+                v.text("scan_hint", s.scan_msg, native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
+                v.button("close", "Close scanner", .CloseScanner, quiet_button(look))
+            }
+            _ => {
+                let valid = !s.scan_link.is_empty()
+                v.col("found", native.Style { flex: 1.0, align: .Center, justify: .Center, gap: 12.0, padding: 20.0 }) { v =>
+                    v.text("title", if valid { "UCXP link found" } else { "Not a UCXP link" }, native.Style { font_size: 22.0, line_height: 28.0, weight: .Bold, color: look.ink, text_align: .Center })
+                    v.lines("link", if valid { s.scan_link.clone() } else { s.scan_msg.clone() }, 5, native.Style { font: .Mono, font_size: 13.0, line_height: 19.0, color: look.soft, text_align: .Center, selectable: true })
+                    if valid {
+                        v.text("safe_note", s.scan_msg, native.Style { font_size: 13.0, line_height: 19.0, color: look.soft, text_align: .Center })
+                        v.button("open", "Open link", .OpenScanLink, wide_button(look))
+                    }
+                    v.col("actions", native.Style { width_pct: 100.0, gap: 10.0 }) { v =>
+                        v.button("again", "Scan again", .ScanAgain, quiet_button(look))
+                        v.button("close", "Close scanner", .CloseScanner, quiet_button(look))
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ── chats ────────────────────────────────────────────────────
 
+priv fn matching_convs(s: State) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..s.convs.len() {
+        if conv_matches(s.convs[i], s.user.id, s.query, s.only_unread) { out.push(i) }
+    }
+    out
+}
+
+priv fn unread_total(s: State) -> u64 {
+    let n: u64 = 0
+    for c in s.convs { n += c.unread }
+    n
+}
+
 priv fn chats_tab(s: State, mut v: native.View<Msg>, look: Look) {
+    let matches = matching_convs(s)
+    let total = s.convs.len()
+    let filtered = !s.query.trim().is_empty() || s.only_unread
+    let sub = if !s.convs_loaded { "Encrypted chats".clone() } else if filtered { "${matches.len()} of $total encrypted chats" } else { "$total encrypted chats" }
     v.row("chats_head", native.Style { padding_x: 18.0, padding_bottom: 8.0, align: .Center, justify: .Between, gap: 12.0 }) { v =>
         v.col("titles", native.Style { flex: 1.0, gap: 1.0 }) { v =>
             v.text("heading", "Conversations", native.Style { font_size: 24.0, weight: .Bold, letter_spacing: -0.3, color: look.ink })
-            v.text("sub", if s.convs_loaded { "${s.convs.len()} encrypted chats" } else { "Encrypted chats" }, native.Style { font_size: 12.0, color: look.soft })
+            v.text("sub", sub, native.Style { font_size: 12.0, color: look.soft })
         }
         small_button(mut v, look, "reload", if s.convs_loading { "..." } else { "Refresh" }, .LoadConvs, false)
     }
     if !s.convs_error.is_empty() {
         v.col("chat_error", native.Style { padding_x: 18.0, padding_bottom: 10.0 }) { v =>
             notice_card(mut v, look, "Could not load conversations", s.convs_error)
+        }
+    }
+    if !s.convs.is_empty() {
+        v.col("filterbar", native.Style { padding_x: 18.0, padding_bottom: 8.0, gap: 8.0 }) { v =>
+            v.field("search", s.query, native.Field { placeholder: "Search chats, people, topics", return_key: .Search, max_length: 64, autocorrect: false, capitalize: .None, tint: look.blood }, input_style(look)) { move t => .Query(move t) }
+            v.row("filters", native.Style { gap: 8.0, align: .Center }) { v =>
+                filter_chip(mut v, look, "filter_all", "All $total", !s.only_unread, .FilterUnread(false))
+                filter_chip(mut v, look, "filter_unread", "Unread ${unread_total(s)}", s.only_unread, .FilterUnread(true))
+            }
         }
     }
     if s.convs.is_empty() {
@@ -761,19 +988,25 @@ priv fn chats_tab(s: State, mut v: native.View<Msg>, look: Look) {
                 v.button("open_web", "Open web messenger", .OpenWeb, wide_button(look))
             }
         }
+    } else if matches.is_empty() {
+        v.col("no_match", native.Style { padding: 24.0, gap: 10.0, align: .Center }) { v =>
+            v.text("no_title", "No chats match", native.Style { font_size: 19.0, weight: .Semibold, color: look.ink, text_align: .Center })
+            v.text("no_sub", "Try another name, handle or topic, or clear the filters.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
+            v.button("clear_filters", "Clear filters", .ClearFilters, quiet_button(look))
+        }
     } else {
-        v.list("convs", s.convs.len(), 86.0, native.Style { flex: 1.0, padding_x: 18.0, padding_bottom: 8.0 }) { v, i =>
-            conv_row(s, i, mut v, look)
+        v.list("convs", matches.len(), 86.0, native.Style { flex: 1.0, padding_x: 18.0, padding_bottom: 8.0 }) { v, i =>
+            conv_row(s, matches[i], mut v, look)
         }
     }
 }
 
-priv fn conv_row(s: State, i: u64, mut v: native.View<Msg>, look: Look) {
-    let c = s.convs[i]
+priv fn conv_row(s: State, ci: u64, mut v: native.View<Msg>, look: Look) {
+    let c = s.convs[ci]
     let title = conv_title(c, s.user.id)
     let preview = conv_preview(c)
     v.row("row", native.Style { height: 86.0, gap: 12.0, align: .Center, padding_y: 10.0, press_opacity: 0.55 }) { v =>
-        v.on_press(.Open(i.to_i64()))
+        v.on_press(.Open(ci.to_i64()))
         v.space("bar", native.Style { width: 4.0, height: 46.0, radius: 2.0, background: if c.unread > 0 { look.blood } else { look.line } })
         v.col("main", native.Style { flex: 1.0, gap: 4.0 }) { v =>
             v.lines("title", title, 1, native.Style { font_size: 17.0, weight: .Semibold, color: look.ink })
