@@ -1,0 +1,43 @@
+name: Publish APK release
+
+# Publishes the signed v3 APK that is committed under release/v3.0.0/.
+# Uses the workflow's built-in GITHUB_TOKEN with contents: write, so no
+# personal token or signing secret is stored in the repository.
+on:
+  push:
+    branches:
+      - main
+      - freebuff/92b546f9760007dc7297e726
+    paths:
+      - 'release/v3.0.0/**'
+      - '.github/workflows/release-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Create or update GitHub Release v3.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="release/v3.0.0/UCXPMESSENGER-APK-V3.apk"
+          test -s "$apk"
+          sha256sum "$apk"
+          if gh release view v3.0.0 >/dev/null 2>&1; then
+            gh release upload v3.0.0 "$apk#UCXPMESSENGER-APK-V3.apk" --clobber
+          else
+            gh release create v3.0.0 "$apk#UCXPMESSENGER-APK-V3.apk" \
+              --target "$GITHUB_SHA" \
+              --title "UCXP Messenger v3.0.0 (APK)" \
+              --notes-file release/v3.0.0/RELEASE_NOTES.md
+          fi
