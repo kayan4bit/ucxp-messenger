@@ -1,0 +1,20 @@
+namespace app
+
+// Unread counters and compact badge labels.
+
+pub fn badge_text(n: u32) -> str {
+    if n == 0 { return "".clone() }
+    if n > 99 { return "99+".clone() }
+    "$n"
+}
+
+pub fn digest_line(chats: u32, messages: u64) -> str {
+    if messages == 0 { return "No unread messages".clone() }
+    let c = if chats == 1 { "chat" } else { "chats" }
+    let m = if messages == 1 { "message" } else { "messages" }
+    "$messages unread $m in $chats $c"
+}
+
+pub fn has_unread(chats: u32, messages: u64) -> bool {
+    chats > 0 && messages > 0
+}

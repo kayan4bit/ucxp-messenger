@@ -109,18 +109,19 @@ pub struct Look {
 }
 
 pub fn Look.make() -> Look {
+    // Nothing OS dot-matrix palette: pure black, white ink, one red accent.
     Look {
-        paper: native.rgb(0x0C090B)
-        card: native.rgb(0x181014)
-        card2: native.rgb(0x21161B)
-        ink: native.rgb(0xF7EDF0)
-        soft: native.rgb(0xB29EA5)
-        faint: native.rgb(0x7D6A70)
-        line: native.rgb(0x35242B)
-        blood: native.rgb(0xE0263F)
-        deep: native.rgb(0x7A0C1E)
-        good: native.rgb(0x52D6A0)
-        bad: native.rgb(0xFF8798)
+        paper: native.rgb(0x000000)
+        card: native.rgb(0x0B0B0B)
+        card2: native.rgb(0x141414)
+        ink: native.rgb(0xF4F4F1)
+        soft: native.rgb(0xB8B8B2)
+        faint: native.rgb(0x70706A)
+        line: native.rgb(0x2A2A2A)
+        blood: native.rgb(0xD71921)
+        deep: native.rgb(0x7A0C12)
+        good: native.rgb(0x6EE7A8)
+        bad: native.rgb(0xFF5C64)
     }
 }
 

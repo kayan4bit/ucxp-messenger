@@ -1,0 +1,22 @@
+namespace app
+
+// Progress helpers for call rings, uploads and download bars.
+
+pub fn percent(done: u32, total: u32) -> u32 {
+    if total == 0 { return 0 }
+    let p = (done.to_u64() * 100) / total.to_u64()
+    if p > 100 { return 100 }
+    p.to_u32()
+}
+
+pub fn bar_width(done: u32, total: u32, width: u32) -> u32 {
+    if width == 0 || total == 0 { return 0 }
+    let w = (done.to_u64() * width.to_u64()) / total.to_u64()
+    if w > width.to_u64() { return width }
+    w.to_u32()
+}
+
+pub fn ring_frame(tick: u64) -> u8 {
+    let f = tick % 8
+    f.to_u8()
+}

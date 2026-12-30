@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# full-apk-build.sh - hybrid UCXP v2 APK:
+# full-apk-build.sh - hybrid UCXP v3 APK:
 #   * Blood Native app (primary launcher, pure Blood logic)
 #   * Capacitor web shell (secondary launcher + in-app full messenger) for the
 #     original E2EE, calls, camera/mic, notifications and keep-alive services.
@@ -53,8 +53,8 @@ echo "[full-apk] 3/4 Gradle release build"
 (cd "$ROOT/android" && chmod +x gradlew && bash ./gradlew --no-daemon assembleRelease)
 RAW="$ROOT/android/app/build/outputs/apk/release/app-release.apk"
 [ -f "$RAW" ] || die "expected Gradle output at $RAW"
-OUT_PRIMARY="download/UCXPMESSENGER-APK-V2.apk"
-OUT_NAMED="download/UCXPMESSENGER APK V2.apk"
+OUT_PRIMARY="download/UCXPMESSENGER-APK-V3.apk"
+OUT_NAMED="download/UCXPMESSENGER APK V3.apk"
 mkdir -p "$ROOT/download"
 cp "$RAW" "$ROOT/$OUT_PRIMARY"
 cp "$ROOT/$OUT_PRIMARY" "$ROOT/$OUT_NAMED"
@@ -65,7 +65,7 @@ TOOLS="$ANDROID_HOME/build-tools/37.0.0"
 [ -x "$TOOLS/aapt2" ] || TOOLS="$ANDROID_HOME/build-tools/36.0.0"
 BADGING="$("$TOOLS/aapt2" dump badging "$ROOT/$OUT_PRIMARY")"
 echo "$BADGING" | grep -Fq "package: name='space.z.ucxp.messenger'" || die "unexpected package id"
-echo "$BADGING" | grep -Fq "versionCode='202' versionName='2.0.0'" || die "unexpected version"
+echo "$BADGING" | grep -Fq "versionCode='301' versionName='3.0.0'" || die "unexpected version"
 echo "$BADGING" | grep -Fq "native-code: 'arm64-v8a'" || die "expected arm64 native code"
 for perm in CAMERA RECORD_AUDIO POST_NOTIFICATIONS INTERNET; do
   echo "$BADGING" | grep -Fq "uses-permission: name='android.permission.$perm'" || die "missing permission $perm"
@@ -73,10 +73,17 @@ done
 MANIFEST="$("$TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$ROOT/$OUT_PRIMARY")"
 echo "$MANIFEST" | grep -Fq 'dev.bloodnative.tour.MainActivity' || die "Blood activity missing from manifest"
 echo "$MANIFEST" | grep -Fq 'ucxp-full' || die "in-app full messenger scheme missing"
-unzip -l "$ROOT/$OUT_PRIMARY" | grep -Fq 'lib/arm64-v8a/libbloodapp.so' || die "Blood app library missing from APK"
-unzip -l "$ROOT/$OUT_PRIMARY" | grep -Fq 'lib/arm64-v8a/libbloodnative.so' || die "Blood host library missing from APK"
+# Write the entry list to a file: `unzip -l | grep -q` can fail under pipefail
+# when grep exits early and unzip gets SIGPIPE.
+mkdir -p "$ROOT/.build"
+unzip -Z1 "$ROOT/$OUT_PRIMARY" > "$ROOT/.build/apk-v3-entries.txt" || die "cannot list APK entries"
+grep -Fq 'lib/arm64-v8a/libbloodapp.so' "$ROOT/.build/apk-v3-entries.txt" || die "Blood app library missing from APK"
+grep -Fq 'lib/arm64-v8a/libbloodnative.so' "$ROOT/.build/apk-v3-entries.txt" || die "Blood host library missing from APK"
 "$TOOLS/apksigner" verify --verbose "$ROOT/$OUT_PRIMARY" >/dev/null || die "APK signature failed"
-CERT_SHA="$("$TOOLS/apksigner" verify --print-certs "$ROOT/$OUT_PRIMARY" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)"
+# Build-tools 37 prints `V2 Signer: certificate SHA-256 digest:` for a
+# v2-only signer; older build-tools print `Signer #1 certificate SHA-256
+# digest:`. Accept both so the pin below is checked on every tool version.
+CERT_SHA="$("$TOOLS/apksigner" verify --print-certs "$ROOT/$OUT_PRIMARY" | sed -n -e 's/^Signer #1 certificate SHA-256 digest: //p' -e 's/^V2 Signer: certificate SHA-256 digest: //p' | head -1)"
 [ "$CERT_SHA" = "c489ffa630c49409f5e393353458c0c42180689dcd4359ac54e5d92e87aa04a6" ] || die "signing certificate mismatch: $CERT_SHA"
 echo "[full-apk] built $OUT_PRIMARY ($(du -h "$ROOT/$OUT_PRIMARY" | cut -f1))"
 echo "$BADGING" | grep -E "^(package:|application-label:|native-code:)" || true

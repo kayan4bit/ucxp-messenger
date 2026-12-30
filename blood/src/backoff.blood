@@ -1,0 +1,23 @@
+namespace app
+
+// Retry guidance for failed sign-in and rate-limited requests.
+
+pub fn attempts_left(failed: u32, limit: u32) -> u32 {
+    if failed >= limit { return 0 }
+    limit - failed
+}
+
+pub fn retry_hint(attempts: u32) -> str {
+    if attempts >= 5 { return "Wait 15 minutes before the next try.".clone() }
+    if attempts >= 3 { return "Wait a minute before the next try.".clone() }
+    "Try again.".clone()
+}
+
+pub fn next_delay_seconds(attempts: u32) -> u32 {
+    if attempts == 0 { return 0 }
+    if attempts == 1 { return 2 }
+    if attempts == 2 { return 4 }
+    if attempts == 3 { return 10 }
+    if attempts == 4 { return 30 }
+    900
+}

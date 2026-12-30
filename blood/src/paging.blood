@@ -1,0 +1,30 @@
+namespace app
+
+// Page window helpers for long member and session lists.
+
+pub fn page_count(total: u32, per_page: u32) -> u32 {
+    if total == 0 || per_page == 0 { return 0 }
+    let t = total.to_u64()
+    let p = per_page.to_u64()
+    ((t + p - 1) / p).to_u32()
+}
+
+pub fn clamp_page(page: u32, total: u32, per_page: u32) -> u32 {
+    let pages = page_count(total, per_page)
+    if pages == 0 { return 0 }
+    if page >= pages { return pages - 1 }
+    page
+}
+
+pub fn page_start(page: u32, total: u32, per_page: u32) -> u32 {
+    if per_page == 0 { return 0 }
+    clamp_page(page, total, per_page) * per_page
+}
+
+pub fn page_len(page: u32, total: u32, per_page: u32) -> u32 {
+    let start = page_start(page, total, per_page)
+    if start >= total { return 0 }
+    let left = total - start
+    if left > per_page { return per_page }
+    left
+}

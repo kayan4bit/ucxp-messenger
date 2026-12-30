@@ -1,0 +1,30 @@
+namespace app
+
+// Slash-command shortcuts for the native client.
+
+pub fn command_code(input: str) -> u8 {
+    let t = input.trim()
+    if t == "/scan" { return 1 }
+    if t == "/unread" { return 2 }
+    if t == "/refresh" { return 3 }
+    if t == "/sessions" { return 4 }
+    if t == "/web" { return 5 }
+    if t == "/logout" { return 6 }
+    if t == "/help" { return 7 }
+    0
+}
+
+pub fn command_label(code: u8) -> str {
+    if code == 1 { return "Open QR scanner".clone() }
+    if code == 2 { return "Show unread chats".clone() }
+    if code == 3 { return "Refresh chats".clone() }
+    if code == 4 { return "Open sessions".clone() }
+    if code == 5 { return "Open full messenger".clone() }
+    if code == 6 { return "Sign out".clone() }
+    if code == 7 { return "/scan /unread /refresh /sessions /web /logout".clone() }
+    "Unknown command".clone()
+}
+
+pub fn command_count() -> u8 {
+    7
+}

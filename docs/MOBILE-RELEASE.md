@@ -5,26 +5,33 @@ WebRTC). Mobile apps wrap that web client so the E2EE code, themes and all
 features stay identical across platforms. This document is the release plan
 and the honest status of each platform.
 
-## Blood Native v2 APK — actual native build
+## Blood Native v3 APK — hybrid full app (current)
 
-`download/UCXPMESSENGER-APK-V2.apk` (package `space.z.ucxp.messenger`, version
-`2.0.0`, build `201`, signed with the v1 release key) is a native Blood
-application on Blood Native Plasma. It has no WebView and no JavaScript. All
-app logic is in `blood/src/*.blood`.
+`download/UCXPMESSENGER-APK-V3.apk` (package `space.z.ucxp.messenger`, version
+`3.0.0`, build `301`, signed with the v1 release key) is the full hybrid APK.
+The primary `UCXP Messenger` launcher is the native Blood app (sign-in/TOTP,
+Keystore session, chats with search/filter, sessions, QR scanner, 20 new pure
+Blood modules, 29 Blood tests, Nothing OS black/white/red palette). The
+`UCXP Full` launcher is the original web engine for E2EE messages, calls,
+voice notes, notifications and keep-alive. The Blood conversation screen opens
+it in-app with `ucxp-full://open`.
 
-It supports HTTPS sign-in with TOTP, a Keystore-sealed session token,
-conversation directory with local search and unread filter, account view,
-session listing/revocation, sign-out, offline retry, and a camera QR scanner
-that opens only plain links on the UCXP origin. It requests only `INTERNET`,
-`ACCESS_NETWORK_STATE`, and `CAMERA`.
+The website conversation list filter/search/sort now runs in a Blood
+WebAssembly module (`public/blood/ucxp-list.wasm`), and the site has a Nothing
+OS dot-matrix theme. E2EE and the API stay in the original TypeScript code.
 
-Limits: this build does **not** read or send end-to-end encrypted messages,
-run realtime updates, calls, voice notes, push notifications, or background
-services. Those need the browser crypto/socket stack that Plasma does not
-provide. The screens and camera were not tested on a device in this workspace.
-See `blood/README.md` and `docs/BLOOD-NATIVE-V2.md` (build, 16 Blood tests,
-40-check audit). The v1.2.0 Capacitor notes below describe the WebView wrapper,
-not this v2 APK.
+Pure-Blood v3 (`download/UCXPMESSENGER-Blood-Native.apk`, version `3.0.0`,
+build `300`, only `INTERNET`, `ACCESS_NETWORK_STATE`, and `CAMERA`) passed the
+40-check audit. It does not read or send E2EE messages itself; use the hybrid
+APK for full features. No device or emulator was available, so runtime screens,
+E2EE calls and camera were not tested. See `docs/HYBRID-V3.md` and
+`blood/README.md`.
+
+## Blood Native v2 APK — previous native build
+
+v2 (`2.0.0`, build 201/202) was replaced by v3. See `docs/HYBRID-V2.md` and
+`docs/BLOOD-NATIVE-V2.md` for the earlier build record. The v1.2.0 Capacitor
+notes below describe the WebView wrapper.
 
 ## Android — status: buildable, release track defined
 

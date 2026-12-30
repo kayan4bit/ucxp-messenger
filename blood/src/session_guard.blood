@@ -1,0 +1,30 @@
+namespace app
+
+// Session expiry labels and safe device names.
+
+priv fn before_iso(a: str, b: str) -> bool {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    let i = 0
+    while i < n {
+        let x = a.byte(i)
+        let y = b.byte(i)
+        if x < y { return true }
+        if x > y { return false }
+        i += 1
+    }
+    a.len() < b.len()
+}
+
+pub fn session_state(expires: str, now: str) -> str {
+    let e = expires.trim()
+    let n = now.trim()
+    if !is_iso(e) || !is_iso(n) { return "Unknown".clone() }
+    if e == n || before_iso(e, n) { return "Expired".clone() }
+    "Active".clone()
+}
+
+pub fn device_name(ua: str) -> str {
+    let t = ua.trim()
+    if t.is_empty() { return "Unknown device".clone() }
+    ellipsis(t, 48)
+}

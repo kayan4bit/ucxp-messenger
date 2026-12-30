@@ -1,0 +1,32 @@
+namespace app
+
+// Username normalisation and validation for sign-in.
+
+pub fn normalize_username(raw: str) -> str {
+    let t = raw.trim()
+    if t.len() > 0 {
+        if t.byte(0) == 64 { return t[1..t.len()].trim() }
+    }
+    t.clone()
+}
+
+pub fn valid_username(raw: str) -> bool {
+    let u = normalize_username(raw)
+    if u.len() < 2 || u.len() > 32 { return false }
+    let first = u.byte(0)
+    let last = u.byte(u.len() - 1)
+    if !is_handle_char(first) || first == 46 || first == 45 { return false }
+    if !is_handle_char(last) || last == 46 || last == 45 { return false }
+    let i = 0
+    while i < u.len() {
+        if !is_handle_char(u.byte(i)) { return false }
+        i += 1
+    }
+    true
+}
+
+pub fn handle_of(raw: str) -> str {
+    let u = normalize_username(raw)
+    if u.is_empty() { return "@hidden".clone() }
+    "@$u"
+}

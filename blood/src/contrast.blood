@@ -1,0 +1,15 @@
+namespace app
+
+// Perceived brightness for readable dot-matrix labels.
+
+pub fn luma(r: u8, g: u8, b: u8) -> u32 {
+    (r.to_u32() * 299 + g.to_u32() * 587 + b.to_u32() * 114) / 1000
+}
+
+pub fn is_dark(r: u8, g: u8, b: u8) -> bool {
+    luma(r, g, b) < 128
+}
+
+pub fn readable_text(r: u8, g: u8, b: u8) -> str {
+    if is_dark(r, g, b) { "light".clone() } else { "dark".clone() }
+}

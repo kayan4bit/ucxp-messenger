@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# blood-apk-build.sh — build, release-sign and package the Blood Native v2 APK.
+# blood-apk-build.sh — build, release-sign and package the Blood Native v3 APK.
 #
 # App code lives in blood/src/*.blood. This script only drives the public
 # Blood Native Plasma toolchain and our own release keystore:
@@ -8,8 +8,8 @@
 #   3. Android SDK 36 / build-tools 36.0.0 / NDK 27.1.12297006 -> .android-sdk (gitignored)
 #   4. Release keystore -> ucxp-release.keystore + android/keystore.properties (gitignored)
 #
-# Output: download/UCXPMESSENGER-APK-V2.apk
-#         download/UCXPMESSENGER APK V2.apk (same bytes, requested name)
+# Output: download/UCXPMESSENGER-Blood-Native.apk (pure-Blood v3, build 300)
+#         download/UCXPMESSENGER-APK-V3.apk is the hybrid v3 built on top of it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -137,7 +137,7 @@ RAW="$UPSTREAM/.build/android/unsigned.apk"
 
 # ── Align + release-sign + name ──────────────────────────────
 mkdir -p "$ROOT/.build/blood" "$ROOT/download"
-ALIGNED="$ROOT/.build/blood/UCXPMESSENGER-APK-V2-aligned.apk"
+ALIGNED="$ROOT/.build/blood/UCXPMESSENGER-APK-V3-aligned.apk"
 "$TOOLS/zipalign" -f -p 4 "$RAW" "$ALIGNED"
 
 KS_PASS="$(sed -n 's/^storePassword=//p' "$ROOT/android/keystore.properties")"

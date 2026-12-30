@@ -1,0 +1,28 @@
+namespace app
+
+// Safe display of tokens and session secrets.
+
+pub fn is_plain_ascii(value: str) -> bool {
+    if value.is_empty() { return false }
+    let i = 0
+    while i < value.len() {
+        let c = value.byte(i)
+        if c < 33 || c > 126 { return false }
+        i += 1
+    }
+    true
+}
+
+pub fn mask_secret(value: str) -> str {
+    let t = value.trim()
+    if t.len() < 12 || !is_plain_ascii(t) { return "••••••••".clone() }
+    let head = t[0..4].clone()
+    let tail = t[t.len() - 4..t.len()].clone()
+    "$head••••$tail"
+}
+
+pub fn redact_bearer(token: str) -> str {
+    if token.trim().is_empty() { return "Bearer ••••".clone() }
+    let masked = mask_secret(token)
+    return "Bearer $masked"
+}

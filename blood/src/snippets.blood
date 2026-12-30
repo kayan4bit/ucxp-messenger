@@ -1,0 +1,16 @@
+namespace app
+
+// Quick replies offered beside the composer.
+
+pub fn quick_reply(code: u8) -> str {
+    if code == 1 { return "On my way".clone() }
+    if code == 2 { return "Thanks!".clone() }
+    if code == 3 { return "Call you soon".clone() }
+    if code == 4 { return "Can't talk now".clone() }
+    if code == 5 { return "Received".clone() }
+    "".clone()
+}
+
+pub fn quick_reply_count() -> u8 {
+    5
+}

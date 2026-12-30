@@ -1,0 +1,30 @@
+namespace app
+
+// Lightweight search operators: from:name, in:place, is:unread.
+
+pub fn query_mode(q: str) -> u8 {
+    let t = q.trim()
+    if starts_with_ci(t, "from:") { return 1 }
+    if starts_with_ci(t, "in:") { return 2 }
+    if t == "is:unread" { return 3 }
+    0
+}
+
+pub fn has_filter(q: str) -> bool {
+    query_mode(q) != 0
+}
+
+pub fn query_value(q: str) -> str {
+    let t = q.trim()
+    let m = query_mode(t)
+    if m == 1 { return t[5..t.len()].trim() }
+    if m == 2 { return t[3..t.len()].trim() }
+    t.clone()
+}
+
+pub fn filter_label(mode: u8) -> str {
+    if mode == 1 { return "From".clone() }
+    if mode == 2 { return "In".clone() }
+    if mode == 3 { return "Unread".clone() }
+    "All".clone()
+}

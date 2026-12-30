@@ -1,0 +1,37 @@
+namespace app
+
+// Local search ranking for conversation titles. Cheap, allocation-free
+// ASCII folding; non-ASCII bytes compare as-is.
+
+pub fn fold_byte(c: u8) -> u8 {
+    if c >= 65 && c <= 90 { c + 32 } else { c }
+}
+
+pub fn starts_with_ci(hay: str, needle: str) -> bool {
+    let n = needle.trim()
+    if n.is_empty() { return true }
+    if n.len() > hay.len() { return false }
+    let i = 0
+    while i < n.len() {
+        if fold_byte(hay.byte(i)) != fold_byte(n.byte(i)) { return false }
+        i += 1
+    }
+    true
+}
+
+pub fn match_rank(name: str, query: str) -> u8 {
+    let q = query.trim()
+    if q.is_empty() { return 1 }
+    let n = name.trim()
+    if !contains_ci(n, q) { return 0 }
+    if n.len() == q.len() { return 3 }
+    if starts_with_ci(n, q) { return 2 }
+    1
+}
+
+pub fn rank_label(rank: u8) -> str {
+    if rank == 3 { return "exact".clone() }
+    if rank == 2 { return "prefix".clone() }
+    if rank == 1 { return "match".clone() }
+    "none".clone()
+}

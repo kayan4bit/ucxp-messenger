@@ -1,0 +1,58 @@
+namespace app
+
+// @handle scanning for message text and composer hints.
+
+pub fn is_handle_char(c: u8) -> bool {
+    let alnum = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+    alnum || c == 46 || c == 95 || c == 45
+}
+
+priv fn starts_handle(text: str, at: u64) -> bool {
+    if at == 0 { return true }
+    let p = text.byte(at - 1)
+    p == 32 || p == 10 || p == 9 || p == 13 || p == 40
+}
+
+priv fn handle_end(text: str, start: u64) -> u64 {
+    let end = start
+    while end < text.len() {
+        if !is_handle_char(text.byte(end)) { break }
+        end += 1
+    }
+    end
+}
+
+pub fn count_mentions(text: str) -> u32 {
+    let count: u32 = 0
+    let i: u64 = 0
+    while i < text.len() {
+        if text.byte(i) == 64 && starts_handle(text, i) {
+            let start = i + 1
+            let end = handle_end(text, start)
+            if end - start >= 2 {
+                count += 1
+                i = end
+            } else {
+                i += 1
+            }
+        } else {
+            i += 1
+        }
+    }
+    count
+}
+
+pub fn first_mention(text: str) -> str {
+    let i = 0
+    while i < text.len() {
+        if text.byte(i) == 64 && starts_handle(text, i) {
+            let start = i + 1
+            let end = handle_end(text, start)
+            if end - start >= 2 {
+                return text[start..end].clone()
+            }
+        }
+        i += 1
+    }
+    "".clone()
+}

@@ -1,14 +1,16 @@
-# UCXP Messenger — Blood Native v2 app
+# UCXP Messenger — Blood Native v3 app
 
 This folder is the native Android app. All app logic is written in Blood
 (`blood/src/*.blood`) and runs on Blood Native Plasma, with no WebView and no
-JavaScript.
+JavaScript inside this activity.
 
 - Package: `space.z.ucxp.messenger`
-- Version: `2.0.0`, build `201` (upgrades v1.2.0, build 3)
+- Version: `3.0.0`, build `300` (upgrades v2.0.0, build 201)
 - Toolchain: Blood `0.0.28`, Blood Native `7a3a2e93d87ebdb7ffcd66c601866597b0e2fa0e`
-- Output: `download/UCXPMESSENGER-APK-V2.apk`
-  (same bytes as `download/UCXPMESSENGER APK V2.apk`)
+- Pure-Blood output: `download/UCXPMESSENGER-Blood-Native.apk`
+- Hybrid full APK: `download/UCXPMESSENGER-APK-V3.apk` (version 3.0.0, build 301)
+  (same bytes as `download/UCXPMESSENGER APK V3.apk`). It wraps this app and
+  the original full web messenger; see `docs/HYBRID-V3.md`.
 
 ## What the app does
 
@@ -77,7 +79,12 @@ blood test 'app.'
 
 - `src/model.blood` — JSON models, API origin, text/link/token helpers.
 - `src/main.blood` — state, messages, network triggers, all screens.
-- `src/tests.blood` — 16 Blood tests.
+- `src/tests.blood` — 16 core Blood tests.
+- `src/tests_features.blood` — 13 tests for the v3 modules (29 total).
+- 20 v3 helper modules (all pure Blood): `search_rank`, `command`, `redact`,
+  `mentions`, `links`, `digest`, `handles`, `totp`, `dates`, `texttrim`,
+  `filters`, `session_guard`, `backoff`, `password_hint`, `ring`, `paging`,
+  `contrast`, `policy`, `snippets`, `dotmatrix`.
 - `src/package.blood` — Plasma package manifest.
 - `plasma.name`, `plasma.json` — app slug, version, camera permission purpose.
 - `android-res/` — adaptive launcher icon resources used by the build script.
@@ -96,7 +103,11 @@ blood test 'app.'
   Blood tests, 40 audit checks, manifest inspection, and signature checks, but
   it was not installed or viewed on a screen. Check the UI and camera on a real
   phone before release.
-- The website is still Next.js/TypeScript. It was not rewritten in Blood; the
-  server APIs and E2EE client stay as they are.
+- The website is still Next.js/TypeScript. Its conversation list filter,
+  search and ordering now run in a Blood WebAssembly module
+  (`blood-site/`, `public/blood/ucxp-list.wasm`), and the site uses a Nothing
+  OS dot-matrix theme. The server APIs and E2EE client were not rewritten in
+  Blood and stay as they are.
 
-See `docs/BLOOD-NATIVE-V2.md` for the audit report and verification output.
+See `docs/HYBRID-V3.md` for v3 verification output and limits, and
+`docs/BLOOD-NATIVE-V2.md` for the earlier 40-check audit notes.

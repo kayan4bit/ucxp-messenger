@@ -1,0 +1,37 @@
+namespace app
+
+// Text trimming that never cuts inside a UTF-8 code point.
+
+pub fn ellipsis(text: str, max: u64) -> str {
+    let t = text.trim()
+    if max == 0 { return "".clone() }
+    if t.len() <= max { return t.clone() }
+    let cut = max - 1
+    while cut > 0 {
+        let c = t.byte(cut)
+        if c >= 128 && c < 192 {
+            cut -= 1
+        } else {
+            break
+        }
+    }
+    let head = t[0..cut].clone()
+    "$head…"
+}
+
+pub fn word_count(text: str) -> u32 {
+    let count: u32 = 0
+    let in_word = false
+    let i = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        let space = c == 32 || c == 10 || c == 9 || c == 13
+        if !space && !in_word {
+            count += 1
+            in_word = true
+        }
+        if space { in_word = false }
+        i += 1
+    }
+    count
+}

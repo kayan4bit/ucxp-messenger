@@ -1,0 +1,39 @@
+namespace app
+
+// Link classification for message text and the QR scanner.
+
+pub fn link_kind(raw: str) -> u8 {
+    let u = raw.trim()
+    if u.is_empty() { return 0 }
+    if !safe_ucxp_link(u).is_empty() { return 3 }
+    if starts_with_ci(u, "https://") { return 1 }
+    if starts_with_ci(u, "http://") { return 2 }
+    if contains_ci(u, "javascript:") || contains_ci(u, "data:") { return 4 }
+    0
+}
+
+pub fn safe_link(raw: str) -> bool {
+    link_kind(raw) == 3
+}
+
+pub fn link_label(kind: u8) -> str {
+    if kind == 3 { return "UCXP link".clone() }
+    if kind == 1 { return "HTTPS link".clone() }
+    if kind == 2 { return "Plain HTTP link".clone() }
+    if kind == 4 { return "Blocked link".clone() }
+    "Text".clone()
+}
+
+pub fn display_link(raw: str) -> str {
+    let u = raw.trim()
+    let ucx = safe_ucxp_link(u)
+    if !ucx.is_empty() {
+        if ucx.len() > API.len() {
+            let rest = ucx[API.len()..ucx.len()].clone()
+            return "ucxp$rest"
+        }
+        return "ucxp".clone()
+    }
+    if u.len() > 40 { return "External link".clone() }
+    u.clone()
+}

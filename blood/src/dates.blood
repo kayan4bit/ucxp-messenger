@@ -1,0 +1,36 @@
+namespace app
+
+// Calendar helpers for session and message dates.
+
+pub fn leap_year(year: u32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+pub fn days_in_month(month: u32, year: u32) -> u32 {
+    if month == 2 {
+        if leap_year(year) { return 29 }
+        return 28
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 { return 30 }
+    if month >= 1 && month <= 12 { return 31 }
+    0
+}
+
+pub fn month_label(iso: str) -> str {
+    let t = iso.trim()
+    if !is_iso(t) { return "---".clone() }
+    let m = t[5..7].clone()
+    if m == "01" { return "JAN".clone() }
+    if m == "02" { return "FEB".clone() }
+    if m == "03" { return "MAR".clone() }
+    if m == "04" { return "APR".clone() }
+    if m == "05" { return "MAY".clone() }
+    if m == "06" { return "JUN".clone() }
+    if m == "07" { return "JUL".clone() }
+    if m == "08" { return "AUG".clone() }
+    if m == "09" { return "SEP".clone() }
+    if m == "10" { return "OCT".clone() }
+    if m == "11" { return "NOV".clone() }
+    if m == "12" { return "DEC".clone() }
+    "---".clone()
+}

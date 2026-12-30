@@ -1,0 +1,26 @@
+namespace app
+
+// Nothing OS dot-matrix pieces: signal dots, kind glyphs and the boot mark.
+
+pub fn dot_signal(level: u32) -> str {
+    if level == 0 { return "○○○○".clone() }
+    if level == 1 { return "●○○○".clone() }
+    if level == 2 { return "●●○○".clone() }
+    if level == 3 { return "●●●○".clone() }
+    "●●●●".clone()
+}
+
+pub fn kind_glyph(kind: str) -> str {
+    if kind == "IMAGE" { return "▣".clone() }
+    if kind == "FILE" { return "▤".clone() }
+    if kind == "INK" { return "◈".clone() }
+    if kind == "CAPSULE" { return "◷".clone() }
+    if kind == "BURN" { return "◌".clone() }
+    if kind == "POLL" { return "▥".clone() }
+    if kind == "SIGNAL" { return "◇".clone() }
+    "●".clone()
+}
+
+pub fn boot_banner() -> str {
+    "●   ●\n●   ●\n●   ●\n●   ●\n ●●● ".clone()
+}

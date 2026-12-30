@@ -1,0 +1,190 @@
+namespace app
+
+// Tests for the v3 pure-Blood feature modules.
+
+test "search rank orders exact, prefix, contains and none" {
+    assert match_rank("Launch Room", "launch room") == 3
+    assert match_rank("Launch Room", "launch") == 2
+    assert match_rank("Launch Room", "room") == 1
+    assert match_rank("Launch Room", "zebra") == 0
+    assert match_rank("Launch Room", "   ") == 1
+    assert starts_with_ci("Hello", "HE")
+    assert !starts_with_ci("Hello", "ELL")
+    assert rank_label(3) == "exact"
+    assert rank_label(0) == "none"
+    assert fold_byte(65) == 97
+}
+
+test "slash commands map to actions and labels" {
+    assert command_code("/scan") == 1
+    assert command_code(" /unread ") == 2
+    assert command_code("/refresh") == 3
+    assert command_code("/sessions") == 4
+    assert command_code("/web") == 5
+    assert command_code("/logout") == 6
+    assert command_code("/help") == 7
+    assert command_code("/nope") == 0
+    assert command_label(1) == "Open QR scanner"
+    assert command_label(0) == "Unknown command"
+    assert command_count() == 7
+}
+
+test "secrets are masked and never shown whole" {
+    assert mask_secret("tok_1234567890abcdef") == "tok_••••cdef"
+    assert mask_secret("short") == "••••••••"
+    assert mask_secret("has space inside") == "••••••••"
+    assert redact_bearer("") == "Bearer ••••"
+    assert redact_bearer("tok_1234567890abcdef") == "Bearer tok_••••cdef"
+    assert is_plain_ascii("abc_123")
+    assert !is_plain_ascii("two words")
+}
+
+test "mention scanning ignores e-mail addresses and short handles" {
+    assert count_mentions("hi @ada and @grace!") == 2
+    assert count_mentions("mail@ada.com") == 0
+    assert count_mentions("@a") == 0
+    assert first_mention("@ada ping @grace") == "ada"
+    assert first_mention("no one") == ""
+}
+
+test "usernames normalise and follow handle rules" {
+    assert normalize_username("  @ada  ") == "ada"
+    assert valid_username("@ada")
+    assert valid_username("grace.hopper-1")
+    assert !valid_username("@a")
+    assert !valid_username(".ada")
+    assert !valid_username("ada.")
+    assert !valid_username("ada hopper")
+    assert handle_of("") == "@hidden"
+    assert handle_of("@ada") == "@ada"
+}
+
+test "links allow only the UCXP origin and label the rest" {
+    assert link_kind("https://ucxpmessenger-67kj.zai-ai.site/chat/abc") == 3
+    assert link_kind("https://example.com") == 1
+    assert link_kind("http://example.com") == 2
+    assert link_kind("javascript:alert(1)") == 4
+    assert link_kind("hello") == 0
+    assert safe_link("https://ucxpmessenger-67kj.zai-ai.site/chat/abc")
+    assert !safe_link("https://evil.example")
+    assert display_link("https://ucxpmessenger-67kj.zai-ai.site/chat/abc") == "ucxp/chat/abc"
+    assert display_link("https://ucxpmessenger-67kj.zai-ai.site") == "ucxp"
+    assert display_link("hello") == "hello"
+    assert link_label(3) == "UCXP link"
+    assert link_label(4) == "Blocked link"
+}
+
+test "badges and unread digest use correct plurals" {
+    assert badge_text(0) == ""
+    assert badge_text(7) == "7"
+    assert badge_text(120) == "99+"
+    assert digest_line(0, 0) == "No unread messages"
+    assert digest_line(1, 1) == "1 unread message in 1 chat"
+    assert digest_line(2, 5) == "5 unread messages in 2 chats"
+    assert has_unread(1, 2) && !has_unread(0, 2)
+}
+
+test "two-factor codes and calendar helpers" {
+    assert valid_totp("123456")
+    assert valid_totp(" 123456 ")
+    assert !valid_totp("12345")
+    assert !valid_totp("12a456")
+    assert totp_spaced("123456") == "123 456"
+    assert totp_spaced("12") == "12"
+    assert totp_remaining(0) == 30
+    assert totp_remaining(29) == 1
+    assert totp_remaining(30) == 30
+    assert leap_year(2024) && !leap_year(2100) && leap_year(2000)
+    assert days_in_month(2, 2024) == 29
+    assert days_in_month(2, 2025) == 28
+    assert days_in_month(4, 2025) == 30
+    assert days_in_month(12, 2025) == 31
+    assert days_in_month(13, 2025) == 0
+    assert month_label("2026-12-30T19:00:00.000Z") == "DEC"
+    assert month_label("bad") == "---"
+}
+
+test "text trimming keeps UTF-8 whole and counts words" {
+    assert ellipsis("  hello world  ", 8) == "hello w…"
+    assert ellipsis("café", 4) == "caf…"
+    assert ellipsis("abc", 0) == ""
+    assert ellipsis("abc", 5) == "abc"
+    assert word_count("  one two\nthree ") == 3
+    assert word_count("") == 0
+}
+
+test "search operators parse prefix, value and label" {
+    assert query_mode("from:ada") == 1
+    assert query_mode("  IN:Grace") == 2
+    assert query_mode("is:unread") == 3
+    assert query_mode("hello") == 0
+    assert query_value("from:ada") == "ada"
+    assert query_value("in: Grace") == "Grace"
+    assert query_value("hello") == "hello"
+    assert has_filter("from:ada")
+    assert !has_filter("hello")
+    assert filter_label(3) == "Unread"
+    assert filter_label(0) == "All"
+}
+
+test "sessions, retry guidance and password hints" {
+    assert session_state("2027-01-30T19:00:00.000Z", "2026-12-30T19:00:00.000Z") == "Active"
+    assert session_state("2026-12-30T19:00:00.000Z", "2026-12-30T19:00:00.000Z") == "Expired"
+    assert session_state("2025-01-30T19:00:00.000Z", "2026-12-30T19:00:00.000Z") == "Expired"
+    assert session_state("bad", "2026-12-30T19:00:00.000Z") == "Unknown"
+    assert device_name("") == "Unknown device"
+    assert device_name("UCXP Android") == "UCXP Android"
+    assert attempts_left(2, 5) == 3
+    assert attempts_left(9, 5) == 0
+    assert retry_hint(1) == "Try again."
+    assert retry_hint(3) == "Wait a minute before the next try."
+    assert retry_hint(5) == "Wait 15 minutes before the next try."
+    assert next_delay_seconds(0) == 0
+    assert next_delay_seconds(2) == 4
+    assert next_delay_seconds(9) == 900
+    assert password_classes("Abc123!") == 4
+    assert password_label("abc") == "Too short"
+    assert password_label("abcdefgh") == "Weak"
+    assert password_label("abcdefgh12") == "Good"
+    assert password_label("Abcdefgh12345!") == "Strong"
+}
+
+test "progress, paging, contrast and navigation policy" {
+    assert percent(1, 4) == 25
+    assert percent(5, 4) == 100
+    assert percent(1, 0) == 0
+    assert bar_width(3, 10, 20) == 6
+    assert ring_frame(9) == 1
+    assert page_count(0, 20) == 0
+    assert page_count(41, 20) == 3
+    assert clamp_page(9, 41, 20) == 2
+    assert page_start(2, 41, 20) == 40
+    assert page_len(2, 41, 20) == 1
+    assert page_len(1, 41, 20) == 20
+    assert luma(0, 0, 0) == 0
+    assert luma(255, 255, 255) == 255
+    assert is_dark(12, 9, 11)
+    assert readable_text(0, 0, 0) == "light"
+    assert readable_text(255, 255, 255) == "dark"
+    assert safe_next_path("/")
+    assert safe_next_path("/chat/abc?x=1")
+    assert !safe_next_path("")
+    assert !safe_next_path("//evil")
+    assert !safe_next_path("https://evil")
+    assert !safe_next_path("/a b")
+    assert safe_external("https://ucxpmessenger-67kj.zai-ai.site/chat/abc")
+    assert !safe_external("https://evil.example")
+}
+
+test "quick replies and dot-matrix pieces" {
+    assert quick_reply(1) == "On my way"
+    assert quick_reply(4) == "Can't talk now"
+    assert quick_reply(0) == ""
+    assert quick_reply_count() == 5
+    assert dot_signal(0) == "○○○○"
+    assert dot_signal(2) == "●●○○"
+    assert dot_signal(9) == "●●●●"
+    assert kind_glyph("IMAGE") == "▣"
+    assert kind_glyph("TEXT") == "●"
+    assert boot_banner().contains("●●●")
+}
