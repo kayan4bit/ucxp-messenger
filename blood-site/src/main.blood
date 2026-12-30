@@ -1,0 +1,129 @@
+namespace ucxp_list
+
+// UCXP Messenger — website list engine, written in Blood and compiled to
+// WebAssembly. It filters and orders the conversation list for the website.
+//
+// Record format (little-endian, repeated until the end of `records`):
+//   u32 name_len, name bytes (already lowercased UTF-8), u32 flags,
+//   u32 unread, u32 updated_lo, u32 updated_hi
+// flags: bit 0 = archived, bit 1 = pinned, bit 2 = group.
+// mode:  0 = all, 1 = unread, 2 = groups, 3 = archived.
+// Output: up to out.len() / 4 matching record indexes, each as u32, in list
+// order (pinned first, then newest timestamp, ties keep input order).
+
+@derive(Copy)
+struct Rec {
+    idx: u32
+    pinned: bool
+    updated: u64
+}
+
+priv fn rd32(b: [u8], at: u32) -> u32 {
+    b[at].to_u32()
+        | (b[at + 1].to_u32() << 8)
+        | (b[at + 2].to_u32() << 16)
+        | (b[at + 3].to_u32() << 24)
+}
+
+priv fn rd64(b: [u8], at: u32) -> u64 {
+    rd32(b, at).to_u64() | (rd32(b, at + 4).to_u64() << 32)
+}
+
+priv fn put32(mut b: [u8], at: u32, x: u32) {
+    b[at] = (x & 255).to_u8()
+    b[at + 1] = (x >> 8 & 255).to_u8()
+    b[at + 2] = (x >> 16 & 255).to_u8()
+    b[at + 3] = (x >> 24).to_u8()
+}
+
+priv fn has_bytes(hay: [u8], start: u32, len: u32, needle: [u8]) -> bool {
+    let n = needle.len().to_u32()
+    if n == 0 { return true }
+    if n > len { return false }
+    let i: u32 = 0
+    while i + n <= len {
+        let j: u32 = 0
+        let ok = true
+        while j < n {
+            if hay[start + i + j] != needle[j] { ok = false }
+            j += 1
+        }
+        if ok { return true }
+        i += 1
+    }
+    false
+}
+
+pub fn select(records: [u8], query: [u8], mode: u32, mut out: [u8]) -> u32 {
+    let total = records.len().to_u32()
+    let matcher = query.len().to_u32()
+    let recs: Vec<Rec> = []
+    let at: u32 = 0
+    let idx: u32 = 0
+    while at + 4 <= total {
+        let name_len = rd32(records, at)
+        at += 4
+        if name_len > total - at { return 0 }
+        let name_start = at
+        at += name_len
+        if 16 > total - at { return 0 }
+        let flags = rd32(records, at)
+        let unread = rd32(records, at + 4)
+        let updated = rd64(records, at + 8)
+        at += 16
+        let archived = (flags & 1) != 0
+        let pinned = (flags & 2) != 0
+        let group = (flags & 4) != 0
+        let keep = true
+        if mode == 3 {
+            keep = archived
+        } else if archived {
+            keep = false
+        } else if mode == 1 {
+            keep = unread > 0
+        } else if mode == 2 {
+            keep = group
+        }
+        if keep && matcher > 0 {
+            keep = has_bytes(records, name_start, name_len, query)
+        }
+        if keep {
+            recs.push(Rec { idx: idx, pinned: pinned, updated: updated })
+        }
+        idx += 1
+    }
+    // Stable insertion sort. Pinned chats come first, then newer chats.
+    let n = recs.len()
+    let i = 1
+    while i < n {
+        let key = recs[i]
+        let j = i
+        while j > 0 {
+            let prev = recs[j - 1]
+            let before = if key.pinned != prev.pinned { key.pinned } else { key.updated > prev.updated }
+            if !before { break }
+            recs[j] = prev
+            j -= 1
+        }
+        recs[j] = key
+        i += 1
+    }
+    let cap = out.len().to_u32() / 4
+    let count: u32 = 0
+    for r in recs {
+        if count >= cap { break }
+        put32(mut out, count * 4, r.idx)
+        count += 1
+    }
+    count
+}
+
+@export("ucxp_filter")
+pub fn ucxp_filter(records: [u8], query: [u8], mode: u32, mut out: [u8]) -> u32 {
+    select(records, query, mode, mut out)
+}
+
+@export("ucxp_version")
+pub fn ucxp_version() -> u32 {
+    3
+}

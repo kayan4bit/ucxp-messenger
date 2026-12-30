@@ -234,6 +234,115 @@
   }
 }
 
+/* ── Nothing OS dot-matrix theme (v3) ──────────────────────── */
+.page {
+  --ink: #f4f4f1;
+  --body: #cfcfc9;
+  --muted: #989892;
+  --blue: #ff5c64;
+  --red: #ff5c64;
+  background-color: #000;
+  background-image:
+    radial-gradient(circle at center, rgba(255, 255, 255, 0.14) 1px, transparent 1.3px),
+    radial-gradient(circle at center, rgba(215, 25, 33, 0.16) 1px, transparent 1.3px);
+  background-size: 12px 12px, 48px 48px;
+  background-position: 0 0, 6px 6px;
+  color: var(--ink);
+  font-family: 'UCXP Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+.page h1,
+.page h2,
+.page h3 {
+  font-family: 'UCXP Dot', 'UCXP Mono', ui-monospace, monospace;
+  letter-spacing: 0.015em;
+}
+
+.heroPhone {
+  background: #090909;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 36px 80px rgba(0, 0, 0, 0.85);
+}
+
+.phoneNotch {
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.phoneScreen {
+  background-color: #000;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.2px);
+  background-size: 8px 8px;
+}
+
+.mockRow {
+  background: #0e0e0e;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+  border-radius: 12px;
+}
+
+.mockAvatar {
+  background: linear-gradient(140deg, #f4f4f1, #6e6e69);
+  border-radius: 999px;
+}
+
+.mockLine {
+  height: 4px;
+  border-radius: 999px;
+  background: #2a2a2a;
+}
+
+.mockBubbleOut {
+  background: #d71921;
+  color: #fff;
+  border-radius: 12px 12px 3px 12px;
+  box-shadow: none;
+}
+
+.mockBubbleIn {
+  background: #161616;
+  color: #f4f4f1;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px 12px 12px 3px;
+  box-shadow: none;
+}
+
+.mockComposer {
+  background: #0e0e0e;
+  color: #989892;
+  border: 1px dotted rgba(255, 255, 255, 0.28);
+  box-shadow: none;
+}
+
+.floatCard,
+.card3d {
+  background: rgba(9, 9, 9, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 26px 60px rgba(0, 0, 0, 0.8);
+}
+
+.card3d:hover {
+  box-shadow: 0 0 0 1px rgba(255, 92, 100, 0.4), 0 26px 60px rgba(0, 0, 0, 0.85);
+}
+
+.glow {
+  display: none;
+}
+
+.consoleMock {
+  background: #050505;
+  color: #ecece7;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 30px 60px rgba(0, 0, 0, 0.8);
+  font-family: 'UCXP Mono', ui-monospace, monospace;
+}
+
+.consoleDot {
+  background: #3a3a3a;
+}
+
 /* ── reduced motion: no transforms, everything visible ────── */
 @media (prefers-reduced-motion: reduce) {
   .tilt,

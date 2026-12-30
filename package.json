@@ -32,6 +32,8 @@
     "test:ratchet": "tsx scripts/audit-ratchet-test.mjs",
     "test:regression": "tsx scripts/security-regression.mjs",
     "test:crypto": "tsx scripts/verify-pqxdh.mjs && tsx scripts/audit-ratchet-test.mjs && tsx scripts/security-regression.mjs",
+    "test:blood-list": "tsx tests/blood-list-engine.ts",
+    "build:blood-site": "bash scripts/blood-site-build.sh",
     "test:relay-revoke": "node tests/relay-revoke.mjs",
     "test:call-ring": "node tests/call-ring-relay.mjs",
     "probe:call": "node scripts/prod-call-probe.mjs",

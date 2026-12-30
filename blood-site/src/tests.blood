@@ -1,0 +1,89 @@
+namespace ucxp_list
+
+priv fn push32(mut v: Vec<u8>, x: u32) {
+    v.push((x & 255).to_u8())
+    v.push((x >> 8 & 255).to_u8())
+    v.push((x >> 16 & 255).to_u8())
+    v.push((x >> 24).to_u8())
+}
+
+priv fn add(mut v: Vec<u8>, name: str, flags: u32, unread: u32, updated: u64) {
+    push32(mut v, name.len().to_u32())
+    for i in 0..name.len() { v.push(name.byte(i)) }
+    push32(mut v, flags)
+    push32(mut v, unread)
+    push32(mut v, (updated & 4294967295).to_u32())
+    push32(mut v, (updated >> 32).to_u32())
+}
+
+priv fn bytes_of(s: str) -> Vec<u8> {
+    let v: Vec<u8> = []
+    for i in 0..s.len() { v.push(s.byte(i)) }
+    v
+}
+
+test "pinned chats sort before newer chats and ties keep input order" {
+    let recs: Vec<u8> = []
+    add(mut recs, "grace", 0, 2, 1000)
+    add(mut recs, "launch room", 4, 0, 3000)
+    add(mut recs, "ada", 2, 0, 500)
+    add(mut recs, "old room", 1, 0, 9000)
+    add(mut recs, "design", 4, 0, 3000)
+    let out: Vec<u8> = []
+    for _ in 0..20 { out.push(0) }
+    let n = select(recs, bytes_of(""), 0, mut out)
+    assert n == 4
+    assert rd32(out, 0) == 2
+    assert rd32(out, 4) == 1
+    assert rd32(out, 8) == 4
+    assert rd32(out, 12) == 0
+}
+
+test "unread, group and archived filters respect archive state" {
+    let recs: Vec<u8> = []
+    add(mut recs, "grace", 0, 2, 1000)
+    add(mut recs, "launch room", 4, 0, 3000)
+    add(mut recs, "ada", 2, 3, 500)
+    add(mut recs, "old room", 1, 4, 9000)
+    let out: Vec<u8> = []
+    for _ in 0..20 { out.push(0) }
+    assert select(recs, bytes_of(""), 1, mut out) == 2
+    assert rd32(out, 0) == 2
+    assert rd32(out, 4) == 0
+    assert select(recs, bytes_of(""), 2, mut out) == 1
+    assert rd32(out, 0) == 1
+    assert select(recs, bytes_of(""), 3, mut out) == 1
+    assert rd32(out, 0) == 3
+}
+
+test "search matches lowercase names and combines with filters" {
+    let recs: Vec<u8> = []
+    add(mut recs, "grace", 0, 2, 1000)
+    add(mut recs, "launch room", 4, 0, 3000)
+    add(mut recs, "ada", 0, 0, 500)
+    let out: Vec<u8> = []
+    for _ in 0..12 { out.push(0) }
+    assert select(recs, bytes_of("launch"), 0, mut out) == 1
+    assert rd32(out, 0) == 1
+    assert select(recs, bytes_of("a"), 0, mut out) == 3
+    assert rd32(out, 0) == 1
+    assert rd32(out, 4) == 0
+    assert rd32(out, 8) == 2
+    assert select(recs, bytes_of("a"), 1, mut out) == 1
+    assert rd32(out, 0) == 0
+    assert select(recs, bytes_of("zebra"), 0, mut out) == 0
+}
+
+test "small output buffers and broken input never trap" {
+    let recs: Vec<u8> = []
+    add(mut recs, "grace", 0, 0, 1000)
+    add(mut recs, "ada", 0, 0, 2000)
+    let tiny: Vec<u8> = []
+    for _ in 0..4 { tiny.push(0) }
+    assert select(recs, bytes_of(""), 0, mut tiny) == 1
+    assert rd32(tiny, 0) == 1
+    let broken: Vec<u8> = [9, 9, 9]
+    let out: Vec<u8> = []
+    for _ in 0..8 { out.push(0) }
+    assert select(broken, bytes_of(""), 0, mut out) == 0
+}

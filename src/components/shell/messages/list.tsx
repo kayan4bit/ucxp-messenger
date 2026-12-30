@@ -14,6 +14,13 @@ import { useI18n } from '@/lib/i18n'
 import type { ConversationDTO } from '@/lib/contracts'
 import { Avatar, GroupAvatar } from '../chrome'
 import { toggleArchived, toggleMuted, togglePinned } from '@/lib/conv-prefs'
+import {
+  BLOOD_LIST_MODES,
+  filterListIndexes,
+  loadBloodListEngine,
+  toBloodListRecords,
+  type BloodListEngine,
+} from '@/lib/blood-list'
 
 export type ListFilter = 'all' | 'unread' | 'groups' | 'archived' | 'saved'
 
@@ -102,33 +109,48 @@ export default function ConversationList({
   const applyConvPrefs = useErkama((s) => s.applyConvPrefs)
 
   const [query, setQuery] = React.useState('')
+  // Filtering and ordering run in Blood WebAssembly (public/blood/ucxp-list.wasm).
+  // Until it loads (or if WASM is blocked) the same rules run in TypeScript.
+  const [bloodEngine, setBloodEngine] = React.useState<BloodListEngine | null>(null)
+  React.useEffect(() => {
+    let alive = true
+    loadBloodListEngine().then((engine) => {
+      if (alive && engine) setBloodEngine(engine)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const rows = React.useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const archived = convPrefs.archived
-    return conversations
-      .filter((c) => {
-        if (filter === 'archived') return archived.includes(c.id)
-        // Main list hides archived conversations.
-        if (archived.includes(c.id)) return false
-        if (filter === 'unread' && !(c.unread > 0)) return false
-        if (filter === 'groups' && c.type !== 'GROUP') return false
-        if (!q) return true
-        const name =
+    const mode = BLOOD_LIST_MODES[filter]
+    if (mode === undefined) return []
+    const records = toBloodListRecords(
+      conversations.map((c) => ({
+        id: c.id,
+        title:
           c.type === 'DIRECT'
             ? c.members.find((m) => m.id !== me?.id)?.displayName ?? c.name ?? ''
-            : c.name ?? ''
-        return name.toLowerCase().includes(q)
-      })
-      .slice()
-      .sort((a, b) => {
-        // PINNED conversations always sit on top (within: recency).
-        const pa = convPrefs.pinned.includes(a.id) ? 1 : 0
-        const pb = convPrefs.pinned.includes(b.id) ? 1 : 0
-        if (pa !== pb) return pb - pa
-        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-      })
-  }, [conversations, filter, query, me?.id, convPrefs])
+            : c.name ?? '',
+        isGroup: c.type === 'GROUP',
+        unread: c.unread,
+        updatedAt: c.updatedAt,
+      })),
+      convPrefs.archived,
+      convPrefs.pinned,
+    )
+    let indexes: number[]
+    if (bloodEngine) {
+      try {
+        indexes = bloodEngine.filter(records, query, mode)
+      } catch {
+        indexes = filterListIndexes(records, query, mode)
+      }
+    } else {
+      indexes = filterListIndexes(records, query, mode)
+    }
+    return indexes.map((i) => conversations[i]).filter((c): c is (typeof conversations)[number] => Boolean(c))
+  }, [bloodEngine, conversations, convPrefs, filter, me?.id, query])
 
   return (
     <div className="ucxp-col ucxp-list-col">

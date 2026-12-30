@@ -1,0 +1,347 @@
+/* ═══════════════════════════════════════════════════════════════
+   UCXP MESSENGER — NOTHING OS DOT-MATRIX THEME (v3)
+   One visual language for the whole site: pure black, white ink,
+   red accent, dot-matrix display type and mono body type.
+
+   The messenger shells read their colours from the skin tokens in
+   globals.css (`--ink`, `--solid`, `--card`, `--blue`, ...). This
+   sheet overrides those tokens for every skin, then adds the dot
+   grid, dotted borders and typography that make the surfaces read
+   as Nothing OS. Marketing/auth pages with fixed colours get their
+   own overrides at the end.
+   ═══════════════════════════════════════════════════════════════ */
+
+@font-face {
+  font-family: 'UCXP Dot';
+  src: url('/fonts/doto-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'UCXP Mono';
+  src: url('/fonts/space-mono-400.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'UCXP Mono';
+  src: url('/fonts/space-mono-700.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* ── tokens: win over every skin block in globals.css ────────── */
+:root,
+html[data-theme],
+html[data-theme][data-theme] {
+  color-scheme: dark;
+  --ink: #f4f4f1;
+  --body: #cfcfc9;
+  --muted: #989892;
+  --faint: #6e6e69;
+  --blue: #d71921;
+  --blue-press: #b01218;
+  --on-accent: #ffffff;
+  --green: #6ee7a8;
+  --green-bright: #8ff2be;
+  --red: #ff4d57;
+  --bubble-out: #1d1d1d;
+  --bubble-in: #080808;
+  --tile: #181818;
+  --track: #141414;
+  --track-off: #2a2a2a;
+  --divider: rgba(255, 255, 255, 0.12);
+  --divider-strong: rgba(255, 255, 255, 0.22);
+  --panel: rgba(7, 7, 7, 0.94);
+  --panel-border: rgba(255, 255, 255, 0.16);
+  --card: #0c0c0c;
+  --card-strong: #121212;
+  --nav-bg: rgba(0, 0, 0, 0.86);
+  --field: #090909;
+  --backdrop: #000000;
+  --solid: #000000;
+  --scrim: rgba(0, 0, 0, 0.8);
+  --edge: rgba(255, 255, 255, 0.14);
+  --edge-soft: rgba(255, 255, 255, 0.07);
+  --edge-bright: rgba(255, 255, 255, 0.3);
+  --hover: rgba(255, 255, 255, 0.07);
+  --scroll: rgba(255, 255, 255, 0.24);
+  --ink-chip: #1a1a1a;
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.72);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.88);
+  --radius-panel: 26px;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+  --font-ui: 'UCXP Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --wallpaper-filter: brightness(0.3) saturate(0);
+  --erk-red: #ff4d57;
+  --erk-accent-override: #d71921;
+  --erk-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+}
+
+html,
+body {
+  background-color: #000 !important;
+}
+
+body.nothing-os {
+  background-color: #000;
+  background-image:
+    radial-gradient(circle at center, rgba(255, 255, 255, 0.14) 1px, transparent 1.3px),
+    radial-gradient(circle at center, rgba(215, 25, 33, 0.16) 1px, transparent 1.3px);
+  background-size: 12px 12px, 48px 48px;
+  background-position: 0 0, 6px 6px;
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+body.nothing-os ::selection {
+  background: rgba(215, 25, 33, 0.55);
+  color: #fff;
+}
+
+body.nothing-os :focus-visible {
+  outline: 2px solid #ff5c64;
+  outline-offset: 2px;
+}
+
+body.nothing-os .ucxp-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+}
+
+/* ── messenger shell ─────────────────────────────────────────── */
+body.nothing-os .ucxp-wallpaper,
+html.light body.nothing-os .ucxp-wallpaper {
+  display: none !important;
+}
+
+body.nothing-os .ucxp-root {
+  background-color: transparent;
+}
+
+body.nothing-os .ucxp-panel,
+html.light .ucxp-panel {
+  border-radius: 26px;
+  background-color: rgba(6, 6, 6, 0.94);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1.2px);
+  background-size: 10px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.9),
+    0 28px 70px rgba(0, 0, 0, 0.6);
+}
+
+body.nothing-os .ucxp-list-title,
+body.nothing-os .ucxp-wordmark,
+body.nothing-os .ucxp-brand,
+body.nothing-os h1,
+body.nothing-os h2 {
+  font-family: 'UCXP Dot', 'UCXP Mono', ui-monospace, monospace;
+  letter-spacing: 0.015em;
+  font-weight: 800;
+}
+
+body.nothing-os .ucxp-list-title {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 25px;
+}
+
+body.nothing-os .ucxp-list-title::after {
+  content: ' ●●●';
+  font-size: 0.34em;
+  vertical-align: middle;
+  letter-spacing: 0.25em;
+  color: var(--blue);
+}
+
+body.nothing-os .ucxp-wordmark {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+body.nothing-os .ucxp-search {
+  border-radius: 24px;
+  background: #050505;
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  box-shadow: none;
+}
+
+body.nothing-os .ucxp-search:focus-within {
+  background: #0a0a0a;
+  border-color: rgba(255, 92, 100, 0.7);
+  box-shadow: 0 0 0 3px rgba(215, 25, 33, 0.18);
+}
+
+body.nothing-os .ucxp-chip {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+body.nothing-os .ucxp-chip:hover {
+  border-color: rgba(255, 255, 255, 0.38);
+  color: var(--ink);
+}
+
+body.nothing-os .ucxp-chip.is-active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  box-shadow: none;
+}
+
+body.nothing-os .ucxp-row {
+  border-radius: 16px;
+  border: 1px solid transparent;
+  border-inline-start: 2px solid transparent;
+}
+
+body.nothing-os .ucxp-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+  transform: none;
+}
+
+body.nothing-os .ucxp-row.is-active {
+  background: #121212;
+  border-color: rgba(255, 255, 255, 0.14);
+  border-inline-start-color: var(--blue);
+  box-shadow: none;
+}
+
+body.nothing-os .ucxp-row-name {
+  letter-spacing: 0.01em;
+}
+
+body.nothing-os .ucxp-row-time {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+body.nothing-os .ucxp-foot {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+body.nothing-os .ucxp-panel button:not(.ucxp-chip):not(.ucxp-iconbtn):not(.ucxp-iconbtn-sm),
+body.nothing-os .ucxp-panel [role='button'] {
+  border-radius: 999px;
+}
+
+body.nothing-os .ucxp-iconbtn,
+body.nothing-os .ucxp-iconbtn-sm {
+  border-radius: 999px;
+  background: #0b0b0b;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+body.nothing-os .ucxp-iconbtn:hover,
+body.nothing-os .ucxp-iconbtn-sm:hover {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+body.nothing-os .ucxp-root input,
+body.nothing-os .ucxp-root textarea,
+body.nothing-os .ucxp-root select {
+  font-family: var(--font-ui);
+}
+
+body.nothing-os .ucxp-root [contenteditable='true'] {
+  font-family: var(--font-ui);
+}
+
+/* ── marketing / legal pages: fixed Tailwind colours ─────────── */
+body.nothing-os .text-\[\#18232f\] { color: #f4f4f1 !important; }
+body.nothing-os .text-\[\#3c445e\] { color: #cfcfc9 !important; }
+body.nothing-os .text-\[\#667284\],
+body.nothing-os .text-\[\#64748b\] { color: #9a9a94 !important; }
+body.nothing-os .text-\[\#94a0b2\],
+body.nothing-os .text-\[\#7a8497\],
+body.nothing-os .text-\[\#5a6478\] { color: #8a8a85 !important; }
+body.nothing-os .text-\[\#c3cddd\] { color: #dcdcd6 !important; }
+body.nothing-os .text-\[\#0078fc\],
+body.nothing-os .text-\[\#7db4ff\] { color: #ff5c64 !important; }
+body.nothing-os .text-\[\#0078fc\]\/40 { color: rgba(255, 92, 100, 0.55) !important; }
+body.nothing-os .text-\[\#248068\] { color: #6ee7a8 !important; }
+body.nothing-os .text-\[\#d71921\] { color: #ff5c64 !important; }
+
+body.nothing-os .bg-white,
+body.nothing-os .bg-white\/90,
+body.nothing-os .bg-white\/80,
+body.nothing-os .bg-white\/70,
+body.nothing-os .bg-white\/60,
+body.nothing-os .bg-white\/55 { background-color: rgba(10, 10, 10, 0.9) !important; }
+
+body.nothing-os .bg-\[\#0078fc\],
+body.nothing-os .bg-\[\#d71921\] { background-color: #d71921 !important; }
+body.nothing-os .bg-\[\#0068dc\] { background-color: #b01218 !important; }
+body.nothing-os .bg-\[\#0078fc\]\/12,
+body.nothing-os .bg-\[\#0078fc\]\/10 { background-color: rgba(215, 25, 33, 0.18) !important; }
+body.nothing-os .bg-\[\#18232f\],
+body.nothing-os .bg-\[\#243447\] { background-color: #1b1b1b !important; }
+body.nothing-os .bg-\[\#12b76a\],
+body.nothing-os .bg-\[\#248068\] { background-color: #4bd58f !important; }
+body.nothing-os .bg-\[\#c3cddd\] { background-color: #2a2a2a !important; }
+body.nothing-os .bg-\[\#f7f9fc\],
+body.nothing-os .bg-\[\#f8fafd\],
+body.nothing-os .bg-\[\#eef3fa\],
+body.nothing-os .bg-\[\#eef1fb\] { background-color: transparent !important; }
+body.nothing-os .bg-\[\#0b1020\]\/80 { background-color: rgba(0, 0, 0, 0.88) !important; }
+body.nothing-os .bg-black\/5 { background-color: rgba(255, 255, 255, 0.06) !important; }
+
+body.nothing-os .border-\[\#0078fc\]\/40,
+body.nothing-os .border-\[\#0078fc\]\/20 { border-color: rgba(255, 92, 100, 0.42) !important; }
+body.nothing-os .ring-\[\#0078fc\],
+body.nothing-os .ring-\[\#0078fc\]\/25,
+body.nothing-os .ring-\[\#0078fc\]\/20 { --tw-ring-color: rgba(255, 92, 100, 0.45) !important; }
+
+/* Public site headers and footers: mono micro-type. */
+body.nothing-os header nav a,
+body.nothing-os footer a {
+  letter-spacing: 0.02em;
+}
+
+body.nothing-os header a > span:first-child {
+  border-radius: 999px !important;
+  background: #0c0c0c !important;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-family: 'UCXP Dot', monospace;
+}
+
+/* ── legacy light auth/marketing inline fallbacks ────────────── */
+body.nothing-os .nothing-dot-rule {
+  height: 1px;
+  border: 0;
+  background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.35) 50%, transparent 50%);
+  background-size: 8px 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.nothing-os *,
+  body.nothing-os *::before,
+  body.nothing-os *::after {
+    scroll-behavior: auto !important;
+  }
+}

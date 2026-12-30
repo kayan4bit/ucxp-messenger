@@ -1,0 +1,5 @@
+Package {
+    name: "ucxp_list",
+    deps: [],
+    ffi: Ffi { symbols: ["ucxp_filter", "ucxp_version"] }
+}

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { DegradedBanner } from '@/components/shell/degraded-banner'
 import './globals.css'
+import './nothing-os.css'
 
 export const metadata: Metadata = {
   // Hosts differ (Space, Render, Railway, self-hosted), and canonical/OG URLs
@@ -43,7 +44,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#ffffff',
+  themeColor: '#000000',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -65,11 +66,11 @@ export default function RootLayout({
             blocks in globals.css do the rest. Runs before first paint. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('ucxp.theme')||'silk';document.documentElement.dataset.theme=t;var m=localStorage.getItem('ucxp.theme-mode')||'light';document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(m)}catch(e){}`,
+            __html: `try{document.documentElement.dataset.theme='nothing';document.documentElement.classList.remove('light');document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark'}catch(e){}`,
           }}
         />
       </head>
-      <body className="antialiased">
+      <body className="antialiased nothing-os">
         {/* C3-F2 — no-JS surface: the messenger is 100% client-side (E2EE
             lives in the browser), so without JS there is nothing to show. */}
         <noscript>
@@ -81,8 +82,8 @@ export default function RootLayout({
               alignItems: 'center',
               justifyContent: 'center',
               gap: 12,
-              background: '#ffffff',
-              color: '#18232f',
+              background: '#000000',
+              color: '#f4f4f1',
               textAlign: 'center',
               padding: 24,
               fontFamily: 'ui-sans-serif, system-ui, sans-serif',
