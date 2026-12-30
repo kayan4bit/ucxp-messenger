@@ -17,7 +17,8 @@ import './blood.css'
 const SAMPLES: Record<string, string> = {
   HELLO: `namespace app
 
-pub fn greet(who: str) -> str { "WRITTEN IN BLOOD, " + who }
+// Blood concatenates by interpolation: "\${a}\${b}", never +.
+pub fn greet(who: str) -> str { "WRITTEN IN BLOOD, \${who}" }
 
 test "greets" { assert greet("UCXP") == "WRITTEN IN BLOOD, UCXP" }
 `,
@@ -37,8 +38,9 @@ test "sequence" { assert fib(10) == 55 }
 `,
   SUMS: `namespace app
 
+// Blood declares bindings with let (var is let).
 pub fn total(xs: [i64]) -> i64 {
-  var sum: i64 = 0
+  let sum: i64 = 0
   for x in xs { sum = sum + x }
   sum
 }
