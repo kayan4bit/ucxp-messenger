@@ -143,6 +143,17 @@ export function Footer({
           UCXP Messenger
         </button>
         <span className="ucxp-dot">/</span>
+        {/* WRITTEN IN BLOOD — the product surface runs the Blood language
+            (blood-lang.org); the playground link opens it live in-browser. */}
+        <a
+          className="ucxp-foot-brand"
+          href="/blood"
+          style={{ color: '#ff3b3b', textDecoration: 'none' }}
+          title="OUR APP IS WRITTEN IN BLOOD — run it live in the playground"
+        >
+          WRITTEN IN BLOOD ◈
+        </a>
+        <span className="ucxp-dot">/</span>
         <span>{t('shell.footerRight')}</span>
       </div>
     </footer>

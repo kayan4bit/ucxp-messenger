@@ -224,6 +224,10 @@ export default function Landing() {
                   <span className="text-[#0078fc]/40" aria-hidden="true">·</span>
                   Zero-trust messaging
                 </span>
+                <span className="inline-flex whitespace-nowrap items-center gap-2">
+                  <span className="text-[#0078fc]/40" aria-hidden="true">·</span>
+                  <Link href="/blood" className="text-[#d71921]">Our app is written in Blood ◈</Link>
+                </span>
               </p>
               <h1 className="mt-5 text-[40px] font-black leading-[1.08] tracking-[-0.03em] text-[#18232f] sm:text-[56px]">
                 Private chats.

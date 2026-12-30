@@ -30,6 +30,10 @@ import { useLightbox } from '@/lib/lightbox-store'
 import { OfflineBanner, ShortcutsOverlay } from '@/components/ucxp/chrome-extras'
 import { SelfHealBoundary, healLocalCorruption } from '@/components/ucxp/self-healer'
 import { CommandPalette, type Command } from '@/components/ucxp/command-palette'
+import { DimensionEngine } from '@/components/dimension/engine'
+import { DimensionOverlay } from '@/components/dimension/overlays'
+import { Lab3DButton } from '@/components/dimension/lab'
+import { use3D } from '@/lib/three-d'
 import { Footer, TabBar, TopBar, Wallpaper, type ShellView } from '@/components/shell/chrome'
 import { FocusModeToggle } from '@/components/shell/focus-mode'
 import MessagesView from '@/components/shell/messages/view'
@@ -201,6 +205,7 @@ function ChatApp({ initialSettingsOpen = false }: { initialSettingsOpen?: boolea
       { id: 'terms', label: 'Read the Terms of Service', hint: 'legal', keywords: 'terms tos legal rules', run: () => setTermsOpen(true) },
       { id: 'privacy-doc', label: 'Read the Privacy Policy', hint: 'legal', keywords: 'privacy policy legal data', run: () => setPrivacyOpen(true) },
       { id: 'shortcuts', label: 'Keyboard shortcuts', hint: '?', keywords: 'shortcuts keys help hotkeys', run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })) },
+      { id: '3d-lab', label: 'Open the 3D Lab', hint: 'spatial', keywords: '3d lab dimension spatial holographic depth features zero gravity campfire galaxy', run: () => window.dispatchEvent(new CustomEvent('ucxp:open-3d-lab')) },
     ]
     if (me?.isOwner) {
       cmds.push(
@@ -302,6 +307,10 @@ function ChatApp({ initialSettingsOpen = false }: { initialSettingsOpen?: boolea
 
       <NotificationBanner />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
+      {/* 3D LAB — the dimension engine + launcher + world overlays */}
+      <DimensionEngine />
+      <DimensionOverlay />
+      <Lab3DButton />
       <ScreenShield />
       <FocusModeToggle />
       <WalkByGuardLayer />
