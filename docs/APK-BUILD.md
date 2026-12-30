@@ -1,6 +1,19 @@
 # UCXP Messenger — Android APK Build Guide
 
-Two supported paths: **Capacitor WebView wrapper** (recommended, full WebRTC camera/mic) or **TWA/Bubblewrap** (lighter, no native code). The web app already serves `public/manifest.webmanifest`, `public/sw.js` (safe caching), 192/512 + maskable icons, and `viewport-fit=cover` — so both paths work out of the box.
+Three build paths exist:
+
+- **Blood Native v2 (native, no WebView)** — `download/UCXPMESSENGER-APK-V2.apk`,
+  built from `blood/src/*.blood` with Blood `0.0.28` and Blood Native Plasma.
+  Build with `bash scripts/blood-apk-build.sh`; audit with
+  `python3 scripts/blood-audit.py`. It covers sign-in/TOTP, Keystore session,
+  conversation directory with search, session revocation, and a camera QR
+  scanner. It does **not** read or send E2EE messages, calls, realtime events,
+  or push. See `blood/README.md` and `docs/BLOOD-NATIVE-V2.md`.
+- **Capacitor WebView wrapper** — full E2EE chat, WebRTC camera/mic calls,
+  service-worker features through the live site.
+- **TWA/Bubblewrap** — lighter, no native code.
+
+The web app already serves `public/manifest.webmanifest`, `public/sw.js` (safe caching), 192/512 + maskable icons, and `viewport-fit=cover` — so the Capacitor and TWA paths work out of the box.
 
 ## Path A — Capacitor (recommended)
 

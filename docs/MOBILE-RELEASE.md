@@ -5,6 +5,27 @@ WebRTC). Mobile apps wrap that web client so the E2EE code, themes and all
 features stay identical across platforms. This document is the release plan
 and the honest status of each platform.
 
+## Blood Native v2 APK — actual native build
+
+`download/UCXPMESSENGER-APK-V2.apk` (package `space.z.ucxp.messenger`, version
+`2.0.0`, build `201`, signed with the v1 release key) is a native Blood
+application on Blood Native Plasma. It has no WebView and no JavaScript. All
+app logic is in `blood/src/*.blood`.
+
+It supports HTTPS sign-in with TOTP, a Keystore-sealed session token,
+conversation directory with local search and unread filter, account view,
+session listing/revocation, sign-out, offline retry, and a camera QR scanner
+that opens only plain links on the UCXP origin. It requests only `INTERNET`,
+`ACCESS_NETWORK_STATE`, and `CAMERA`.
+
+Limits: this build does **not** read or send end-to-end encrypted messages,
+run realtime updates, calls, voice notes, push notifications, or background
+services. Those need the browser crypto/socket stack that Plasma does not
+provide. The screens and camera were not tested on a device in this workspace.
+See `blood/README.md` and `docs/BLOOD-NATIVE-V2.md` (build, 16 Blood tests,
+40-check audit). The v1.2.0 Capacitor notes below describe the WebView wrapper,
+not this v2 APK.
+
 ## Android — status: buildable, release track defined
 
 Two supported paths (details in `docs/APK-BUILD.md`):
