@@ -1,0 +1,225 @@
+namespace app
+
+// UCXP Messenger — native Blood client (v2).
+// All network calls go to the live UCXP HTTPS endpoint from this file's
+// helpers. No WebView, no JavaScript, no third-party SDK.
+
+pub const API: str = "https://ucxpmessenger-67kj.zai-ai.site"
+
+@derive(Eq, std.Json)
+pub struct User {
+    id: str = ""
+    username: Option<str> = .None
+    displayName: str = ""
+    bio: Option<str> = .None
+    createdAt: str = ""
+    status: str = ""
+    isOwner: bool = false
+}
+
+@derive(Eq, std.Json)
+pub struct LastMessage {
+    kind: str = ""
+    createdAt: str = ""
+    senderId: str = ""
+    sender: User = User {}
+}
+
+@derive(Eq, std.Json)
+pub struct Conversation {
+    id: str = ""
+    type: str = ""
+    name: Option<str> = .None
+    topic: Option<str> = .None
+    isPublic: bool = false
+    createdAt: str = ""
+    updatedAt: str = ""
+    members: Vec<User> = []
+    keyVersion: u64 = 0
+    keyEpoch: u64 = 0
+    unread: u64 = 0
+    lastMessage: Option<LastMessage> = .None
+}
+
+@derive(Eq, std.Json)
+pub struct Session {
+    id: str = ""
+    userAgent: Option<str> = .None
+    createdAt: str = ""
+    lastUsedAt: str = ""
+    expiresAt: str = ""
+    current: bool = false
+}
+
+@derive(std.Json)
+pub struct LoginBody {
+    username: str
+    password: str
+    rememberMe: bool
+}
+
+@derive(std.Json)
+pub struct TotpBody {
+    action: str
+    loginToken: str
+    code: str
+}
+
+@derive(Eq, std.Json)
+pub struct AuthResponse {
+    user: User = User {}
+    sessionToken: Option<str> = .None
+    totpRequired: bool = false
+    loginToken: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Health {
+    status: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct ApiError {
+    error: str = ""
+    banned: bool = false
+    reason: str = ""
+    revoked: u64 = 0
+}
+
+// ── text helpers ─────────────────────────────────────────────
+
+pub fn opt_text(o: Option<str>) -> str {
+    match o {
+        .Some(v) => v.trim().clone()
+        .None => "".clone()
+    }
+}
+
+pub fn user_label(u: User) -> str {
+    let name = u.displayName.trim()
+    if !name.is_empty() { return name.clone() }
+    let username = opt_text(u.username)
+    if !username.is_empty() { return "@$username" }
+    "UCXP member".clone()
+}
+
+pub fn user_handle(u: User) -> str {
+    let username = opt_text(u.username)
+    if username.is_empty() { "@hidden".clone() } else { "@$username" }
+}
+
+pub fn user_bio(u: User) -> str {
+    opt_text(u.bio)
+}
+
+pub fn conv_title(c: Conversation, me_id: str) -> str {
+    let name = opt_text(c.name)
+    if !name.is_empty() { return name }
+    if c.type == "DIRECT" {
+        for m in c.members {
+            if m.id != me_id { return user_label(m) }
+        }
+        return "Direct chat".clone()
+    }
+    "Group chat".clone()
+}
+
+pub fn conv_type_label(c: Conversation) -> str {
+    if c.type == "DIRECT" { "Direct".clone() } else { "Group".clone() }
+}
+
+pub fn conv_has_topic(c: Conversation) -> bool {
+    !opt_text(c.topic).is_empty()
+}
+
+pub fn conv_topic(c: Conversation) -> str {
+    opt_text(c.topic)
+}
+
+pub fn conv_preview(c: Conversation) -> str {
+    match c.lastMessage {
+        .Some(m) => "${user_label(m.sender)} · ${kind_label(m.kind)}"
+        .None => "No messages yet".clone()
+    }
+}
+
+pub fn last_activity(c: Conversation) -> str {
+    match c.lastMessage {
+        .Some(m) => "${user_label(m.sender)} sent a ${kind_label(m.kind)} · ${short_when(m.createdAt)} UTC"
+        .None => "No messages in this conversation yet.".clone()
+    }
+}
+
+pub fn kind_label(kind: str) -> str {
+    if kind == "TEXT" { return "message".clone() }
+    if kind == "IMAGE" { return "photo".clone() }
+    if kind == "FILE" { return "file".clone() }
+    if kind == "INK" { return "secret ink message".clone() }
+    if kind == "CAPSULE" { return "time capsule".clone() }
+    if kind == "BURN" { return "burn-after-read message".clone() }
+    if kind == "POLL" { return "poll".clone() }
+    if kind == "ROLL" { return "roll".clone() }
+    if kind == "IOU" { return "IOU".clone() }
+    if kind == "REACTION" { return "reaction".clone() }
+    if kind == "VOTE" { return "vote".clone() }
+    if kind == "SIGNAL" { return "signal".clone() }
+    "message".clone()
+}
+
+// Server timestamps are ISO-8601 in UTC. Reject anything that is not shaped
+// like one before slicing, so no byte index can land inside a UTF-8 sequence.
+pub fn is_iso(iso: str) -> bool {
+    iso.len() >= 16 && iso.byte(4) == 45 && iso.byte(7) == 45 && iso.byte(10) == 84 && iso.byte(13) == 58
+}
+
+pub fn short_when(iso: str) -> str {
+    let t = iso.trim()
+    if !is_iso(t) { return "".clone() }
+    "${t[5..10]} ${t[11..16]}"
+}
+
+pub fn date_only(iso: str) -> str {
+    let t = iso.trim()
+    if !is_iso(t) { return "unknown".clone() }
+    t[0..10].clone()
+}
+
+pub fn session_device(se: Session) -> str {
+    let ua = opt_text(se.userAgent)
+    if ua.is_empty() { "Unknown device".clone() } else { ua }
+}
+
+pub fn friendly_error(status: u32, body: str) -> str {
+    let parsed = std.json.decode<ApiError>(body) catch { _ => ApiError {} }
+    let code = parsed.error.trim()
+    if parsed.banned || code == "ACCOUNT BANNED" {
+        let reason = parsed.reason.trim()
+        if reason.is_empty() { return "This account is banned.".clone() }
+        return "This account is banned: $reason"
+    }
+    if code == "INVALID CREDENTIALS" { return "Wrong username or password.".clone() }
+    if code == "RATE LIMITED" { return "Too many tries. Wait a few minutes, then try again.".clone() }
+    if code == "INVALID BODY" { return "Check your details and try again.".clone() }
+    if code == "INVALID CODE" { return "That code is not valid. Check your authenticator app.".clone() }
+    if code.starts_with("AUTO-LOCKDOWN") { return "Too many failed tries. This account is locked for 15 minutes.".clone() }
+    if code.starts_with("LOGIN WINDOW") { return "The sign-in window expired. Start again.".clone() }
+    if code == "AUTHENTICATION REQUIRED" || code == "UNAUTHORIZED" { return "Your session ended. Sign in again.".clone() }
+    if code == "SESSION NOT FOUND" { return "That session was already closed.".clone() }
+    if !code.is_empty() { return code.clone() }
+    if status == 0 { return "No connection. Check your network and try again.".clone() }
+    if status == 401 { return "Your session ended. Sign in again.".clone() }
+    if status == 403 { return "The server refused this request.".clone() }
+    if status == 404 { return "That item was not found.".clone() }
+    if status == 423 { return "Too many failed tries. Try again later.".clone() }
+    if status == 429 { return "Too many requests. Wait a moment, then try again.".clone() }
+    if status >= 500 { return "The UCXP server has a problem right now. Try again soon.".clone() }
+    "Request failed ($status). Check your connection and try again.".clone()
+}
+
+pub fn json_headers() -> Vec<(str, str)> {
+    [("Content-Type", "application/json"), ("Accept", "application/json")]
+}
+
+pub fn auth_headers(token: str) -> Vec<(str, str)> {
+    [("Authorization", "Bearer $token"), ("Accept", "application/json")]
+}

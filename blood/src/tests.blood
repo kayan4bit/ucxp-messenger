@@ -1,0 +1,190 @@
+namespace app
+
+const HEALTH_OK: str = "{\"status\":\"ok\",\"checks\":{\"app\":\"ok\",\"database\":\"ok\",\"schema\":\"ok\",\"vault\":\"ok\"}}"
+
+const AUTH_OK: str = "{\"user\":{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false},\"vault\":null,\"sessionToken\":\"tok_1234567890abcdef\"}"
+
+const CONVS_OK: str = "[{\"id\":\"c1\",\"type\":\"DIRECT\",\"name\":null,\"isPublic\":false,\"topic\":null,\"createdAt\":\"2026-12-01T10:00:00.000Z\",\"updatedAt\":\"2026-12-30T19:00:00.000Z\",\"members\":[{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false},{\"id\":\"u_grace\",\"username\":\"grace\",\"displayName\":\"Grace\",\"bio\":null,\"createdAt\":\"2026-01-03T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}],\"keyVersion\":2,\"keyEpoch\":1,\"unread\":2,\"lastMessage\":{\"id\":\"m1\",\"kind\":\"TEXT\",\"createdAt\":\"2026-12-30T19:00:00.000Z\",\"senderId\":\"u_grace\",\"sender\":{\"id\":\"u_grace\",\"username\":\"grace\",\"displayName\":\"Grace\",\"bio\":null,\"createdAt\":\"2026-01-03T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}}},{\"id\":\"c2\",\"type\":\"GROUP\",\"name\":\"Launch room\",\"isPublic\":true,\"topic\":\"Ship it\",\"createdAt\":\"2026-12-02T10:00:00.000Z\",\"updatedAt\":\"2026-12-29T08:00:00.000Z\",\"members\":[{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}],\"keyVersion\":0,\"keyEpoch\":0,\"unread\":0,\"lastMessage\":null}]"
+
+const SESSIONS_OK: str = "[{\"id\":\"s1\",\"userAgent\":\"UCXP Android v2\",\"createdAt\":\"2026-12-01T10:00:00.000Z\",\"lastUsedAt\":\"2026-12-30T19:00:00.000Z\",\"expiresAt\":\"2027-01-30T19:00:00.000Z\",\"current\":true},{\"id\":\"s2\",\"userAgent\":null,\"createdAt\":\"2026-12-02T10:00:00.000Z\",\"lastUsedAt\":\"2026-12-29T19:00:00.000Z\",\"expiresAt\":\"2027-01-29T19:00:00.000Z\",\"current\":false}]"
+
+const LOGIN_USER: str = "nav/home/shell/login_wrap/login/form/username"
+const LOGIN_PASS: str = "nav/home/shell/login_wrap/login/form/password"
+const LOGIN_BTN: str = "nav/home/shell/login_wrap/login/form/signin"
+
+test "boot asks the keystore and checks server health before sign in" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    assert t.called("secure", "get") == "[\"ucxp.session\"]"
+    t.reply("secure", 404, "")
+    t.reply("http", 200, HEALTH_OK)
+    assert t.text("nav/home/shell/login_wrap/login/brand/title") == "Welcome back"
+    assert t.text("nav/home/shell/login_wrap/login/pill/label") == "Server online"
+}
+
+test "a valid login starts home, saves the token, and lists conversations" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 404, "")
+    t.reply("http", 200, HEALTH_OK)
+    t.type_text(LOGIN_USER, "@ada")
+    t.type_text(LOGIN_PASS, "test password")
+    t.tap(LOGIN_BTN)
+    let request = t.called("http", "fetch")
+    assert request.contains("/api/auth/login")
+    assert request.contains("\"method\":\"POST\"")
+    assert request.contains("@ada")
+    t.reply("http", 200, AUTH_OK)
+    assert t.called("secure", "set") == "[\"ucxp.session\",\"tok_1234567890abcdef\"]"
+    assert t.called("http", "fetch").contains("/api/conversations")
+    t.reply("http", 200, CONVS_OK)
+    assert t.text("nav/home/shell/topbar/brand/who") == "Ada"
+    assert t.text("nav/home/shell/content/convs/0/row/main/title") == "Grace"
+    assert t.text("nav/home/shell/content/convs/0/row/main/preview") == "Grace · message"
+    assert t.text("nav/home/shell/content/convs/0/row/side/badge/n") == "2"
+    assert t.text("nav/home/shell/content/convs/1/row/main/title") == "Launch room"
+    assert t.text("nav/home/shell/content/convs/1/row/main/preview") == "No messages yet"
+    t.tap("nav/home/shell/content/convs/0/row")
+    assert t.has("nav/conversation/conversation_scroll/lock/open_web")
+    assert t.text("nav/conversation/conversation_scroll/hero/title") == "Grace"
+    assert t.text("nav/conversation/conversation_scroll/last/last_line") == "Grace sent a message · 12-30 19:00 UTC"
+    assert t.text("nav/conversation/conversation_scroll/member0/top/name") == "Ada"
+    assert t.has("nav/conversation/conversation_scroll/member1/top/name")
+}
+
+test "two-factor login asks for the code and then opens home" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 404, "")
+    t.reply("http", 200, HEALTH_OK)
+    t.type_text(LOGIN_USER, "ada")
+    t.type_text(LOGIN_PASS, "test password")
+    t.tap(LOGIN_BTN)
+    t.reply("http", 200, "{\"totpRequired\":true,\"loginToken\":\"challenge_token_1\"}")
+    assert t.text("nav/home/shell/totp_wrap/totp/brand/title") == "Enter your code"
+    t.type_text("nav/home/shell/totp_wrap/totp/form/code", "123456")
+    t.tap("nav/home/shell/totp_wrap/totp/form/verify")
+    let request = t.called("http", "fetch")
+    assert request.contains("/api/auth/totp")
+    assert request.contains("verify-login")
+    assert request.contains("challenge_token_1")
+    t.reply("http", 200, AUTH_OK)
+    assert t.called("secure", "set").contains("tok_1234567890abcdef")
+    t.reply("http", 200, "[]")
+    assert t.text("nav/home/shell/topbar/brand/who") == "Ada"
+    assert t.text("nav/home/shell/content/empty/empty_title") == "No conversations yet"
+}
+
+test "an expired token returns to sign in and clears the keystore" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 200, "tok_1234567890abcdef")
+    t.reply("http", 200, HEALTH_OK)
+    assert t.called("http", "fetch").contains("/api/auth/me")
+    t.reply("http", 401, "{\"error\":\"UNAUTHORIZED\"}")
+    assert t.called("secure", "remove") == "[\"ucxp.session\"]"
+    assert t.text("nav/home/shell/login_wrap/login/brand/title") == "Welcome back"
+    assert t.text("nav/home/shell/login_wrap/login/form/error/message") == "Your session ended. Sign in again."
+    assert t.app.state.token.is_empty()
+}
+
+test "an offline restore offers retry instead of dumping the session" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 200, "tok_1234567890abcdef")
+    t.reply("http", 200, HEALTH_OK)
+    t.reply("http", 500, "HTTP request failed")
+    assert t.text("nav/home/shell/offline/title") == "Can't reach UCXP"
+    assert !t.app.state.token.is_empty()
+    t.tap("nav/home/shell/offline/actions/retry")
+    assert t.called("http", "fetch").contains("/api/auth/me")
+}
+
+test "security lists sessions and revokes one only after confirmation" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 200, "tok_1234567890abcdef")
+    t.reply("http", 200, HEALTH_OK)
+    t.reply("http", 200, AUTH_OK)
+    t.reply("http", 200, CONVS_OK)
+    t.tap("nav/home/shell/bottom/nav_security")
+    assert t.called("http", "fetch").contains("/api/sessions")
+    t.reply("http", 200, SESSIONS_OK)
+    assert t.text("nav/home/shell/content/sessions/0/row/top/device") == "UCXP Android v2"
+    assert t.text("nav/home/shell/content/sessions/1/row/top/device") == "Unknown device"
+    assert !t.has("nav/home/shell/content/sessions/0/row/actions/revoke")
+    t.tap("nav/home/shell/content/sessions/1/row/actions/revoke")
+    t.reply("alert", 0, "")
+    assert !t.app.state.revoking
+    t.tap("nav/home/shell/content/sessions/1/row/actions/revoke")
+    t.reply("alert", 1, "")
+    let request = t.called("http", "fetch")
+    assert request.contains("/api/sessions/s2")
+    assert request.contains("\"method\":\"DELETE\"")
+    t.reply("http", 200, "{\"ok\":true}")
+    assert t.text("nav/home/shell/notice/msg/text") == "Session revoked."
+    assert t.called("http", "fetch").contains("/api/sessions")
+}
+
+test "revoking all other sessions reports the count" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 200, "tok_1234567890abcdef")
+    t.reply("http", 200, HEALTH_OK)
+    t.reply("http", 200, AUTH_OK)
+    t.reply("http", 200, CONVS_OK)
+    t.tap("nav/home/shell/bottom/nav_security")
+    t.reply("http", 200, SESSIONS_OK)
+    t.tap("nav/home/shell/content/revoke_all_wrap/revoke_all")
+    t.reply("alert", 1, "")
+    let request = t.called("http", "fetch")
+    assert request.contains("/api/sessions")
+    assert request.contains("\"method\":\"DELETE\"")
+    t.reply("http", 200, "{\"revoked\":3}")
+    assert t.text("nav/home/shell/notice/msg/text") == "Signed out 3 other session(s)."
+}
+
+test "sign out clears local state, wipes the token, and tells the server" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 200, "tok_1234567890abcdef")
+    t.reply("http", 200, HEALTH_OK)
+    t.reply("http", 200, AUTH_OK)
+    t.reply("http", 200, CONVS_OK)
+    t.tap("nav/home/shell/bottom/nav_account")
+    t.tap("nav/home/shell/content/account/signout")
+    assert t.called("secure", "remove") == "[\"ucxp.session\"]"
+    assert t.app.state.token.is_empty()
+    let request = t.called("http", "fetch")
+    assert request.contains("/api/auth/logout")
+    assert request.contains("Bearer tok_1234567890abcdef")
+    assert t.text("nav/home/shell/login_wrap/login/brand/title") == "Welcome back"
+    t.reply("http", 500, "HTTP request failed")
+    assert t.text("nav/home/shell/login_wrap/login/form/error/message") == "Signed out on this phone. The server could not be reached to close the session."
+}
+
+test "bad credentials show a plain error and do not save a token" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 404, "")
+    t.reply("http", 200, HEALTH_OK)
+    t.type_text(LOGIN_USER, "ada")
+    t.type_text(LOGIN_PASS, "wrong password")
+    t.tap(LOGIN_BTN)
+    t.reply("http", 401, "{\"error\":\"INVALID CREDENTIALS\"}")
+    assert t.text("nav/home/shell/login_wrap/login/form/error/message") == "Wrong username or password."
+    assert t.called("secure", "set") == ""
+    assert t.text("nav/home/shell/login_wrap/login/brand/title") == "Welcome back"
+}
+
+test "empty sign in fields are blocked before any request" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 404, "")
+    t.reply("http", 200, HEALTH_OK)
+    t.tap(LOGIN_BTN)
+    assert t.text("nav/home/shell/login_wrap/login/form/error/message") == "Enter your username or @handle."
+    assert !t.called("http", "fetch").contains("/api/auth/login")
+}
+
+test "helpers refuse unsafe date slicing and map server codes" {
+    assert short_when("") == ""
+    assert short_when("not-a-date") == ""
+    assert short_when("2026-12-30T19:00:00.000Z") == "12-30 19:00"
+    assert date_only("2026-12-30T19:00:00.000Z") == "2026-12-30"
+    assert date_only("x") == "unknown"
+    assert friendly_error(401, "{\"error\":\"INVALID CREDENTIALS\"}") == "Wrong username or password."
+    assert friendly_error(0, "boom") == "No connection. Check your network and try again."
+    assert friendly_error(500, "boom") == "The UCXP server has a problem right now. Try again soon."
+    assert friendly_error(403, "{\"error\":\"ACCOUNT BANNED\",\"banned\":true,\"reason\":\"SPAM\"}") == "This account is banned: SPAM"
+}

@@ -1,0 +1,937 @@
+namespace app
+
+@derive(Copy, Eq, std.Json)
+pub enum Stage { Booting, Login, Totp, Offline, Home }
+
+@derive(std.Json)
+pub struct State {
+    stage: Stage = .Booting,
+    booted: bool = false,
+    health_done: bool = false,
+    server_ok: bool = false,
+    server_text: str = "Checking server",
+    checking_me: bool = false,
+    token: str = "",
+    user: User = User {},
+    username: str = "",
+    password: str = "",
+    login_token: str = "",
+    totp_code: str = "",
+    auth_busy: bool = false,
+    error: str = "",
+    convs: Vec<Conversation> = [],
+    convs_loaded: bool = false,
+    convs_loading: bool = false,
+    convs_error: str = "",
+    open: i64 = -1,
+    tab: u64 = 0,
+    sessions: Vec<Session> = [],
+    sessions_loaded: bool = false,
+    sessions_loading: bool = false,
+    sessions_error: str = "",
+    revoking: bool = false,
+    revoking_all: bool = false,
+    revoke_id: str = "",
+    notice: str = "",
+    logout_token: str = "",
+    logout_loading: bool = false,
+}
+
+@derive(Eq)
+pub enum Msg {
+    Restored(bool, str)
+    Health(bool, u32, str)
+    Me(bool, u32, str)
+    Username(str)
+    Password(str)
+    TotpCode(str)
+    SignIn
+    TotpSubmit
+    CancelTotp
+    Auth(bool, u32, str)
+    RetryBoot
+    ForgetSession
+    Refresh
+    OpenWeb
+    SignOut
+    LogoutDone(bool, u32, str)
+    Tab(u64)
+    LoadConvs
+    Convs(bool, u32, str)
+    Open(i64)
+    Close
+    LoadSessions
+    Sessions(bool, u32, str)
+    AskRevoke(str)
+    Revoke(str)
+    RevokeDone(bool, u32, str)
+    AskRevokeAll
+    RevokeAll
+    RevokeAllDone(bool, u32, str)
+    ClearNotice
+    Keep
+}
+
+// ── palette ──────────────────────────────────────────────────
+
+pub struct Look {
+    paper: native.Color
+    card: native.Color
+    card2: native.Color
+    ink: native.Color
+    soft: native.Color
+    faint: native.Color
+    line: native.Color
+    blood: native.Color
+    deep: native.Color
+    good: native.Color
+    bad: native.Color
+}
+
+pub fn Look.make() -> Look {
+    Look {
+        paper: native.rgb(0x0C090B)
+        card: native.rgb(0x181014)
+        card2: native.rgb(0x21161B)
+        ink: native.rgb(0xF7EDF0)
+        soft: native.rgb(0xB29EA5)
+        faint: native.rgb(0x7D6A70)
+        line: native.rgb(0x35242B)
+        blood: native.rgb(0xE0263F)
+        deep: native.rgb(0x7A0C1E)
+        good: native.rgb(0x52D6A0)
+        bad: native.rgb(0xFF8798)
+    }
+}
+
+priv fn wide_button(look: Look) -> native.Style {
+    native.Style { padding_y: 15.0, radius: 15.0, background: look.blood, color: native.WHITE, font_size: 16.0, weight: .Semibold, press_scale: 0.97 }
+}
+
+priv fn quiet_button(look: Look) -> native.Style {
+    native.Style { padding_y: 13.0, radius: 13.0, background: look.card, color: look.ink, font_size: 15.0, weight: .Medium, border_width: 1.0, border_color: look.line, press_scale: 0.97 }
+}
+
+priv fn danger_button(look: Look) -> native.Style {
+    native.Style { padding_y: 13.0, radius: 13.0, background: native.rgb(0x2A1218), color: look.bad, font_size: 15.0, weight: .Semibold, border_width: 1.0, border_color: native.rgb(0x51222D), press_scale: 0.97 }
+}
+
+priv fn input_style(look: Look) -> native.Style {
+    native.Style { height: 52.0, padding_x: 14.0, radius: 14.0, background: look.card2, border_width: 1.0, border_color: look.line, font_size: 17.0, color: look.ink }
+}
+
+// ── state logic ──────────────────────────────────────────────
+
+priv fn clear_local(mut s: State, mut cmds: native.Cmds<Msg>) {
+    s.token = ""
+    s.user = User {}
+    s.convs = []
+    s.convs_loaded = false
+    s.convs_loading = false
+    s.convs_error = ""
+    s.sessions = []
+    s.sessions_loaded = false
+    s.sessions_loading = false
+    s.sessions_error = ""
+    s.revoking = false
+    s.revoking_all = false
+    s.revoke_id = ""
+    s.open = -1
+    s.tab = 0
+    s.notice = ""
+    s.checking_me = false
+    cmds.call("secure", "remove", "[\"ucxp.session\"]")
+}
+
+priv fn expire(mut s: State, mut cmds: native.Cmds<Msg>) {
+    clear_local(mut s, mut cmds)
+    s.stage = .Login
+    s.error = "Your session ended. Sign in again.".clone()
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match move msg {
+        .Restored(ok, body) => {
+            s.booted = true
+            if ok {
+                let token = body.trim().clone()
+                if token.len() >= 16 && token.len() <= 512 && !token.contains(" ") {
+                    s.token = move token
+                    s.stage = .Booting
+                    s.checking_me = true
+                    s.error = ""
+                } else {
+                    s.stage = .Login
+                }
+            } else {
+                s.stage = .Login
+            }
+        }
+        .Health(ok, status, body) => {
+            s.health_done = true
+            let parsed = std.json.decode<Health>(body) catch { _ => Health { status: "" } }
+            s.server_ok = ok && status == 200 && parsed.status == "ok"
+            if s.server_ok { s.server_text = "Server online".clone() } else if status == 0 { s.server_text = "Server unreachable".clone() } else { s.server_text = "Server degraded ($status)".clone() }
+        }
+        .Me(ok, status, body) => {
+            s.checking_me = false
+            if ok {
+                let a = std.json.decode<AuthResponse>(body) catch { _ => AuthResponse {} }
+                if a.user.id.is_empty() {
+                    expire(mut s, mut cmds)
+                    return
+                }
+                s.user = a.user
+                s.stage = .Home
+                s.open = -1
+                s.tab = 0
+                s.error = ""
+                s.convs_loading = true
+                s.convs_error = ""
+                s.sessions = []
+                s.sessions_loaded = false
+                s.sessions_loading = false
+                s.sessions_error = ""
+                return
+            }
+            if status == 401 || status == 403 {
+                expire(mut s, mut cmds)
+                return
+            }
+            s.stage = .Offline
+            s.error = friendly_error(status, body)
+            cmds.haptic(.Error)
+        }
+        .Username(text) => {
+            s.username = move text
+            s.error = ""
+        }
+        .Password(text) => {
+            s.password = move text
+            s.error = ""
+        }
+        .TotpCode(text) => {
+            s.totp_code = move text
+            s.error = ""
+        }
+        .SignIn => {
+            if s.auth_busy { return }
+            if s.username.trim().is_empty() {
+                s.error = "Enter your username or @handle.".clone()
+                return
+            }
+            if s.password.is_empty() {
+                s.error = "Enter your password.".clone()
+                return
+            }
+            s.error = ""
+            s.auth_busy = true
+            cmds.blur()
+            cmds.haptic(.Light)
+        }
+        .TotpSubmit => {
+            if s.auth_busy { return }
+            if s.totp_code.trim().len() != 6 {
+                s.error = "Enter the 6-digit code from your authenticator app.".clone()
+                return
+            }
+            s.error = ""
+            s.auth_busy = true
+            cmds.blur()
+            cmds.haptic(.Light)
+        }
+        .CancelTotp => {
+            s.stage = .Login
+            s.login_token = ""
+            s.totp_code = ""
+            s.error = ""
+            s.auth_busy = false
+            cmds.blur()
+        }
+        .Auth(ok, status, body) => {
+            if !s.auth_busy { return }
+            s.auth_busy = false
+            if !ok {
+                s.error = friendly_error(status, body)
+                cmds.haptic(.Error)
+                return
+            }
+            let a = std.json.decode<AuthResponse>(body) catch { _ => AuthResponse {} }
+            if a.totpRequired {
+                let challenge = a.loginToken.trim().clone()
+                if challenge.is_empty() {
+                    s.error = "Two-factor sign-in needs a code, but the server sent no challenge.".clone()
+                    return
+                }
+                s.stage = .Totp
+                s.login_token = move challenge
+                s.totp_code = ""
+                s.password = ""
+                s.error = ""
+                cmds.haptic(.Select)
+                return
+            }
+            let token = opt_text(a.sessionToken)
+            if token.is_empty() {
+                s.error = "The server did not return a session. Try again.".clone()
+                return
+            }
+            s.token = token
+            s.user = a.user
+            s.stage = .Home
+            s.checking_me = false
+            s.password = ""
+            s.login_token = ""
+            s.totp_code = ""
+            s.error = ""
+            s.open = -1
+            s.tab = 0
+            s.convs = []
+            s.convs_loaded = false
+            s.convs_loading = true
+            s.convs_error = ""
+            s.sessions = []
+            s.sessions_loaded = false
+            s.sessions_loading = false
+            s.sessions_error = ""
+            s.notice = ""
+            let args = "[${native.quoted("ucxp.session")},${native.quoted(s.token)}]"
+            cmds.call("secure", "set", args)
+            cmds.haptic(.Success)
+        }
+        .RetryBoot => {
+            s.stage = .Booting
+            s.checking_me = true
+            s.error = ""
+            s.health_done = false
+            cmds.haptic(.Light)
+        }
+        .ForgetSession => {
+            clear_local(mut s, mut cmds)
+            s.stage = .Login
+            s.error = ""
+        }
+        .Refresh => {
+            s.health_done = false
+            s.notice = ""
+            s.error = ""
+            if s.stage == .Home {
+                s.convs_loading = true
+                s.convs_error = ""
+                if s.tab == 2 {
+                    s.sessions_loading = true
+                    s.sessions_error = ""
+                }
+            }
+            if s.stage == .Offline {
+                s.stage = .Booting
+                s.checking_me = true
+            }
+            cmds.haptic(.Light)
+        }
+        .OpenWeb => {
+            cmds.open_url("$API/")
+            cmds.haptic(.Light)
+        }
+        .SignOut => {
+            let old = s.token.clone()
+            clear_local(mut s, mut cmds)
+            s.stage = .Login
+            s.error = ""
+            s.password = ""
+            s.totp_code = ""
+            s.login_token = ""
+            if !old.is_empty() {
+                s.logout_token = move old
+                s.logout_loading = true
+            }
+            cmds.haptic(.Light)
+        }
+        .LogoutDone(ok, status, body) => {
+            s.logout_loading = false
+            s.logout_token = ""
+            if !ok && s.stage == .Login && s.error.is_empty() {
+                s.error = "Signed out on this phone. The server could not be reached to close the session.".clone()
+            }
+        }
+        .Tab(i) => {
+            if i > 2 { return }
+            let was = s.tab
+            s.tab = i
+            s.notice = ""
+            if i == 0 && was != 0 && !s.convs_loaded {
+                s.convs_loading = true
+                s.convs_error = ""
+            }
+            if i == 2 && !s.sessions_loaded && !s.sessions_loading {
+                s.sessions_loading = true
+                s.sessions_error = ""
+            }
+            cmds.haptic(.Select)
+        }
+        .LoadConvs => {
+            if s.convs_loading || s.token.is_empty() { return }
+            s.convs_loading = true
+            s.convs_error = ""
+            cmds.haptic(.Light)
+        }
+        .Convs(ok, status, body) => {
+            s.convs_loading = false
+            if status == 401 || status == 403 {
+                expire(mut s, mut cmds)
+                return
+            }
+            if !ok {
+                s.convs_error = friendly_error(status, body)
+                return
+            }
+            if !body.trim().starts_with("[") {
+                s.convs_error = "The conversation list could not be read.".clone()
+                return
+            }
+            let list = std.json.decode<Vec<Conversation>>(body) catch { _ => [] }
+            s.convs = move list
+            s.convs_loaded = true
+            s.convs_error = ""
+            s.open = -1
+        }
+        .Open(i) => {
+            if i >= 0 {
+                let at = i.to_u64()
+                if at < s.convs.len() {
+                    s.open = i
+                    s.notice = ""
+                    cmds.haptic(.Light)
+                }
+            }
+        }
+        .Close => { s.open = -1 }
+        .LoadSessions => {
+            if s.sessions_loading || s.token.is_empty() { return }
+            s.sessions_loading = true
+            s.sessions_error = ""
+            cmds.haptic(.Light)
+        }
+        .Sessions(ok, status, body) => {
+            s.sessions_loading = false
+            if status == 401 || status == 403 {
+                expire(mut s, mut cmds)
+                return
+            }
+            if !ok {
+                s.sessions_error = friendly_error(status, body)
+                return
+            }
+            if !body.trim().starts_with("[") {
+                s.sessions_error = "The session list could not be read.".clone()
+                return
+            }
+            let list = std.json.decode<Vec<Session>>(body) catch { _ => [] }
+            s.sessions = move list
+            s.sessions_loaded = true
+            s.sessions_error = ""
+        }
+        .AskRevoke(id) => {
+            let found = false
+            let current = false
+            for se in s.sessions {
+                if se.id == id {
+                    found = true
+                    current = se.current
+                }
+            }
+            if !found || current { return }
+            cmds.ask("Revoke this session?", "That device will be signed out now.", [
+                native.Choice<Msg> { label: "Keep", msg: .Keep, cancel: true }
+                native.Choice<Msg> { label: "Revoke", msg: .Revoke(id.clone()), danger: true }
+            ])
+        }
+        .Revoke(id) => {
+            if s.revoking || s.revoking_all || s.token.is_empty() { return }
+            let clean = id.trim()
+            if clean.is_empty() || clean.len() > 128 { return }
+            s.revoke_id = clean.clone()
+            s.revoking = true
+            s.sessions_error = ""
+            cmds.haptic(.Light)
+        }
+        .RevokeDone(ok, status, body) => {
+            s.revoking = false
+            s.revoke_id = ""
+            if status == 401 || status == 403 {
+                expire(mut s, mut cmds)
+                return
+            }
+            if ok {
+                s.notice = "Session revoked.".clone()
+                s.sessions_loading = true
+                s.sessions_error = ""
+                cmds.haptic(.Success)
+            } else {
+                s.sessions_error = friendly_error(status, body)
+                cmds.haptic(.Error)
+            }
+        }
+        .AskRevokeAll => {
+            if s.revoking || s.revoking_all { return }
+            cmds.ask("Revoke all other sessions?", "Every other signed-in device will be signed out. This device stays signed in.", [
+                native.Choice<Msg> { label: "Keep them", msg: .Keep, cancel: true }
+                native.Choice<Msg> { label: "Revoke others", msg: .RevokeAll, danger: true }
+            ])
+        }
+        .RevokeAll => {
+            if s.revoking || s.revoking_all || s.token.is_empty() { return }
+            s.revoking_all = true
+            s.sessions_error = ""
+            cmds.haptic(.Light)
+        }
+        .RevokeAllDone(ok, status, body) => {
+            s.revoking_all = false
+            if status == 401 || status == 403 {
+                expire(mut s, mut cmds)
+                return
+            }
+            if ok {
+                let parsed = std.json.decode<ApiError>(body) catch { _ => ApiError {} }
+                if parsed.revoked > 0 {
+                    s.notice = "Signed out ${parsed.revoked} other session(s)."
+                } else {
+                    s.notice = "No other sessions to revoke.".clone()
+                }
+                s.sessions_loading = true
+                s.sessions_error = ""
+                cmds.haptic(.Success)
+            } else {
+                s.sessions_error = friendly_error(status, body)
+                cmds.haptic(.Error)
+            }
+        }
+        .ClearNotice => { s.notice = "" }
+        .Keep => ()
+    }
+}
+
+// ── network triggers (driven by state; stop when not drawn) ──
+
+pub fn draw(s: State, mut v: native.View<Msg>) {
+    let look = Look.make()
+
+    if !s.booted {
+        v.call("restore", "secure", "get", "[\"ucxp.session\"]") { move r => .Restored(r.ok, r.body.clone()) }
+    }
+    if !s.health_done {
+        v.fetch("health", native.Request { url: "$API/api/health", headers: [("Accept", "application/json")] }) { move r => .Health(r.ok, r.status, r.body.clone()) }
+    }
+    if s.checking_me && !s.token.is_empty() {
+        v.fetch("me", native.Request { url: "$API/api/auth/me", headers: auth_headers(s.token) }) { move r => .Me(r.ok, r.status, r.body.clone()) }
+    }
+    if s.auth_busy && s.stage == .Login {
+        let body = std.json.encode(LoginBody { username: s.username.trim().clone(), password: s.password.clone(), rememberMe: true })
+        v.fetch("login", native.Request { url: "$API/api/auth/login", method: "POST", headers: json_headers(), body }) { move r => .Auth(r.ok, r.status, r.body.clone()) }
+    }
+    if s.auth_busy && s.stage == .Totp {
+        let body = std.json.encode(TotpBody { action: "verify-login".clone(), loginToken: s.login_token.clone(), code: s.totp_code.trim().clone() })
+        v.fetch("totp", native.Request { url: "$API/api/auth/totp", method: "POST", headers: json_headers(), body }) { move r => .Auth(r.ok, r.status, r.body.clone()) }
+    }
+    if s.convs_loading && !s.token.is_empty() {
+        v.fetch("conversations", native.Request { url: "$API/api/conversations", headers: auth_headers(s.token) }) { move r => .Convs(r.ok, r.status, r.body.clone()) }
+    }
+    if s.sessions_loading && !s.token.is_empty() {
+        v.fetch("sessions", native.Request { url: "$API/api/sessions", headers: auth_headers(s.token) }) { move r => .Sessions(r.ok, r.status, r.body.clone()) }
+    }
+    if s.revoking && !s.token.is_empty() && !s.revoke_id.is_empty() {
+        v.fetch("revoke", native.Request { url: "$API/api/sessions/${s.revoke_id}", method: "DELETE", headers: auth_headers(s.token) }) { move r => .RevokeDone(r.ok, r.status, r.body.clone()) }
+    }
+    if s.revoking_all && !s.token.is_empty() {
+        v.fetch("revoke_all", native.Request { url: "$API/api/sessions", method: "DELETE", headers: auth_headers(s.token) }) { move r => .RevokeAllDone(r.ok, r.status, r.body.clone()) }
+    }
+    if s.logout_loading && !s.logout_token.is_empty() {
+        v.fetch("logout", native.Request { url: "$API/api/auth/logout", method: "POST", headers: auth_headers(s.logout_token), body: "{}" }) { move r => .LogoutDone(r.ok, r.status, r.body.clone()) }
+    }
+
+    v.stack("nav") { v =>
+        v.screen("home", native.Screen { header: false, background: look.paper }) { v =>
+            shell(s, mut v, look)
+        }
+        if s.stage == .Home && s.tab == 0 && s.open >= 0 {
+            let at = s.open.to_u64()
+            if at < s.convs.len() {
+                let c = s.convs[at]
+                v.screen("conversation", native.Screen { title: conv_title(c, s.user.id), tint: look.blood, bar: look.card, background: look.paper }) { v =>
+                    v.on_back(.Close)
+                    conversation(s, c, mut v, look)
+                }
+            }
+        }
+    }
+}
+
+// ── shared pieces ────────────────────────────────────────────
+
+priv fn boot_view(mut v: native.View<Msg>, look: Look) {
+    v.col("boot", native.Style { flex: 1.0, align: .Center, justify: .Center, gap: 14.0, padding: 24.0 }) { v =>
+        v.text("mark", "UCXP", native.Style { font_size: 34.0, weight: .Bold, color: look.blood })
+        v.spinner("spinner", look.blood)
+        v.text("label", "Opening your encrypted messenger", native.Style { font_size: 15.0, color: look.soft, text_align: .Center })
+    }
+}
+
+priv fn pill(s: State, mut v: native.View<Msg>, look: Look) {
+    let dot = if !s.health_done { look.faint } else if s.server_ok { look.good } else { look.bad }
+    v.row("pill", native.Style { gap: 6.0, align: .Center, padding_x: 10.0, padding_y: 6.0, radius: 99.0, background: look.card, border_width: 1.0, border_color: look.line }) { v =>
+        v.space("dot", native.Style { width: 8.0, height: 8.0, radius: 4.0, background: dot })
+        v.text("label", s.server_text, native.Style { font_size: 12.0, weight: .Medium, color: look.soft })
+    }
+}
+
+priv fn error_box(mut v: native.View<Msg>, look: Look, text: str) {
+    v.col("error", native.Style { background: native.rgb(0x2A1218), border_width: 1.0, border_color: native.rgb(0x5A2430), radius: 14.0, padding: 12.0 }) { v =>
+        v.text("message", text, native.Style { font_size: 14.0, line_height: 20.0, color: look.bad })
+    }
+}
+
+priv fn notice_card(mut v: native.View<Msg>, look: Look, title: str, body: str) {
+    v.col("note_card", native.Style { background: look.card, border_width: 1.0, border_color: look.line, radius: 16.0, padding: 14.0, gap: 4.0 }) { v =>
+        v.text("title", title, native.Style { font_size: 15.0, weight: .Semibold, color: look.ink })
+        v.text("body", body, native.Style { font_size: 14.0, line_height: 20.0, color: look.soft })
+    }
+}
+
+priv fn loading(mut v: native.View<Msg>, look: Look, label: str) {
+    v.col("loading", native.Style { padding: 32.0, gap: 12.0, align: .Center, justify: .Center }) { v =>
+        v.spinner("spinner", look.blood)
+        v.text("label", label, native.Style { font_size: 14.0, color: look.soft })
+    }
+}
+
+priv fn small_button(mut v: native.View<Msg>, look: Look, key: str, label: str, move msg: Msg, danger: bool) {
+    v.button(key, label, move msg, native.Style { padding_x: 12.0, padding_y: 8.0, radius: 11.0, background: look.card, color: if danger { look.bad } else { look.ink }, font_size: 13.0, weight: .Medium, border_width: 1.0, border_color: look.line, press_scale: 0.96 })
+}
+
+priv fn chip(mut v: native.View<Msg>, look: Look, key: str, label: str, hot: bool) {
+    v.col(key, native.Style { padding_x: 9.0, padding_y: 4.0, radius: 8.0, background: if hot { look.deep } else { look.card2 }, border_width: 1.0, border_color: if hot { look.blood } else { look.line } }) { v =>
+        v.text("t", label, native.Style { font_size: 11.0, weight: .Semibold, color: if hot { native.WHITE } else { look.soft } })
+    }
+}
+
+// ── shell ────────────────────────────────────────────────────
+
+priv fn shell(s: State, mut v: native.View<Msg>, look: Look) {
+    v.col("shell", native.Style { flex: 1.0, padding_top: v.env.top, background: look.paper }) { v =>
+        if s.stage == .Home {
+            topbar(s, mut v, look)
+            if !s.notice.is_empty() {
+                v.row("notice", native.Style { margin_x: 18.0, margin_bottom: 8.0, padding_x: 12.0, padding_y: 10.0, radius: 12.0, background: look.card2, border_width: 1.0, border_color: look.line, justify: .Between, gap: 10.0, press_opacity: 0.6 }) { v =>
+                    v.on_press(.ClearNotice)
+                    v.col("msg", native.Style { flex: 1.0 }) { v =>
+                        v.text("text", s.notice, native.Style { font_size: 13.0, line_height: 18.0, color: look.ink })
+                    }
+                    v.text("ok", "OK", native.Style { font_size: 12.0, weight: .Semibold, color: look.blood })
+                }
+            }
+            v.col("content", native.Style { flex: 1.0 }) { v =>
+                match s.tab {
+                    1 => account_tab(s, mut v, look)
+                    2 => security_tab(s, mut v, look)
+                    _ => chats_tab(s, mut v, look)
+                }
+            }
+            bottom_nav(s, mut v, look)
+        } else if s.stage == .Offline {
+            offline_view(s, mut v, look)
+        } else if s.stage == .Totp {
+            totp_view(s, mut v, look)
+        } else if s.stage == .Login {
+            login_view(s, mut v, look)
+        } else {
+            boot_view(mut v, look)
+        }
+    }
+}
+
+priv fn topbar(s: State, mut v: native.View<Msg>, look: Look) {
+    v.row("topbar", native.Style { padding_x: 18.0, padding_top: 8.0, padding_bottom: 10.0, align: .Center, justify: .Between, gap: 10.0 }) { v =>
+        v.col("brand", native.Style { flex: 1.0, gap: 1.0 }) { v =>
+            v.text("name", "UCXP", native.Style { font_size: 22.0, weight: .Bold, letter_spacing: -0.2, color: look.ink })
+            v.lines("who", user_label(s.user), 1, native.Style { font_size: 12.0, color: look.soft })
+        }
+        pill(s, mut v, look)
+    }
+}
+
+priv fn bottom_nav(s: State, mut v: native.View<Msg>, look: Look) {
+    v.row("bottom", native.Style { margin_x: 18.0, margin_bottom: v.env.bottom + 10.0, gap: 6.0, background: look.card, padding: 6.0, radius: 18.0, border_width: 1.0, border_color: look.line }) { v =>
+        nav_button(mut v, look, "nav_chats", "Chats", 0, s.tab == 0)
+        nav_button(mut v, look, "nav_account", "Account", 1, s.tab == 1)
+        nav_button(mut v, look, "nav_security", "Security", 2, s.tab == 2)
+    }
+}
+
+priv fn nav_button(mut v: native.View<Msg>, look: Look, key: str, label: str, tab: u64, active: bool) {
+    v.button(key, label, .Tab(tab), native.Style { flex: 1.0, padding_y: 11.0, radius: 13.0, background: if active { look.blood } else { look.card }, color: if active { native.WHITE } else { look.soft }, font_size: 14.0, weight: .Semibold, press_scale: 0.97 })
+}
+
+// ── login / two-factor / offline ─────────────────────────────
+
+priv fn login_view(s: State, mut v: native.View<Msg>, look: Look) {
+    let field = native.Field { capitalize: .None, autocorrect: false, editable: !s.auth_busy, tint: look.blood }
+    v.col("login_wrap", native.Style { flex: 1.0, padding_bottom: v.env.bottom + 12.0, padding_x: 22.0, background: look.paper }) { v =>
+        v.scroll("login", native.Style { gap: 16.0, padding_bottom: 28.0 }) { v =>
+            v.col("brand", native.Style { gap: 6.0, margin_top: 26.0 }) { v =>
+                v.text("eyebrow", "UCXP MESSENGER · NATIVE BLOOD", native.Style { font: .Mono, font_size: 11.0, letter_spacing: 1.4, color: look.blood })
+                v.text("title", "Welcome back", native.Style { font_size: 36.0, line_height: 42.0, weight: .Bold, letter_spacing: -0.6, color: look.ink })
+                v.text("sub", "Sign in to your encrypted messenger. Your password goes only to your UCXP server over HTTPS.", native.Style { font_size: 15.0, line_height: 22.0, color: look.soft })
+            }
+            pill(s, mut v, look)
+            v.col("form", native.Style { gap: 12.0, background: look.card, radius: 20.0, padding: 16.0, border_width: 1.0, border_color: look.line }) { v =>
+                v.text("user_label", "USERNAME OR @HANDLE", native.Style { font_size: 11.0, weight: .Semibold, letter_spacing: 0.8, color: look.soft })
+                v.field("username", s.username, native.Field { placeholder: "@handle", return_key: .Next, max_length: 25, purpose: .Username, ..field }, input_style(look)) { move t => .Username(move t) }
+                v.text("pass_label", "PASSWORD", native.Style { font_size: 11.0, weight: .Semibold, letter_spacing: 0.8, color: look.soft })
+                v.field("password", s.password, native.Field { placeholder: "Your password", secure: true, return_key: .Go, max_length: 128, purpose: .Password, ..field }, input_style(look)) { move t => .Password(move t) }
+                v.on_submit(.SignIn)
+                if !s.error.is_empty() { error_box(mut v, look, s.error) }
+                v.button("signin", if s.auth_busy { "Signing in..." } else { "Sign in" }, .SignIn, wide_button(look))
+                v.disabled(s.auth_busy)
+            }
+            v.col("foot", native.Style { gap: 6.0, padding_x: 4.0 }) { v =>
+                v.text("seal", "Session token is sealed with the Android Keystore.", native.Style { font_size: 13.0, line_height: 19.0, color: look.soft })
+                v.text("e2ee", "Chat content stays end-to-end encrypted on the UCXP server.", native.Style { font_size: 13.0, line_height: 19.0, color: look.faint })
+            }
+        }
+    }
+}
+
+priv fn totp_view(s: State, mut v: native.View<Msg>, look: Look) {
+    let field = native.Field { capitalize: .None, autocorrect: false, editable: !s.auth_busy, tint: look.blood }
+    v.col("totp_wrap", native.Style { flex: 1.0, padding_bottom: v.env.bottom + 12.0, padding_x: 22.0, background: look.paper }) { v =>
+        v.scroll("totp", native.Style { gap: 16.0, padding_bottom: 28.0 }) { v =>
+            v.col("brand", native.Style { gap: 6.0, margin_top: 26.0 }) { v =>
+                v.text("eyebrow", "TWO-FACTOR SECURITY", native.Style { font: .Mono, font_size: 11.0, letter_spacing: 1.4, color: look.blood })
+                v.text("title", "Enter your code", native.Style { font_size: 34.0, line_height: 40.0, weight: .Bold, letter_spacing: -0.6, color: look.ink })
+                v.text("sub", "Open your authenticator app and type the 6-digit code for UCXP.", native.Style { font_size: 15.0, line_height: 22.0, color: look.soft })
+            }
+            v.col("form", native.Style { gap: 12.0, background: look.card, radius: 20.0, padding: 16.0, border_width: 1.0, border_color: look.line }) { v =>
+                v.text("code_label", "6-DIGIT CODE", native.Style { font_size: 11.0, weight: .Semibold, letter_spacing: 0.8, color: look.soft })
+                v.field("code", s.totp_code, native.Field { placeholder: "000000", keyboard: .Number, return_key: .Go, max_length: 6, purpose: .OneTimeCode, autofocus: true, ..field }, input_style(look)) { move t => .TotpCode(move t) }
+                v.on_submit(.TotpSubmit)
+                if !s.error.is_empty() { error_box(mut v, look, s.error) }
+                v.button("verify", if s.auth_busy { "Checking..." } else { "Verify code" }, .TotpSubmit, wide_button(look))
+                v.disabled(s.auth_busy)
+                v.button("back", "Back to sign in", .CancelTotp, quiet_button(look))
+            }
+        }
+    }
+}
+
+priv fn offline_view(s: State, mut v: native.View<Msg>, look: Look) {
+    v.col("offline", native.Style { flex: 1.0, padding: 24.0, gap: 14.0, align: .Center, justify: .Center }) { v =>
+        v.text("mark", "UCXP", native.Style { font_size: 22.0, weight: .Bold, color: look.blood })
+        v.text("title", "Can't reach UCXP", native.Style { font_size: 27.0, line_height: 33.0, weight: .Bold, color: look.ink, text_align: .Center })
+        v.text("body", if s.error.is_empty() { "Check your network connection and try again." } else { s.error.clone() }, native.Style { font_size: 15.0, line_height: 22.0, color: look.soft, text_align: .Center })
+        pill(s, mut v, look)
+        v.col("actions", native.Style { width_pct: 100.0, gap: 10.0 }) { v =>
+            v.button("retry", "Try again", .RetryBoot, wide_button(look))
+            v.button("forget", "Sign in again", .ForgetSession, quiet_button(look))
+        }
+    }
+}
+
+// ── chats ────────────────────────────────────────────────────
+
+priv fn chats_tab(s: State, mut v: native.View<Msg>, look: Look) {
+    v.row("chats_head", native.Style { padding_x: 18.0, padding_bottom: 8.0, align: .Center, justify: .Between, gap: 12.0 }) { v =>
+        v.col("titles", native.Style { flex: 1.0, gap: 1.0 }) { v =>
+            v.text("heading", "Conversations", native.Style { font_size: 24.0, weight: .Bold, letter_spacing: -0.3, color: look.ink })
+            v.text("sub", if s.convs_loaded { "${s.convs.len()} encrypted chats" } else { "Encrypted chats" }, native.Style { font_size: 12.0, color: look.soft })
+        }
+        small_button(mut v, look, "reload", if s.convs_loading { "..." } else { "Refresh" }, .LoadConvs, false)
+    }
+    if !s.convs_error.is_empty() {
+        v.col("chat_error", native.Style { padding_x: 18.0, padding_bottom: 10.0 }) { v =>
+            notice_card(mut v, look, "Could not load conversations", s.convs_error)
+        }
+    }
+    if s.convs.is_empty() {
+        if s.convs_loading || !s.convs_loaded {
+            loading(mut v, look, "Loading conversations")
+        } else if s.convs_error.is_empty() {
+            v.col("empty", native.Style { padding: 24.0, gap: 10.0, align: .Center }) { v =>
+                v.text("empty_title", "No conversations yet", native.Style { font_size: 19.0, weight: .Semibold, color: look.ink, text_align: .Center })
+                v.text("empty_sub", "Chats from your UCXP account appear here. Open the web messenger to start a new chat.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
+                v.button("open_web", "Open web messenger", .OpenWeb, wide_button(look))
+            }
+        }
+    } else {
+        v.list("convs", s.convs.len(), 86.0, native.Style { flex: 1.0, padding_x: 18.0, padding_bottom: 8.0 }) { v, i =>
+            conv_row(s, i, mut v, look)
+        }
+    }
+}
+
+priv fn conv_row(s: State, i: u64, mut v: native.View<Msg>, look: Look) {
+    let c = s.convs[i]
+    let title = conv_title(c, s.user.id)
+    let preview = conv_preview(c)
+    v.row("row", native.Style { height: 86.0, gap: 12.0, align: .Center, padding_y: 10.0, press_opacity: 0.55 }) { v =>
+        v.on_press(.Open(i.to_i64()))
+        v.space("bar", native.Style { width: 4.0, height: 46.0, radius: 2.0, background: if c.unread > 0 { look.blood } else { look.line } })
+        v.col("main", native.Style { flex: 1.0, gap: 4.0 }) { v =>
+            v.lines("title", title, 1, native.Style { font_size: 17.0, weight: .Semibold, color: look.ink })
+            v.lines("preview", preview, 1, native.Style { font_size: 13.0, color: look.soft })
+        }
+        v.col("side", native.Style { align: .End, gap: 6.0, width: 82.0 }) { v =>
+            v.text("when", short_when(c.updatedAt), native.Style { font_size: 11.0, color: look.faint, tabular: true })
+            if c.unread > 0 {
+                v.col("badge", native.Style { min_width: 26.0, height: 22.0, padding_x: 7.0, radius: 11.0, background: look.blood, align: .Center, justify: .Center }) { v =>
+                    v.text("n", "${c.unread}", native.Style { font_size: 12.0, weight: .Bold, color: native.WHITE, tabular: true })
+                }
+            } else {
+                v.text("kind", conv_type_label(c), native.Style { font_size: 11.0, color: look.faint })
+            }
+        }
+    }
+}
+
+priv fn conversation(s: State, c: Conversation, mut v: native.View<Msg>, look: Look) {
+    let title = conv_title(c, s.user.id)
+    let topic = conv_topic(c)
+    v.scroll("conversation_scroll", native.Style { flex: 1.0, gap: 14.0, padding: 18.0, padding_bottom: v.env.bottom + 24.0 }) { v =>
+        v.col("hero", native.Style { gap: 9.0, padding: 16.0, radius: 20.0, background: look.card, border_width: 1.0, border_color: look.line }) { v =>
+            v.row("chips", native.Style { gap: 8.0, align: .Center }) { v =>
+                chip(mut v, look, "type", conv_type_label(c), false)
+                chip(mut v, look, "e2ee", "E2EE", true)
+                if c.isPublic { chip(mut v, look, "public", "Public", false) }
+            }
+            v.text("title", title, native.Style { font_size: 26.0, line_height: 32.0, weight: .Bold, letter_spacing: -0.4, color: look.ink })
+            v.text("members", "${c.members.len()} members · key v${c.keyVersion} · epoch ${c.keyEpoch}", native.Style { font_size: 13.0, color: look.soft })
+            if conv_has_topic(c) {
+                v.text("topic", topic, native.Style { font_size: 14.0, line_height: 20.0, color: look.soft })
+            }
+            v.text("updated", "Updated ${short_when(c.updatedAt)} UTC", native.Style { font_size: 12.0, color: look.faint, tabular: true })
+        }
+        v.col("lock", native.Style { gap: 10.0, padding: 16.0, radius: 20.0, background: look.card2, border_width: 1.0, border_color: look.line }) { v =>
+            v.text("lock_title", "End-to-end encrypted", native.Style { font_size: 17.0, weight: .Semibold, color: look.ink })
+            v.text("lock_body", "UCXP stores only encrypted bytes. This native Blood build shows your conversation directory, but reading and sending encrypted messages is not available in it yet. Your messages stay safe on the UCXP web messenger.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft })
+            v.button("open_web", "Open web messenger", .OpenWeb, wide_button(look))
+        }
+        v.col("last", native.Style { gap: 5.0, padding: 16.0, radius: 20.0, background: look.card, border_width: 1.0, border_color: look.line }) { v =>
+            v.text("last_title", "Latest activity", native.Style { font_size: 15.0, weight: .Semibold, color: look.ink })
+            v.text("last_line", last_activity(c), native.Style { font_size: 14.0, line_height: 21.0, color: look.soft })
+        }
+        v.text("members_title", if c.members.len() > 1 { "Members" } else { "Member" }, native.Style { font_size: 16.0, weight: .Semibold, color: look.ink })
+        for j in 0..c.members.len() {
+            let m = c.members[j]
+            v.col("member$j", native.Style { padding: 14.0, radius: 16.0, background: look.card, border_width: 1.0, border_color: look.line, gap: 3.0 }) { v =>
+                v.row("top", native.Style { gap: 8.0, align: .Center, justify: .Between }) { v =>
+                    v.lines("name", user_label(m), 1, native.Style { flex: 1.0, font_size: 15.0, weight: .Semibold, color: look.ink })
+                    if m.id == s.user.id {
+                        v.text("you", "YOU", native.Style { font_size: 10.0, weight: .Bold, letter_spacing: 0.6, color: look.blood })
+                    } else if m.isOwner {
+                        v.text("owner", "OWNER", native.Style { font_size: 10.0, weight: .Bold, letter_spacing: 0.6, color: look.good })
+                    }
+                }
+                v.text("handle", user_handle(m), native.Style { font_size: 12.0, color: look.soft })
+            }
+        }
+        v.text("id_line", "Conversation ID ${c.id}", native.Style { font: .Mono, font_size: 10.0, line_height: 15.0, color: look.faint, selectable: true })
+    }
+}
+
+// ── account ──────────────────────────────────────────────────
+
+priv fn account_tab(s: State, mut v: native.View<Msg>, look: Look) {
+    let bio = user_bio(s.user)
+    v.scroll("account", native.Style { flex: 1.0, padding_x: 18.0, padding_bottom: 18.0, gap: 14.0 }) { v =>
+        v.row("account_head", native.Style { align: .Center, justify: .Between, gap: 10.0 }) { v =>
+            v.text("heading", "Account", native.Style { font_size: 24.0, weight: .Bold, letter_spacing: -0.3, color: look.ink })
+            small_button(mut v, look, "refresh", "Refresh", .Refresh, false)
+        }
+        v.col("profile", native.Style { gap: 8.0, padding: 16.0, radius: 20.0, background: look.card, border_width: 1.0, border_color: look.line }) { v =>
+            v.text("name", user_label(s.user), native.Style { font_size: 24.0, line_height: 30.0, weight: .Bold, color: look.ink })
+            v.text("handle", user_handle(s.user), native.Style { font_size: 14.0, color: look.blood, weight: .Medium })
+            if !bio.is_empty() {
+                v.text("bio", bio, native.Style { font_size: 14.0, line_height: 21.0, color: look.soft })
+            }
+            v.space("rule", native.Style { height: 1.0, background: look.line })
+            v.row("joined", native.Style { justify: .Between, gap: 10.0 }) { v =>
+                v.text("joined_label", "Member since", native.Style { font_size: 13.0, color: look.soft })
+                v.text("joined_value", date_only(s.user.createdAt), native.Style { font_size: 13.0, color: look.ink, tabular: true })
+            }
+            v.text("uid", "ID ${s.user.id}", native.Style { font: .Mono, font_size: 10.0, line_height: 15.0, color: look.faint, selectable: true })
+        }
+        v.col("server", native.Style { gap: 8.0, padding: 16.0, radius: 20.0, background: look.card, border_width: 1.0, border_color: look.line }) { v =>
+            v.row("server_head", native.Style { align: .Center, justify: .Between, gap: 10.0 }) { v =>
+                v.text("server_title", "UCXP server", native.Style { font_size: 15.0, weight: .Semibold, color: look.ink })
+                pill(s, mut v, look)
+            }
+            v.text("endpoint", API, native.Style { font: .Mono, font_size: 11.0, line_height: 16.0, color: look.soft, selectable: true })
+            v.text("how", "This app is drawn and connected by Blood Native. There is no WebView and no JavaScript in it.", native.Style { font_size: 13.0, line_height: 19.0, color: look.soft })
+        }
+        v.button("open_web", "Open UCXP web messenger", .OpenWeb, quiet_button(look))
+        v.button("signout", "Sign out", .SignOut, danger_button(look))
+        v.text("version", "UCXP Messenger v2.0.0 · Blood Native Plasma · Blood 0.0.28", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint, text_align: .Center })
+    }
+}
+
+// ── security / sessions ──────────────────────────────────────
+
+priv fn security_tab(s: State, mut v: native.View<Msg>, look: Look) {
+    v.row("security_head", native.Style { padding_x: 18.0, padding_bottom: 8.0, align: .Center, justify: .Between, gap: 12.0 }) { v =>
+        v.col("titles", native.Style { flex: 1.0, gap: 1.0 }) { v =>
+            v.text("heading", "Security", native.Style { font_size: 24.0, weight: .Bold, letter_spacing: -0.3, color: look.ink })
+            v.text("sub", if s.sessions_loaded { "${s.sessions.len()} signed-in sessions" } else { "Signed-in sessions" }, native.Style { font_size: 12.0, color: look.soft })
+        }
+        small_button(mut v, look, "reload", if s.sessions_loading { "..." } else { "Refresh" }, .LoadSessions, false)
+    }
+    if !s.sessions_error.is_empty() {
+        v.col("sec_error", native.Style { padding_x: 18.0, padding_bottom: 10.0 }) { v =>
+            notice_card(mut v, look, "Could not load sessions", s.sessions_error)
+        }
+    }
+    if s.sessions.is_empty() {
+        if s.sessions_loading || !s.sessions_loaded {
+            loading(mut v, look, "Loading sessions")
+        } else if s.sessions_error.is_empty() {
+            v.col("sec_empty", native.Style { padding: 24.0, gap: 10.0, align: .Center }) { v =>
+                v.text("empty_title", "No sessions listed", native.Style { font_size: 19.0, weight: .Semibold, color: look.ink, text_align: .Center })
+                v.text("empty_sub", "Pull refresh to ask the server for the devices signed in to your account.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
+            }
+        }
+    } else {
+        v.list("sessions", s.sessions.len(), 136.0, native.Style { flex: 1.0, padding_x: 18.0, padding_bottom: 4.0 }) { v, i =>
+            session_row(s, i, mut v, look)
+        }
+        if s.sessions.len() > 1 {
+            v.col("revoke_all_wrap", native.Style { padding_x: 18.0, padding_top: 8.0 }) { v =>
+                v.button("revoke_all", if s.revoking_all { "Revoking..." } else { "Revoke all other sessions" }, .AskRevokeAll, danger_button(look))
+                v.disabled(s.revoking_all || s.revoking)
+            }
+        }
+    }
+    v.col("sec_note_wrap", native.Style { padding_x: 18.0, padding_bottom: 12.0 }) { v =>
+        v.text("sec_note", "Revoking a session signs that device out immediately. Your current session stays active.", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint })
+    }
+}
+
+priv fn session_row(s: State, i: u64, mut v: native.View<Msg>, look: Look) {
+    let se = s.sessions[i]
+    let device = session_device(se)
+    v.col("row", native.Style { height: 136.0, margin_bottom: 10.0, padding: 14.0, radius: 16.0, background: look.card, border_width: 1.0, border_color: look.line, gap: 4.0 }) { v =>
+        v.row("top", native.Style { align: .Center, justify: .Between, gap: 8.0 }) { v =>
+            v.lines("device", device, 1, native.Style { flex: 1.0, font_size: 14.0, weight: .Semibold, color: look.ink })
+            if se.current {
+                v.col("here", native.Style { padding_x: 8.0, padding_y: 3.0, radius: 8.0, background: native.rgb(0x133326) }) { v =>
+                    v.text("here_label", "THIS DEVICE", native.Style { font_size: 10.0, weight: .Bold, letter_spacing: 0.5, color: look.good })
+                }
+            }
+        }
+        v.text("seen", "Last used ${short_when(se.lastUsedAt)} UTC · Created ${date_only(se.createdAt)}", native.Style { font_size: 12.0, line_height: 17.0, color: look.soft, tabular: true })
+        v.text("expires", "Expires ${date_only(se.expiresAt)}", native.Style { font_size: 12.0, line_height: 17.0, color: look.faint, tabular: true })
+        if !se.current {
+            v.row("actions", native.Style { flex: 1.0, align: .End, justify: .End }) { v =>
+                v.button("revoke", if s.revoking && s.revoke_id == se.id { "Revoking..." } else { "Revoke" }, .AskRevoke(se.id.clone()), native.Style { padding_x: 14.0, padding_y: 8.0, radius: 11.0, background: native.rgb(0x2A1218), color: look.bad, font_size: 13.0, weight: .Semibold, border_width: 1.0, border_color: native.rgb(0x51222D), press_scale: 0.96 })
+                v.disabled(s.revoking || s.revoking_all)
+            }
+        }
+    }
+}

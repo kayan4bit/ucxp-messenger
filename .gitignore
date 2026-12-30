@@ -165,3 +165,10 @@ attic/
 
 # local Postgres runtime/data (cron artifact — never commit binaries or DB data)
 .pg/
+
+# Blood Native local toolchain and build output
+.blood-home/
+.blood-native-upstream/
+.clang/
+.clang-debs/
+.build/
