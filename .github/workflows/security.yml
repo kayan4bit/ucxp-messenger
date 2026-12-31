@@ -63,30 +63,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: static-and-crypto
-    if: ${{ github.event_name != 'pull_request' && secrets.DATABASE_URL != '' }}
+    # `secrets` is not allowed in a job-level `if` (GitHub rejected the whole
+    # workflow before). Gate the job with github context and check the
+    # DATABASE_URL env in each step instead. Only main may touch the DB.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       UCXP_AT_REST_KEY: ${{ secrets.UCXP_AT_REST_KEY }}
       UCXP_SYNC_TOKEN: ${{ secrets.UCXP_SYNC_TOKEN }}
     steps:
       - name: Checkout
+        if: env.DATABASE_URL != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Setup Node.js
+        if: env.DATABASE_URL != ''
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies (lockfile only)
+        if: env.DATABASE_URL != ''
         run: npm ci --no-audit --no-fund
 
       - name: Apply schema to the test database
+        if: env.DATABASE_URL != ''
         run: npx prisma db push --skip-generate
 
       - name: Run DB-backed test suites
+        if: env.DATABASE_URL != ''
         run: |
           npm run test:rls
           npm run test:e2e
