@@ -5,27 +5,34 @@ WebRTC). Mobile apps wrap that web client so the E2EE code, themes and all
 features stay identical across platforms. This document is the release plan
 and the honest status of each platform.
 
-## Blood Native v3 APK — hybrid full app (current)
+## Blood Native v4 APK — hybrid full app (current)
 
-`download/UCXPMESSENGER-APK-V3.apk` (package `space.z.ucxp.messenger`, version
-`3.0.0`, build `301`, signed with the v1 release key) is the full hybrid APK.
-The primary `UCXP Messenger` launcher is the native Blood app (sign-in/TOTP,
-Keystore session, chats with search/filter, sessions, QR scanner, 20 new pure
-Blood modules, 29 Blood tests, Nothing OS black/white/red palette). The
-`UCXP Full` launcher is the original web engine for E2EE messages, calls,
-voice notes, notifications and keep-alive. The Blood conversation screen opens
-it in-app with `ucxp-full://open`.
+`download/UCXPMESSENGER-APK-V4.apk` (package `space.z.ucxp.messenger`, version
+`4.0.0`, build `401`, released as `release/v4.0.0/UCXPMESSENGER-APK-V4.apk`,
+4,620,363 bytes, SHA-256
+`52e4c5c81e5eaf7dffd4a00ba0610cc87601ee356b72e6e74113ec058a1e48ae`, signed with
+the v1 release key) is the full hybrid APK. The primary `UCXP Messenger`
+launcher is the native Blood app (sign-in/TOTP, Keystore session, chats with
+search/filter, sessions, QR scanner, 29 Blood tests, Nothing OS
+black/white/red palette). The `UCXP Full` launcher is the original web engine
+for E2EE messages, calls, voice notes, notifications and keep-alive. The Blood
+conversation screen opens it in-app with `ucxp-full://open`.
 
-The website conversation list filter/search/sort now runs in a Blood
-WebAssembly module (`public/blood/ucxp-list.wasm`), and the site has a Nothing
-OS dot-matrix theme. E2EE and the API stay in the original TypeScript code.
+v4 focuses on speed and bugs: lazy language dictionaries, on-demand screens and
+dialogs (including the chat pane, QR/legal overlays, settings, security, calls
+and face/video/GIF tools), flat Nothing OS surfaces with no backdrop blur,
+one-query health probe, fixed theme switching and scoped Nothing CSS, and an
+Android cold start that no longer jumps to full-screen-intent Settings. See
+`docs/HYBRID-V4.md`.
 
-Pure-Blood v3 (`download/UCXPMESSENGER-Blood-Native.apk`, version `3.0.0`,
-build `300`, only `INTERNET`, `ACCESS_NETWORK_STATE`, and `CAMERA`) passed the
-40-check audit. It does not read or send E2EE messages itself; use the hybrid
-APK for full features. No device or emulator was available, so runtime screens,
-E2EE calls and camera were not tested. See `docs/HYBRID-V3.md` and
-`blood/README.md`.
+Pure-Blood v4 (`release/v4.0.0/UCXPMESSENGER-Blood-Native-v4.apk`, version
+`4.0.0`, build `400`, 742,320 bytes, SHA-256
+`7a4cc07735baa7b55beba1a143dd9fc58769512db1da15de809c673d35f7eec9`, only
+`INTERNET`, `ACCESS_NETWORK_STATE`, and `CAMERA`) passed the 40-check audit. It
+does not read or send E2EE messages itself; use the hybrid APK for full
+features. No device or emulator was available, so runtime screens, E2EE calls
+and camera were not tested. The APK web launcher loads the live site, which
+must be redeployed with this branch's build to get the website speed fixes.
 
 ## Blood Native v2 APK — previous native build
 

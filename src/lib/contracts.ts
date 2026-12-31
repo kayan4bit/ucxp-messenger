@@ -15,8 +15,8 @@ export interface ErJWK {
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
-  theme: 'light', // base mode (light | dark) — the 42-theme registry layers on top
-  themeId: 'silk', // id in the theme registry (see src/lib/themes.ts) — the owner's design language
+  theme: 'dark', // base mode (light | dark) — the theme registry layers on top
+  themeId: 'nothing', // default skin: NOTHING OS dot matrix (see src/lib/themes.ts)
   ringtone: 'real-ring', // incoming call ringtone (real sample pack; synth ids remain)
   notificationSound: 'real-ping', // message notification sound id (real sample pack)
   backgroundAlerts: true, // desktop notifications + sound when tab hidden

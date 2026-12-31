@@ -66,7 +66,7 @@ export default function RootLayout({
             blocks in globals.css do the rest. Runs before first paint. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{document.documentElement.dataset.theme='nothing';document.documentElement.classList.remove('light');document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark'}catch(e){}`,
+            __html: `try{var t=localStorage.getItem('ucxp.theme');if(!t||!/^[a-z0-9-]{1,32}$/.test(t))t='nothing';var m=localStorage.getItem('ucxp.theme-mode');if(m!=='light'&&m!=='dark')m=t==='nothing'?'dark':'dark';document.documentElement.dataset.theme=t;document.documentElement.classList.remove(m==='light'?'dark':'light');document.documentElement.classList.add(m);document.documentElement.style.colorScheme=m}catch(e){document.documentElement.dataset.theme='nothing';document.documentElement.classList.remove('light');document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark'}`,
           }}
         />
       </head>

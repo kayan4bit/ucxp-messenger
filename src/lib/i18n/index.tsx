@@ -16,6 +16,11 @@
 // server HTML and first client render match (no hydration
 // mismatch). <html lang/dir> are applied on mount and on every
 // change.
+//
+// PERFORMANCE (v4): only English ships in the main bundle. The
+// other 21 dictionaries are separate chunks, loaded on demand when
+// the user picks that language. Before v4 all 22 dictionaries
+// (~1 MB of JS) loaded on every page, including the landing page.
 // ─────────────────────────────────────────────────────────────
 
 import {
@@ -28,27 +33,6 @@ import {
   type ReactNode,
 } from 'react'
 import { en } from './dicts/en'
-import { nl } from './dicts/nl'
-import { de } from './dicts/de'
-import { tr } from './dicts/tr'
-import { ar } from './dicts/ar'
-import { ru } from './dicts/ru'
-import { fr } from './dicts/fr'
-import { es } from './dicts/es'
-import { pt } from './dicts/pt'
-import { it } from './dicts/it'
-import { pl } from './dicts/pl'
-import { uk } from './dicts/uk'
-import { hi } from './dicts/hi'
-import { zh } from './dicts/zh'
-import { ja } from './dicts/ja'
-import { ko } from './dicts/ko'
-import { id } from './dicts/id'
-import { vi } from './dicts/vi'
-import { sw } from './dicts/sw'
-import { he } from './dicts/he'
-import { fa } from './dicts/fa'
-import { ur } from './dicts/ur'
 import type { Dict } from './dicts/en'
 
 export type Lang =
@@ -58,14 +42,12 @@ export type Lang =
   | 'ja' | 'ko' | 'id' | 'vi'
   | 'sw' | 'he' | 'fa' | 'ur'
 
-// To add a language (e.g. 'es' Spanish, 'fr' French):
+// To add a language (e.g. 'xx'):
 //   1. extend the Lang union above,
 //   2. append an entry to LANGUAGES below (dir: 'rtl' only for RTL
 //      scripts — 'he', 'fa', 'ur' …),
-//   3. create src/lib/i18n/dicts/<code>.ts typed as Dict (the
-//      Dict type makes TypeScript fail the build until every key
-//      of the English source dictionary is present),
-//   4. register the dict in DICTS/LOOKUPS below,
+//   3. create src/lib/i18n/dicts/<code>.ts typed as Partial<Dict>,
+//   4. register a loader in DICT_LOADERS below,
 //   5. add a settings.<code> native-name key to every dictionary.
 export const LANGUAGES: { code: Lang; label: string; native: string; dir: 'ltr' | 'rtl' }[] = [
   { code: 'en', label: 'English', native: 'English', dir: 'ltr' },
@@ -95,46 +77,73 @@ export const LANGUAGES: { code: Lang; label: string; native: string; dir: 'ltr' 
 const STORAGE_KEY = 'ucxp.lang'
 /** Fired on window by setLangPref; detail = { lang: Lang }. */
 const LANG_EVENT = 'ucxp:lang'
+/** Fired on window once an on-demand dictionary chunk has loaded. */
+const LANG_LOADED_EVENT = 'ucxp:lang-loaded'
 
-const DICTS: Record<Lang, Partial<Dict>> = {
-  en, nl, de, tr, ar, ru,
-  fr, es, pt, it, pl, uk, hi, zh,
-  ja, ko, id, vi, sw, he, fa, ur,
-}
+type NonEnglish = Exclude<Lang, 'en'>
 
 // t() is fully dynamic (string keys), so lookups go through plain
-// string-indexed records. The typed dicts above remain the
-// compile-time contract; these are just runtime views of them.
-// New languages are PARTIAL dictionaries (high-traffic keys translated,
-// the rest falls back to English at lookup time).
+// string-indexed records. English is the only dictionary in the main
+// bundle; the rest are loaded on demand and cached in LOOKUPS.
 const EN_LOOKUP: Record<string, string> = { ...en }
-const LOOKUPS: Record<Lang, Record<string, string>> = {
+const LOOKUPS: Partial<Record<Lang, Record<string, string>>> = {
   en: EN_LOOKUP,
-  nl: { ...nl },
-  de: { ...de },
-  tr: { ...tr },
-  ar: { ...ar },
-  ru: { ...ru },
-  fr: { ...fr },
-  es: { ...es },
-  pt: { ...pt },
-  it: { ...it },
-  pl: { ...pl },
-  uk: { ...uk },
-  hi: { ...hi },
-  zh: { ...zh },
-  ja: { ...ja },
-  ko: { ...ko },
-  id: { ...id },
-  vi: { ...vi },
-  sw: { ...sw },
-  he: { ...he },
-  fa: { ...fa },
-  ur: { ...ur },
 }
 
+const DICT_LOADERS: Record<NonEnglish, () => Promise<Partial<Dict>>> = {
+  nl: () => import('./dicts/nl').then((m) => m.nl),
+  de: () => import('./dicts/de').then((m) => m.de),
+  tr: () => import('./dicts/tr').then((m) => m.tr),
+  ar: () => import('./dicts/ar').then((m) => m.ar),
+  ru: () => import('./dicts/ru').then((m) => m.ru),
+  fr: () => import('./dicts/fr').then((m) => m.fr),
+  es: () => import('./dicts/es').then((m) => m.es),
+  pt: () => import('./dicts/pt').then((m) => m.pt),
+  it: () => import('./dicts/it').then((m) => m.it),
+  pl: () => import('./dicts/pl').then((m) => m.pl),
+  uk: () => import('./dicts/uk').then((m) => m.uk),
+  hi: () => import('./dicts/hi').then((m) => m.hi),
+  zh: () => import('./dicts/zh').then((m) => m.zh),
+  ja: () => import('./dicts/ja').then((m) => m.ja),
+  ko: () => import('./dicts/ko').then((m) => m.ko),
+  id: () => import('./dicts/id').then((m) => m.id),
+  vi: () => import('./dicts/vi').then((m) => m.vi),
+  sw: () => import('./dicts/sw').then((m) => m.sw),
+  he: () => import('./dicts/he').then((m) => m.he),
+  fa: () => import('./dicts/fa').then((m) => m.fa),
+  ur: () => import('./dicts/ur').then((m) => m.ur),
+}
+
+const LOADING = new Map<Lang, Promise<void>>()
+
+/** Load a language dictionary chunk on demand. Safe to call repeatedly. */
+export function ensureLookup(lang: Lang): Promise<void> {
+  if (lang === 'en' || LOOKUPS[lang]) return Promise.resolve()
+  const pending = LOADING.get(lang)
+  if (pending) return pending
+  const load = DICT_LOADERS[lang as NonEnglish]
+  if (!load) return Promise.resolve()
+  const promise = load()
+    .then((dict) => {
+      LOOKUPS[lang] = { ...dict }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(LANG_LOADED_EVENT, { detail: { lang } }))
+      }
+    })
+    .catch(() => {
+      // Keep the English fallback; allow a later retry.
+    })
+    .finally(() => {
+      LOADING.delete(lang)
+    })
+  LOADING.set(lang, promise)
+  return promise
+}
+
+const LANG_CODES = new Set<string>(LANGUAGES.map((l) => l.code))
+
 function isLang(value: unknown): value is Lang {
-  return typeof value === 'string' && value in LOOKUPS
+  return typeof value === 'string' && LANG_CODES.has(value)
 }
 
 function dirFor(lang: Lang): 'ltr' | 'rtl' {
@@ -161,7 +170,10 @@ function hydrateCurrentLang(): void {
   if (hydrated || typeof window === 'undefined') return
   hydrated = true
   const stored = readStoredLang()
-  if (stored) currentLang = stored
+  if (stored) {
+    currentLang = stored
+    void ensureLookup(stored)
+  }
 }
 
 /** Current language — imperative read for non-React modules. */
@@ -172,8 +184,9 @@ export function getLang(): Lang {
 
 /**
  * Imperative write for non-React modules: persists 'ucxp.lang',
- * applies <html lang/dir> and dispatches the 'ucxp:lang' window
- * CustomEvent (detail: { lang }) so stores can listen.
+ * applies <html lang/dir>, loads the dictionary chunk, and dispatches
+ * the 'ucxp:lang' window CustomEvent (detail: { lang }) so stores can
+ * listen.
  */
 export function setLangPref(lang: Lang): void {
   currentLang = lang
@@ -185,13 +198,14 @@ export function setLangPref(lang: Lang): void {
   }
   document.documentElement.lang = lang
   document.documentElement.dir = dirFor(lang)
+  void ensureLookup(lang)
   window.dispatchEvent(new CustomEvent(LANG_EVENT, { detail: { lang } }))
 }
 
 // ── translation core ───────────────────────────────────────
 
 function translate(lang: Lang, key: string, vars?: Record<string, string | number>): string {
-  const raw = LOOKUPS[lang][key] ?? EN_LOOKUP[key] ?? key
+  const raw = LOOKUPS[lang]?.[key] ?? EN_LOOKUP[key] ?? key
   if (!vars) return raw
   return raw.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (match, name: string) => {
     const value = vars[name]
@@ -215,6 +229,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // REQUIRED default: 'en' — the stored preference is adopted after
   // mount (microtask) so SSR markup and first client render match.
   const [lang, setLangState] = useState<Lang>('en')
+  // Bumped when a dictionary chunk lands so consumers re-render with
+  // the real strings instead of the English fallback.
+  const [dictVersion, setDictVersion] = useState(0)
 
   // Adopt the persisted preference (microtask, post-hydration).
   useEffect(() => {
@@ -225,6 +242,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       if (stored) {
         currentLang = stored
         setLangState(stored)
+        if (stored !== 'en') {
+          void ensureLookup(stored).then(() => {
+            if (!cancelled) setDictVersion((v) => v + 1)
+          })
+        }
       }
     })
     return () => {
@@ -242,15 +264,28 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onLangEvent = (event: Event) => {
       const detail = (event as CustomEvent<{ lang: Lang }>).detail
-      if (detail && isLang(detail.lang)) setLangState(detail.lang)
+      if (!detail || !isLang(detail.lang)) return
+      currentLang = detail.lang
+      setLangState(detail.lang)
+      if (detail.lang !== 'en') {
+        void ensureLookup(detail.lang).then(() => setDictVersion((v) => v + 1))
+      }
     }
+    const onLoaded = () => setDictVersion((v) => v + 1)
     window.addEventListener(LANG_EVENT, onLangEvent)
-    return () => window.removeEventListener(LANG_EVENT, onLangEvent)
+    window.addEventListener(LANG_LOADED_EVENT, onLoaded)
+    return () => {
+      window.removeEventListener(LANG_EVENT, onLangEvent)
+      window.removeEventListener(LANG_LOADED_EVENT, onLoaded)
+    }
   }, [])
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next)
-    setLangPref(next) // persist + apply <html> attrs + notify listeners
+    setLangPref(next) // persist + apply <html> attrs + load dict + notify listeners
+    if (next !== 'en') {
+      void ensureLookup(next).then(() => setDictVersion((v) => v + 1))
+    }
   }, [])
 
   const value = useMemo<I18nContextValue>(() => {
@@ -262,7 +297,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       dir,
       isRTL: dir === 'rtl',
     }
-  }, [lang, setLang])
+    // dictVersion is intentionally a dependency: it invalidates the
+    // memoised t() once an on-demand dictionary has arrived.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang, dictVersion, setLang])
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }

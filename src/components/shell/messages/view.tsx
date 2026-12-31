@@ -9,11 +9,23 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
+import dynamic from 'next/dynamic'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import ConversationList, { type ListFilter } from './list'
-import ChatPane from './chat'
 import ConversationDetails from './details'
+
+// The chat pane (composer tools, media pipelines, voice notes) is the
+// heaviest piece of the messenger. Load it as its own chunk only when a
+// conversation is actually opened.
+const ChatPane = dynamic(() => import('./chat'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex flex-1 items-center justify-center p-6 text-[12px] text-erk-dim">
+      Opening chat…
+    </div>
+  ),
+})
 
 export default function MessagesView({
   onNewChat,
@@ -40,11 +52,13 @@ export default function MessagesView({
         className={`ucxp-col ucxp-chat-layer ${activeId ? 'is-open' : ''}`}
         style={{ flex: 1, display: activeId ? 'flex' : 'none' }}
       >
-        <ChatPane
-          onBack={() => undefined}
-          onOpenVerify={onOpenVerify}
-          onToggleDetails={undefined}
-        />
+        {activeId ? (
+          <ChatPane
+            onBack={() => undefined}
+            onOpenVerify={onOpenVerify}
+            onToggleDetails={undefined}
+          />
+        ) : null}
       </div>
       {!activeId ? (
         <div className="ucxp-col ucxp-chat-col ucxp-empty-col" style={{ flex: 1 }}>

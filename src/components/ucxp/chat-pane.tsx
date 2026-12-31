@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as React from 'react'
+import dynamic from 'next/dynamic'
 import { format, formatDistanceToNow } from 'date-fns'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -50,8 +51,6 @@ import {
 import { useErkama } from '@/lib/store'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
-import { FaceEditor } from '@/components/privacy/face-editor'
-import { VideoPrivacyModal } from '@/components/privacy/video-privacy-modal'
 import { guardText, redactSpans, type TextGuardResult } from '@/lib/privacy/pii-guard'
 import * as e2ee from '@/lib/e2ee/core'
 import { rtMessage } from '@/lib/realtime'
@@ -78,7 +77,18 @@ import {
 import { GlassContextMenu, Sheen, useSpecular } from '@/components/glass/glass'
 import ChatBubble from './chat-bubble'
 import CallLauncher from './call-launcher'
-import GifPicker from './gif-picker'
+
+// Optional media tools load on demand (v4): the face editor, video
+// anonymizer and GIF picker stay out of the chat chunk until used.
+const FaceEditor = dynamic(
+  () => import('@/components/privacy/face-editor').then((m) => m.FaceEditor),
+  { ssr: false },
+)
+const VideoPrivacyModal = dynamic(
+  () => import('@/components/privacy/video-privacy-modal').then((m) => m.VideoPrivacyModal),
+  { ssr: false },
+)
+const GifPicker = dynamic(() => import('./gif-picker'), { ssr: false })
 
 const TTL_OPTIONS: Array<{ v: number; l: string }> = [
   { v: 0, l: 'Off' },
@@ -2223,10 +2233,14 @@ export default function ChatPane({
       ) : null}
 
       {/* ── FACE PRIVACY EDITOR (on-device detection + anonymization) ── */}
-      <FaceEditor open={!!faceEditFile} file={faceEditFile} onDone={onFaceEditDone} />
+      {faceEditFile ? (
+        <FaceEditor open file={faceEditFile} onDone={onFaceEditDone} />
+      ) : null}
 
       {/* ── VIDEO PRIVACY (on-device anonymization pipeline) ── */}
-      <VideoPrivacyModal open={!!videoPrivacyFile} file={videoPrivacyFile} onDone={onVideoPrivacyDone} />
+      {videoPrivacyFile ? (
+        <VideoPrivacyModal open file={videoPrivacyFile} onDone={onVideoPrivacyDone} />
+      ) : null}
 
       {/* ── TEXT PRIVACY GUARD (PII / phishing pre-send confirmation) ── */}
       {piiResult ? (

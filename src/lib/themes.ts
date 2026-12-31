@@ -22,12 +22,21 @@ export interface ThemeDef {
   blurb: string
 }
 
-export const DEFAULT_THEME_ID = 'silk'
+export const DEFAULT_THEME_ID = 'nothing'
 
 export const GROUP_ORDER = ['OLED CORE', 'AMOLED COLOR', 'PAPER', 'SPECIAL'] as const
 
 export const THEMES: ThemeDef[] = [
-  // ── OLED CORE (11) — SILK NIGHT leads: the owner's design, after dark ──
+  // ── OLED CORE (12) — NOTHING OS is the default dot-matrix look ──
+  {
+    id: 'nothing',
+    name: 'NOTHING OS',
+    mode: 'dark',
+    group: 'OLED CORE',
+    accent: '#D71921',
+    swatch: ['#000000', '#F4F4F1', '#0C0C0C'],
+    blurb: 'DOT MATRIX BLACK / WHITE / RED',
+  },
   {
     id: 'silk-night',
     name: 'SILK NIGHT',
@@ -417,7 +426,11 @@ export const THEMES: ThemeDef[] = [
 
 /** Resolve a theme id (falls back to the default OLED skin). */
 export function getTheme(id: string): ThemeDef {
-  return THEMES.find((t) => t.id === id) ?? THEMES[0]
+  return (
+    THEMES.find((t) => t.id === id) ??
+    THEMES.find((t) => t.id === DEFAULT_THEME_ID) ??
+    THEMES[0]
+  )
 }
 
 /** Apply a theme live: data-theme attribute + light/dark base class

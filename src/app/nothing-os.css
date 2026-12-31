@@ -36,9 +36,7 @@
 }
 
 /* ── tokens: win over every skin block in globals.css ────────── */
-:root,
-html[data-theme],
-html[data-theme][data-theme] {
+html[data-theme='nothing'] {
   color-scheme: dark;
   --ink: #f4f4f1;
   --body: #cfcfc9;
@@ -85,53 +83,51 @@ html[data-theme][data-theme] {
   --erk-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
 }
 
-html,
-body {
+html[data-theme='nothing'],
+html[data-theme='nothing'] body {
   background-color: #000 !important;
 }
 
-body.nothing-os {
-  background-color: #000;
-  background-image:
-    radial-gradient(circle at center, rgba(255, 255, 255, 0.14) 1px, transparent 1.3px),
-    radial-gradient(circle at center, rgba(215, 25, 33, 0.16) 1px, transparent 1.3px);
-  background-size: 12px 12px, 48px 48px;
-  background-position: 0 0, 6px 6px;
+html[data-theme='nothing'] body {
   color: var(--ink);
   font-family: var(--font-ui);
+  background-image:
+    radial-gradient(circle at center, rgba(255, 255, 255, 0.12) 1px, transparent 1.3px),
+    radial-gradient(circle at center, rgba(215, 25, 33, 0.14) 1px, transparent 1.3px);
+  background-size: 12px 12px, 48px 48px;
+  background-position: 0 0, 6px 6px;
+  background-attachment: fixed, fixed;
 }
 
-body.nothing-os ::selection {
+html[data-theme='nothing'] body ::selection {
   background: rgba(215, 25, 33, 0.55);
   color: #fff;
 }
 
-body.nothing-os :focus-visible {
+html[data-theme='nothing'] body :focus-visible {
   outline: 2px solid #ff5c64;
   outline-offset: 2px;
 }
 
-body.nothing-os .ucxp-scroll::-webkit-scrollbar-thumb {
+html[data-theme='nothing'] body .ucxp-scroll::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.28);
   border-radius: 999px;
 }
 
 /* ── messenger shell ─────────────────────────────────────────── */
-body.nothing-os .ucxp-wallpaper,
-html.light body.nothing-os .ucxp-wallpaper {
+html[data-theme='nothing'] body .ucxp-wallpaper,
+html.light html[data-theme='nothing'] body .ucxp-wallpaper {
   display: none !important;
 }
 
-body.nothing-os .ucxp-root {
+html[data-theme='nothing'] body .ucxp-root {
   background-color: transparent;
 }
 
-body.nothing-os .ucxp-panel,
-html.light .ucxp-panel {
+html[data-theme='nothing'] .ucxp-panel {
   border-radius: 26px;
-  background-color: rgba(6, 6, 6, 0.94);
-  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1.2px);
-  background-size: 10px 10px;
+  background-color: #070707;
+  background-image: none;
   border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -140,23 +136,23 @@ html.light .ucxp-panel {
     0 28px 70px rgba(0, 0, 0, 0.6);
 }
 
-body.nothing-os .ucxp-list-title,
-body.nothing-os .ucxp-wordmark,
-body.nothing-os .ucxp-brand,
-body.nothing-os h1,
-body.nothing-os h2 {
+html[data-theme='nothing'] body .ucxp-list-title,
+html[data-theme='nothing'] body .ucxp-wordmark,
+html[data-theme='nothing'] body .ucxp-brand,
+html[data-theme='nothing'] body h1,
+html[data-theme='nothing'] body h2 {
   font-family: 'UCXP Dot', 'UCXP Mono', ui-monospace, monospace;
   letter-spacing: 0.015em;
   font-weight: 800;
 }
 
-body.nothing-os .ucxp-list-title {
+html[data-theme='nothing'] body .ucxp-list-title {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   font-size: 25px;
 }
 
-body.nothing-os .ucxp-list-title::after {
+html[data-theme='nothing'] body .ucxp-list-title::after {
   content: ' ●●●';
   font-size: 0.34em;
   vertical-align: middle;
@@ -164,25 +160,25 @@ body.nothing-os .ucxp-list-title::after {
   color: var(--blue);
 }
 
-body.nothing-os .ucxp-wordmark {
+html[data-theme='nothing'] body .ucxp-wordmark {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
-body.nothing-os .ucxp-search {
+html[data-theme='nothing'] body .ucxp-search {
   border-radius: 24px;
   background: #050505;
   border: 1px dashed rgba(255, 255, 255, 0.24);
   box-shadow: none;
 }
 
-body.nothing-os .ucxp-search:focus-within {
+html[data-theme='nothing'] body .ucxp-search:focus-within {
   background: #0a0a0a;
   border-color: rgba(255, 92, 100, 0.7);
   box-shadow: 0 0 0 3px rgba(215, 25, 33, 0.18);
 }
 
-body.nothing-os .ucxp-chip {
+html[data-theme='nothing'] body .ucxp-chip {
   height: 30px;
   padding: 0 13px;
   border-radius: 999px;
@@ -196,134 +192,134 @@ body.nothing-os .ucxp-chip {
   text-transform: uppercase;
 }
 
-body.nothing-os .ucxp-chip:hover {
+html[data-theme='nothing'] body .ucxp-chip:hover {
   border-color: rgba(255, 255, 255, 0.38);
   color: var(--ink);
 }
 
-body.nothing-os .ucxp-chip.is-active {
+html[data-theme='nothing'] body .ucxp-chip.is-active {
   background: var(--blue);
   border-color: var(--blue);
   color: #fff;
   box-shadow: none;
 }
 
-body.nothing-os .ucxp-row {
+html[data-theme='nothing'] body .ucxp-row {
   border-radius: 16px;
   border: 1px solid transparent;
   border-inline-start: 2px solid transparent;
 }
 
-body.nothing-os .ucxp-row:hover {
+html[data-theme='nothing'] body .ucxp-row:hover {
   background: rgba(255, 255, 255, 0.05);
   transform: none;
 }
 
-body.nothing-os .ucxp-row.is-active {
+html[data-theme='nothing'] body .ucxp-row.is-active {
   background: #121212;
   border-color: rgba(255, 255, 255, 0.14);
   border-inline-start-color: var(--blue);
   box-shadow: none;
 }
 
-body.nothing-os .ucxp-row-name {
+html[data-theme='nothing'] body .ucxp-row-name {
   letter-spacing: 0.01em;
 }
 
-body.nothing-os .ucxp-row-time {
+html[data-theme='nothing'] body .ucxp-row-time {
   font-size: 10.5px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
-body.nothing-os .ucxp-foot {
+html[data-theme='nothing'] body .ucxp-foot {
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-body.nothing-os .ucxp-panel button:not(.ucxp-chip):not(.ucxp-iconbtn):not(.ucxp-iconbtn-sm),
-body.nothing-os .ucxp-panel [role='button'] {
+html[data-theme='nothing'] body .ucxp-panel button:not(.ucxp-chip):not(.ucxp-iconbtn):not(.ucxp-iconbtn-sm),
+html[data-theme='nothing'] body .ucxp-panel [role='button'] {
   border-radius: 999px;
 }
 
-body.nothing-os .ucxp-iconbtn,
-body.nothing-os .ucxp-iconbtn-sm {
+html[data-theme='nothing'] body .ucxp-iconbtn,
+html[data-theme='nothing'] body .ucxp-iconbtn-sm {
   border-radius: 999px;
   background: #0b0b0b;
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-body.nothing-os .ucxp-iconbtn:hover,
-body.nothing-os .ucxp-iconbtn-sm:hover {
+html[data-theme='nothing'] body .ucxp-iconbtn:hover,
+html[data-theme='nothing'] body .ucxp-iconbtn-sm:hover {
   background: var(--blue);
   border-color: var(--blue);
   color: #fff;
 }
 
-body.nothing-os .ucxp-root input,
-body.nothing-os .ucxp-root textarea,
-body.nothing-os .ucxp-root select {
+html[data-theme='nothing'] body .ucxp-root input,
+html[data-theme='nothing'] body .ucxp-root textarea,
+html[data-theme='nothing'] body .ucxp-root select {
   font-family: var(--font-ui);
 }
 
-body.nothing-os .ucxp-root [contenteditable='true'] {
+html[data-theme='nothing'] body .ucxp-root [contenteditable='true'] {
   font-family: var(--font-ui);
 }
 
 /* ── marketing / legal pages: fixed Tailwind colours ─────────── */
-body.nothing-os .text-\[\#18232f\] { color: #f4f4f1 !important; }
-body.nothing-os .text-\[\#3c445e\] { color: #cfcfc9 !important; }
-body.nothing-os .text-\[\#667284\],
-body.nothing-os .text-\[\#64748b\] { color: #9a9a94 !important; }
-body.nothing-os .text-\[\#94a0b2\],
-body.nothing-os .text-\[\#7a8497\],
-body.nothing-os .text-\[\#5a6478\] { color: #8a8a85 !important; }
-body.nothing-os .text-\[\#c3cddd\] { color: #dcdcd6 !important; }
-body.nothing-os .text-\[\#0078fc\],
-body.nothing-os .text-\[\#7db4ff\] { color: #ff5c64 !important; }
-body.nothing-os .text-\[\#0078fc\]\/40 { color: rgba(255, 92, 100, 0.55) !important; }
-body.nothing-os .text-\[\#248068\] { color: #6ee7a8 !important; }
-body.nothing-os .text-\[\#d71921\] { color: #ff5c64 !important; }
+html[data-theme='nothing'] body .text-\[\#18232f\] { color: #f4f4f1 !important; }
+html[data-theme='nothing'] body .text-\[\#3c445e\] { color: #cfcfc9 !important; }
+html[data-theme='nothing'] body .text-\[\#667284\],
+html[data-theme='nothing'] body .text-\[\#64748b\] { color: #9a9a94 !important; }
+html[data-theme='nothing'] body .text-\[\#94a0b2\],
+html[data-theme='nothing'] body .text-\[\#7a8497\],
+html[data-theme='nothing'] body .text-\[\#5a6478\] { color: #8a8a85 !important; }
+html[data-theme='nothing'] body .text-\[\#c3cddd\] { color: #dcdcd6 !important; }
+html[data-theme='nothing'] body .text-\[\#0078fc\],
+html[data-theme='nothing'] body .text-\[\#7db4ff\] { color: #ff5c64 !important; }
+html[data-theme='nothing'] body .text-\[\#0078fc\]\/40 { color: rgba(255, 92, 100, 0.55) !important; }
+html[data-theme='nothing'] body .text-\[\#248068\] { color: #6ee7a8 !important; }
+html[data-theme='nothing'] body .text-\[\#d71921\] { color: #ff5c64 !important; }
 
-body.nothing-os .bg-white,
-body.nothing-os .bg-white\/90,
-body.nothing-os .bg-white\/80,
-body.nothing-os .bg-white\/70,
-body.nothing-os .bg-white\/60,
-body.nothing-os .bg-white\/55 { background-color: rgba(10, 10, 10, 0.9) !important; }
+html[data-theme='nothing'] body .bg-white,
+html[data-theme='nothing'] body .bg-white\/90,
+html[data-theme='nothing'] body .bg-white\/80,
+html[data-theme='nothing'] body .bg-white\/70,
+html[data-theme='nothing'] body .bg-white\/60,
+html[data-theme='nothing'] body .bg-white\/55 { background-color: rgba(10, 10, 10, 0.9) !important; }
 
-body.nothing-os .bg-\[\#0078fc\],
-body.nothing-os .bg-\[\#d71921\] { background-color: #d71921 !important; }
-body.nothing-os .bg-\[\#0068dc\] { background-color: #b01218 !important; }
-body.nothing-os .bg-\[\#0078fc\]\/12,
-body.nothing-os .bg-\[\#0078fc\]\/10 { background-color: rgba(215, 25, 33, 0.18) !important; }
-body.nothing-os .bg-\[\#18232f\],
-body.nothing-os .bg-\[\#243447\] { background-color: #1b1b1b !important; }
-body.nothing-os .bg-\[\#12b76a\],
-body.nothing-os .bg-\[\#248068\] { background-color: #4bd58f !important; }
-body.nothing-os .bg-\[\#c3cddd\] { background-color: #2a2a2a !important; }
-body.nothing-os .bg-\[\#f7f9fc\],
-body.nothing-os .bg-\[\#f8fafd\],
-body.nothing-os .bg-\[\#eef3fa\],
-body.nothing-os .bg-\[\#eef1fb\] { background-color: transparent !important; }
-body.nothing-os .bg-\[\#0b1020\]\/80 { background-color: rgba(0, 0, 0, 0.88) !important; }
-body.nothing-os .bg-black\/5 { background-color: rgba(255, 255, 255, 0.06) !important; }
+html[data-theme='nothing'] body .bg-\[\#0078fc\],
+html[data-theme='nothing'] body .bg-\[\#d71921\] { background-color: #d71921 !important; }
+html[data-theme='nothing'] body .bg-\[\#0068dc\] { background-color: #b01218 !important; }
+html[data-theme='nothing'] body .bg-\[\#0078fc\]\/12,
+html[data-theme='nothing'] body .bg-\[\#0078fc\]\/10 { background-color: rgba(215, 25, 33, 0.18) !important; }
+html[data-theme='nothing'] body .bg-\[\#18232f\],
+html[data-theme='nothing'] body .bg-\[\#243447\] { background-color: #1b1b1b !important; }
+html[data-theme='nothing'] body .bg-\[\#12b76a\],
+html[data-theme='nothing'] body .bg-\[\#248068\] { background-color: #4bd58f !important; }
+html[data-theme='nothing'] body .bg-\[\#c3cddd\] { background-color: #2a2a2a !important; }
+html[data-theme='nothing'] body .bg-\[\#f7f9fc\],
+html[data-theme='nothing'] body .bg-\[\#f8fafd\],
+html[data-theme='nothing'] body .bg-\[\#eef3fa\],
+html[data-theme='nothing'] body .bg-\[\#eef1fb\] { background-color: transparent !important; }
+html[data-theme='nothing'] body .bg-\[\#0b1020\]\/80 { background-color: rgba(0, 0, 0, 0.88) !important; }
+html[data-theme='nothing'] body .bg-black\/5 { background-color: rgba(255, 255, 255, 0.06) !important; }
 
-body.nothing-os .border-\[\#0078fc\]\/40,
-body.nothing-os .border-\[\#0078fc\]\/20 { border-color: rgba(255, 92, 100, 0.42) !important; }
-body.nothing-os .ring-\[\#0078fc\],
-body.nothing-os .ring-\[\#0078fc\]\/25,
-body.nothing-os .ring-\[\#0078fc\]\/20 { --tw-ring-color: rgba(255, 92, 100, 0.45) !important; }
+html[data-theme='nothing'] body .border-\[\#0078fc\]\/40,
+html[data-theme='nothing'] body .border-\[\#0078fc\]\/20 { border-color: rgba(255, 92, 100, 0.42) !important; }
+html[data-theme='nothing'] body .ring-\[\#0078fc\],
+html[data-theme='nothing'] body .ring-\[\#0078fc\]\/25,
+html[data-theme='nothing'] body .ring-\[\#0078fc\]\/20 { --tw-ring-color: rgba(255, 92, 100, 0.45) !important; }
 
 /* Public site headers and footers: mono micro-type. */
-body.nothing-os header nav a,
-body.nothing-os footer a {
+html[data-theme='nothing'] body header nav a,
+html[data-theme='nothing'] body footer a {
   letter-spacing: 0.02em;
 }
 
-body.nothing-os header a > span:first-child {
+html[data-theme='nothing'] body header a > span:first-child {
   border-radius: 999px !important;
   background: #0c0c0c !important;
   border: 1px solid rgba(255, 255, 255, 0.28);
@@ -331,7 +327,7 @@ body.nothing-os header a > span:first-child {
 }
 
 /* ── legacy light auth/marketing inline fallbacks ────────────── */
-body.nothing-os .nothing-dot-rule {
+html[data-theme='nothing'] body .nothing-dot-rule {
   height: 1px;
   border: 0;
   background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.35) 50%, transparent 50%);
@@ -339,9 +335,49 @@ body.nothing-os .nothing-dot-rule {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.nothing-os *,
-  body.nothing-os *::before,
-  body.nothing-os *::after {
+  html[data-theme='nothing'] body *,
+  html[data-theme='nothing'] body *::before,
+  html[data-theme='nothing'] body *::after {
     scroll-behavior: auto !important;
   }
+}
+
+
+/* ── v4 performance: flat, fast surfaces on phone WebViews ───── */
+/* Nothing OS is a flat design: no glass blur, no drifting light
+   orbs, no tiled gradients behind every panel. These effects are
+   the most expensive layers in a mobile WebView; turning them off
+   for this theme keeps scrolling and typing smooth. */
+html[data-theme='nothing'] body *,
+html[data-theme='nothing'] body *::before,
+html[data-theme='nothing'] body *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-theme='nothing'] .lg-ambient,
+html[data-theme='nothing'] .lg-silk,
+html[data-theme='nothing'] .lg-orb,
+html[data-theme='nothing'] .lg-grain,
+html[data-theme='nothing'] .ucxp-wallpaper {
+  display: none !important;
+}
+
+html[data-theme='nothing'] .ucxp-panel,
+html[data-theme='nothing'] .ucxp-card,
+html[data-theme='nothing'] .ucxp-msg .ucxp-bubble {
+  box-shadow: none;
+}
+
+html[data-theme='nothing'] .ucxp-online-dot,
+html[data-theme='nothing'] .ucxp-row-badge,
+html[data-theme='nothing'] .ucxp-msg[data-fresh] {
+  animation: none !important;
+}
+
+html[data-theme='nothing'] .ucxp-rows,
+html[data-theme='nothing'] .ucxp-chat-body,
+html[data-theme='nothing'] .ucxp-details-col {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }

@@ -34,8 +34,9 @@ export async function GET() {
   let ready = false
   const configured = isDatabaseConfigured()
   try {
-    await db.$queryRaw`SELECT 1`
-    checks.database = 'ok'
+    // v4: one round trip proves connectivity AND checks the schema. The old
+    // probe first ran `SELECT 1` and then a second count query, which doubled
+    // the latency of every health check on a remote database.
     // Both a consumer table and a teams table must exist: proves the
     // schema (bootstrap DDL on SQLite, `prisma db push` on PostgreSQL) was
     // actually applied, not just connectivity.
@@ -52,6 +53,7 @@ export async function GET() {
             FROM sqlite_master
             WHERE type = 'table' AND name IN ('User', 'Team', 'TeamMessage')
           `
+    checks.database = 'ok'
     const count = Number(rows[0]?.count ?? 0)
     if (count >= 3) {
       checks.schema = 'ok'

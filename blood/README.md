@@ -1,16 +1,16 @@
-# UCXP Messenger — Blood Native v3 app
+# UCXP Messenger — Blood Native v4 app
 
 This folder is the native Android app. All app logic is written in Blood
 (`blood/src/*.blood`) and runs on Blood Native Plasma, with no WebView and no
 JavaScript inside this activity.
 
 - Package: `space.z.ucxp.messenger`
-- Version: `3.0.0`, build `300` (upgrades v2.0.0, build 201)
+- Version: `4.0.0`, build `400` (upgrades v3.0.0, build 300)
 - Toolchain: Blood `0.0.28`, Blood Native `7a3a2e93d87ebdb7ffcd66c601866597b0e2fa0e`
 - Pure-Blood output: `download/UCXPMESSENGER-Blood-Native.apk`
-- Hybrid full APK: `download/UCXPMESSENGER-APK-V3.apk` (version 3.0.0, build 301)
-  (same bytes as `download/UCXPMESSENGER APK V3.apk`). It wraps this app and
-  the original full web messenger; see `docs/HYBRID-V3.md`.
+- Hybrid full APK: `download/UCXPMESSENGER-APK-V4.apk` (version 4.0.0, build 401)
+  (same bytes as `download/UCXPMESSENGER APK V4.apk`). It wraps this app and
+  the original full web messenger; see `docs/HYBRID-V4.md`.
 
 ## What the app does
 
@@ -109,5 +109,5 @@ blood test 'app.'
   OS dot-matrix theme. The server APIs and E2EE client were not rewritten in
   Blood and stay as they are.
 
-See `docs/HYBRID-V3.md` for v3 verification output and limits, and
+See `docs/HYBRID-V4.md` for v4 verification output and limits, and
 `docs/BLOOD-NATIVE-V2.md` for the earlier 40-check audit notes.

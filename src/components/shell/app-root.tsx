@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useErkama } from '@/lib/store'
 import { primeNotifications, restoreCustomRingtone } from '@/lib/sound'
 import { I18nProvider, useI18n } from '@/lib/i18n'
@@ -29,36 +30,84 @@ import { ImageLightbox } from '@/components/ucxp/lightbox'
 import { useLightbox } from '@/lib/lightbox-store'
 import { OfflineBanner, ShortcutsOverlay } from '@/components/ucxp/chrome-extras'
 import { SelfHealBoundary, healLocalCorruption } from '@/components/ucxp/self-healer'
-import { CommandPalette, type Command } from '@/components/ucxp/command-palette'
+import type { Command } from '@/components/ucxp/command-palette'
 import { Footer, TabBar, TopBar, Wallpaper, type ShellView } from '@/components/shell/chrome'
 import MessagesView from '@/components/shell/messages/view'
-import CallsView from '@/components/shell/calls'
-import PrivacyView from '@/components/shell/privacy'
-import CallTakeover, { ActiveCallBar } from '@/components/shell/call-takeover'
-import SearchModal from '@/components/shell/search'
-import SettingsSheet from '@/components/shell/settings'
 import {
-  ContactQrPanel,
-  ContactScanner,
   ErToasts,
-  FinalGoodbyeOverlay,
   GlyphOverlay,
-  LinkScanner,
-  NewChatModal,
   NotificationBanner,
   NotificationCenter,
-  PrivacyModal,
   ScreenShield,
-  TermsModal,
-  VerifyModal,
-} from '@/components/shell/overlays'
-import {
-  CipherScope,
-  KeyShield,
-  OwnerConsole,
-  SecurityMonitor,
-} from '@/components/shell/security'
+} from '@/components/shell/live-overlays'
 import { useCall } from '@/lib/calls'
+
+// ── ON-DEMAND UI CHUNKS (v4 performance) ─────────────────────
+// Optional screens and modals are separate chunks. Sign-in and the
+// first messenger paint no longer parse QR scanners, legal text,
+// the theme picker, security consoles, call UI or the chat pane.
+// Every chunk loads the first time its screen or dialog opens.
+const CallsView = dynamic(() => import('@/components/shell/calls'), { ssr: false })
+const PrivacyView = dynamic(() => import('@/components/shell/privacy'), { ssr: false })
+const CallTakeover = dynamic(() => import('@/components/shell/call-takeover'), { ssr: false })
+const ActiveCallBar = dynamic(
+  () => import('@/components/shell/call-takeover').then((m) => m.ActiveCallBar),
+  { ssr: false },
+)
+const SearchModal = dynamic(() => import('@/components/shell/search'), { ssr: false })
+const SettingsSheet = dynamic(() => import('@/components/shell/settings'), { ssr: false })
+const CommandPalette = dynamic(
+  () => import('@/components/ucxp/command-palette').then((m) => m.CommandPalette),
+  { ssr: false },
+)
+const NewChatModal = dynamic(
+  () => import('@/components/shell/overlays').then((m) => m.NewChatModal),
+  { ssr: false },
+)
+const VerifyModal = dynamic(
+  () => import('@/components/shell/overlays').then((m) => m.VerifyModal),
+  { ssr: false },
+)
+const ContactQrPanel = dynamic(
+  () => import('@/components/shell/overlays').then((m) => m.ContactQrPanel),
+  { ssr: false },
+)
+const ContactScanner = dynamic(
+  () => import('@/components/shell/overlays').then((m) => m.ContactScanner),
+  { ssr: false },
+)
+const LinkScanner = dynamic(
+  () => import('@/components/shell/overlays').then((m) => m.LinkScanner),
+  { ssr: false },
+)
+const TermsModal = dynamic(
+  () => import('@/components/shell/overlays').then((m) => m.TermsModal),
+  { ssr: false },
+)
+const PrivacyModal = dynamic(
+  () => import('@/components/shell/overlays').then((m) => m.PrivacyModal),
+  { ssr: false },
+)
+const FinalGoodbyeOverlay = dynamic(
+  () => import('@/components/shell/overlays').then((m) => m.FinalGoodbyeOverlay),
+  { ssr: false },
+)
+const OwnerConsole = dynamic(
+  () => import('@/components/shell/security').then((m) => m.OwnerConsole),
+  { ssr: false },
+)
+const SecurityMonitor = dynamic(
+  () => import('@/components/shell/security').then((m) => m.SecurityMonitor),
+  { ssr: false },
+)
+const KeyShield = dynamic(
+  () => import('@/components/shell/security').then((m) => m.KeyShield),
+  { ssr: false },
+)
+const CipherScope = dynamic(
+  () => import('@/components/shell/security').then((m) => m.CipherScope),
+  { ssr: false },
+)
 
 const BETA_KEY = 'ucxp.beta-accepted'
 
@@ -164,8 +213,9 @@ function ChatApp({ initialSettingsOpen = false }: { initialSettingsOpen?: boolea
       if (pair) setPairPayload(pair)
       return true
     }
-    const timer = setInterval(consume, 300)
-    return () => clearInterval(timer)
+    consume()
+    window.addEventListener('popstate', consume)
+    return () => window.removeEventListener('popstate', consume)
   }, [])
 
   // ── COMMAND PALETTE hotkey (Ctrl/Cmd + K) — the all-in-one launcher. ──
@@ -296,22 +346,27 @@ function ChatApp({ initialSettingsOpen = false }: { initialSettingsOpen?: boolea
 
       {/* the call UI — fullscreen takeover while a call is ringing or live,
           floating bar once the user minimizes it (chat while calling) */}
-      {!callMinimized ? <CallTakeover onMinimize={() => setCallMinimized(true)} /> : null}
+      {callPhase !== 'idle' && !callMinimized ? (
+        <CallTakeover onMinimize={() => setCallMinimized(true)} />
+      ) : null}
       {callActive && callMinimized ? <ActiveCallBar onExpand={() => setCallMinimized(false)} /> : null}
 
       <NotificationBanner />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
+      {paletteOpen ? (
+        <CommandPalette open onClose={() => setPaletteOpen(false)} commands={commands} />
+      ) : null}
       <ScreenShield />
       <WalkByGuardLayer />
       <ImageLightboxMount />
       <OfflineBanner />
       <ShortcutsOverlay />
 
-      {cipherScopeEnabled ? (
-        <CipherScope open={scopeOpen} onClose={() => setScopeOpen(false)} />
+      {cipherScopeEnabled && scopeOpen ? (
+        <CipherScope open onClose={() => setScopeOpen(false)} />
       ) : null}
+      {settingsOpen ? (
       <SettingsSheet
-        open={settingsOpen}
+        open
         onClose={() => setSettingsOpen(false)}
         onVerifyUser={(userId) => {
           setSettingsOpen(false)
@@ -349,53 +404,66 @@ function ChatApp({ initialSettingsOpen = false }: { initialSettingsOpen?: boolea
           setSearchOpen(true)
         }}
       />
+      ) : null}
       {myQrOpen ? <ContactQrPanel onClose={() => setMyQrOpen(false)} /> : null}
       {contactScanOpen ? <ContactScanner onClose={() => setContactScanOpen(false)} /> : null}
       {linkScanOpen ? <LinkScanner onClose={() => setLinkScanOpen(false)} /> : null}
       {!linkScanOpen && pairPayload ? (
         <LinkScanner initialPayload={pairPayload} onClose={() => setPairPayload(null)} />
       ) : null}
-      <NewChatModal open={newChatOpen} onClose={() => setNewChatOpen(false)} />
+      {newChatOpen ? <NewChatModal open onClose={() => setNewChatOpen(false)} /> : null}
       {contactAddPayload ? (
         <ContactScanner
           initialPayload={contactAddPayload}
           onClose={() => setContactAddPayload(null)}
         />
       ) : null}
-      <OwnerConsole open={ownerConsoleOpen} onClose={() => setOwnerConsoleOpen(false)} />
-      <VerifyModal
-        open={!!verifyUserIds}
-        userIds={verifyUserIds ?? []}
-        onClose={() => setVerifyUserIds(null)}
-      />
-      <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} initialQuery={searchSeed} />
+      {ownerConsoleOpen ? <OwnerConsole open onClose={() => setOwnerConsoleOpen(false)} /> : null}
+      {verifyUserIds ? (
+        <VerifyModal
+          open
+          userIds={verifyUserIds}
+          onClose={() => setVerifyUserIds(null)}
+        />
+      ) : null}
+      {searchOpen ? (
+        <SearchModal open onClose={() => setSearchOpen(false)} initialQuery={searchSeed} />
+      ) : null}
       <GlyphOverlay />
       <ErToasts />
       <NotificationCenter />
 
-      <SecurityMonitor
-        open={monitorOpen}
-        onClose={() => setMonitorOpen(false)}
-        onOpenKeyShield={openKeyShield}
-      />
-      <KeyShield open={keyShieldOpen} onClose={() => setKeyShieldOpen(false)} onDeleted={handleDeleted} />
+      {monitorOpen ? (
+        <SecurityMonitor
+          open
+          onClose={() => setMonitorOpen(false)}
+          onOpenKeyShield={openKeyShield}
+        />
+      ) : null}
+      {keyShieldOpen ? (
+        <KeyShield open onClose={() => setKeyShieldOpen(false)} onDeleted={handleDeleted} />
+      ) : null}
 
-      <TermsModal
-        open={termsOpen}
-        onClose={() => setTermsOpen(false)}
-        onOpenPrivacyDoc={() => {
-          setTermsOpen(false)
-          setPrivacyOpen(true)
-        }}
-      />
-      <PrivacyModal
-        open={privacyOpen}
-        onClose={() => setPrivacyOpen(false)}
-        onOpenTerms={() => {
-          setPrivacyOpen(false)
-          setTermsOpen(true)
-        }}
-      />
+      {termsOpen ? (
+        <TermsModal
+          open
+          onClose={() => setTermsOpen(false)}
+          onOpenPrivacyDoc={() => {
+            setTermsOpen(false)
+            setPrivacyOpen(true)
+          }}
+        />
+      ) : null}
+      {privacyOpen ? (
+        <PrivacyModal
+          open
+          onClose={() => setPrivacyOpen(false)}
+          onOpenTerms={() => {
+            setPrivacyOpen(false)
+            setTermsOpen(true)
+          }}
+        />
+      ) : null}
     </div>
   )
 }
@@ -582,22 +650,26 @@ function App({ initialSettingsOpen = false }: { initialSettingsOpen?: boolean })
           onOpenTerms={() => setGateTermsOpen(true)}
           onOpenPrivacy={() => setGatePrivacyOpen(true)}
         />
-        <TermsModal
-          open={gateTermsOpen}
-          onClose={() => setGateTermsOpen(false)}
-          onOpenPrivacyDoc={() => {
-            setGateTermsOpen(false)
-            setGatePrivacyOpen(true)
-          }}
-        />
-        <PrivacyModal
-          open={gatePrivacyOpen}
-          onClose={() => setGatePrivacyOpen(false)}
-          onOpenTerms={() => {
-            setGatePrivacyOpen(false)
-            setGateTermsOpen(true)
-          }}
-        />
+        {gateTermsOpen ? (
+          <TermsModal
+            open
+            onClose={() => setGateTermsOpen(false)}
+            onOpenPrivacyDoc={() => {
+              setGateTermsOpen(false)
+              setGatePrivacyOpen(true)
+            }}
+          />
+        ) : null}
+        {gatePrivacyOpen ? (
+          <PrivacyModal
+            open
+            onClose={() => setGatePrivacyOpen(false)}
+            onOpenTerms={() => {
+              setGatePrivacyOpen(false)
+              setGateTermsOpen(true)
+            }}
+          />
+        ) : null}
       </>
     )
   }

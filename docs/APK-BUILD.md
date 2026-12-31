@@ -2,21 +2,21 @@
 
 Three build paths exist:
 
-- **Hybrid v3 (full app, current)** — `download/UCXPMESSENGER-APK-V3.apk`,
-  version `3.0.0` build `301`, built with `bash scripts/full-apk-build.sh`.
+- **Hybrid v4 (full app, current)** — `download/UCXPMESSENGER-APK-V4.apk`,
+  version `4.0.0` build `401`, built with `bash scripts/full-apk-build.sh`.
   It combines the Blood Native launcher (`UCXP Messenger`) with the original
   web engine launcher (`UCXP Full`) for E2EE, calls, camera/mic and
   notifications. The website's conversation list engine is Blood WASM and the
-  site uses the Nothing OS dot-matrix theme. See `docs/HYBRID-V3.md`.
-- **Blood Native v3 (pure Blood, no WebView)** —
-  `download/UCXPMESSENGER-Blood-Native.apk` (version `3.0.0`, build `300`),
+  site uses the Nothing OS dot-matrix theme. See `docs/HYBRID-V4.md`.
+- **Blood Native v4 (pure Blood, no WebView)** —
+  `download/UCXPMESSENGER-Blood-Native.apk` (version `4.0.0`, build `400`),
   built from `blood/src/*.blood` with Blood `0.0.28` and Blood Native Plasma.
   Build with `bash scripts/blood-apk-build.sh`; audit with
   `python3 scripts/blood-audit.py` (40/40 pass). It covers sign-in/TOTP,
   Keystore session, conversation directory with search, session revocation,
   a camera QR scanner, and 20 new pure Blood helper modules. It does **not**
   read or send E2EE messages, calls, realtime events, or push. See
-  `blood/README.md` and `docs/BLOOD-NATIVE-V2.md`.
+  `blood/README.md` and `docs/HYBRID-V4.md`.
 - **Blood Native v2 (previous)** — `download/UCXPMESSENGER-APK-V2.apk`,
   version `2.0.0`. Superseded by v3.
 - **Capacitor WebView wrapper** — full E2EE chat, WebRTC camera/mic calls,

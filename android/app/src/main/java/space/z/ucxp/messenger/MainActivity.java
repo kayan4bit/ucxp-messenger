@@ -1,18 +1,16 @@
 package space.z.ucxp.messenger;
 
 import android.Manifest;
-import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
+import android.view.View;
 import android.view.WindowManager;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 
 import androidx.activity.EdgeToEdge;
 import androidx.core.app.ActivityCompat;
-import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
@@ -47,14 +45,11 @@ public class MainActivity extends BridgeActivity {
         //    paths make it explicit and cover API 26 via legacy window flags.
         lockScreenCallUi(true);
 
-        // 2. WebRTC-capable WebView settings. super.onCreate() → load() →
-        //    bridge.create() already ran, so the bridge + webview are live.
+        // 2. WebRTC-capable + fast WebView settings. super.onCreate() → load()
+        //    → bridge.create() already ran, so the bridge + webview are live.
         try {
             if (this.bridge != null && this.bridge.getWebView() != null) {
-                this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
-                this.bridge.getWebView().getSettings().setDomStorageEnabled(true);
-                this.bridge.getWebView().getSettings().setDatabaseEnabled(true);
-                this.bridge.getWebView().getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
+                applyWebViewPerformance(this.bridge.getWebView());
             }
         } catch (Exception ignore) {
             // defensive: never block app start on the bridge
@@ -71,30 +66,38 @@ public class MainActivity extends BridgeActivity {
             // defensive: never block app start on the bridge
         }
 
-        // 4. Runtime permissions (camera, mic, notifications).
+        // 4. Runtime permissions. Camera and microphone are requested by
+        //    Capacitor's WebChromeClient at the moment the page first calls
+        //    getUserMedia, so app start only asks for notifications.
         requestUcxpPermissions();
-
-        // 5. Android 14+: the full-screen-intent grant is off by default for
-        //    non-dialer apps. Ask once at start — NOT when a call arrives
-        //    (opening Settings then would hide the incoming call screen).
-        ensureFullScreenCallPermission();
     }
 
-    private void ensureFullScreenCallPermission() {
-        try {
-            if (Build.VERSION.SDK_INT >= 34
-                    && !NotificationManagerCompat.from(this).canUseFullScreenIntent()) {
-                SharedPreferences prefs = getSharedPreferences("ucxp_prefs", MODE_PRIVATE);
-                if (!prefs.getBoolean("fsi_asked", false)) {
-                    prefs.edit().putBoolean("fsi_asked", true).apply();
-                    startActivity(new Intent(
-                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                            Uri.parse("package:" + getPackageName())));
-                }
-            }
-        } catch (Exception ignore) {
-            // ROM without the settings page — heads-up notification still works
+    /**
+     * WebView tuning for fast, stable mobile rendering.
+     *
+     * - LOAD_DEFAULT keeps the HTTP cache active across launches.
+     * - Zoom controls are off (the app ships its own responsive layout).
+     * - IMPORTANT renderer priority keeps the UI process from being
+     *   throttled while the user interacts with the messenger.
+     * - A hardware layer keeps scrolling and animations on the GPU.
+     */
+    private void applyWebViewPerformance(WebView webView) {
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         }
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
     }
 
     /** Draw the call screen over the keyguard and wake the display. */
@@ -131,30 +134,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void requestUcxpPermissions() {
-        String[] wanted = new String[]{
-                Manifest.permission.CAMERA,
-                Manifest.permission.RECORD_AUDIO,
-        };
-        if (Build.VERSION.SDK_INT >= 33) {
-            wanted = new String[]{
-                    Manifest.permission.CAMERA,
-                    Manifest.permission.RECORD_AUDIO,
-                    Manifest.permission.POST_NOTIFICATIONS,
-            };
-        }
-        boolean need = false;
-        for (String p : wanted) {
-            if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) {
-                need = true;
-                break;
-            }
-        }
-        if (need) {
-            try {
-                ActivityCompat.requestPermissions(this, wanted, RC_UCXP_PERMS);
-            } catch (Exception ignore) {
-                // best-effort
-            }
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) return;
+        try {
+            ActivityCompat.requestPermissions(
+                    this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, RC_UCXP_PERMS);
+        } catch (Exception ignore) {
+            // best-effort
         }
     }
 }

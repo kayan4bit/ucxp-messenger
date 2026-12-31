@@ -175,9 +175,9 @@ public class UcxpCallBridge {
     public void incomingCall(String displayName, String kind) {
         try {
             ensureChannels(activity);
-            // Full-screen-intent permission is requested at app start (see
-            // MainActivity) — never during a call, which would hide the
-            // incoming call screen behind a settings page.
+            // Android 14+ may show this as a heads-up notification until the
+            // user allows full-screen intents in system settings. We never
+            // open Settings during ringing — that would hide the call screen.
 
             Intent open = new Intent(activity, MainActivity.class);
             open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
