@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run 40 audit checks against the Blood Native v4 app and its signed APK.
+"""Run 40 audit checks against the Blood Native v6 app and its signed APK.
 
 Usage: python3 scripts/blood-audit.py
 Run scripts/blood-apk-build.sh first so the APK and tests are current.
@@ -265,7 +265,7 @@ def c23_plasma_profile():
     perms = PLASMA.get("permissions", {})
     ok = (
         isinstance(perms, dict) and set(perms) == {"camera"} and isinstance(perms.get("camera"), str)
-        and bool(perms["camera"].strip()) and PLASMA.get("version") == "4.0.0" and PLASMA.get("build") == 400
+        and bool(perms["camera"].strip()) and PLASMA.get("version") == "6.0.0" and PLASMA.get("build") == 600
     )
     return ok, f"version={PLASMA.get('version')} build={PLASMA.get('build')} permissions={sorted(perms)}"
 
@@ -296,7 +296,7 @@ def c27_package_id():
 
 
 def c28_version():
-    return PKG_VERSION == "4.0.0" and PKG_CODE == 400 and PKG_CODE > 201, f"versionName={PKG_VERSION} versionCode={PKG_CODE}"
+    return PKG_VERSION == "6.0.0" and PKG_CODE == 600 and PKG_CODE > 400, f"versionName={PKG_VERSION} versionCode={PKG_CODE}"
 
 
 def c29_label_icon():
@@ -401,12 +401,12 @@ CHECKS = [
     ("Stored token validated and wiped when bad", c20_token_validation),
     ("TOTP failure returns to sign in", c21_totp_failure),
     ("QR links restricted to UCXP origin", c22_qr_link_bound),
-    ("plasma.json: camera purpose, v4.0.0, build 400", c23_plasma_profile),
+    ("plasma.json: camera purpose, v6.0.0, build 600", c23_plasma_profile),
     ("plasma.name is ucxpmessenger", c24_plasma_name),
     ("Launcher icon resources exist", c25_icon_assets),
     ("APK exists and is under 1 MiB", c26_apk_size),
     ("APK package id is space.z.ucxp.messenger", c27_package_id),
-    ("APK versionName 4.0.0, versionCode 400", c28_version),
+    ("APK versionName 6.0.0, versionCode 600", c28_version),
     ("APK label and launcher icon are set", c29_label_icon),
     ("APK permissions are INTERNET, NETWORK_STATE, CAMERA", c30_permissions),
     ("Manifest disables backups", c31_no_backup),

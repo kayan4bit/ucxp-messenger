@@ -118,12 +118,42 @@ pub fn select(records: [u8], query: [u8], mode: u32, mut out: [u8]) -> u32 {
     count
 }
 
+// Search records: repeated until the end of `records`:
+//   u32 text_len, text bytes (already lowercased UTF-8).
+// Output: up to out.len() / 4 matching record indexes, each as u32, in input
+// order. An empty query matches nothing. Broken input stops safely.
+priv fn find(records: [u8], query: [u8], mut out: [u8]) -> u32 {
+    let total = records.len().to_u32()
+    if query.len().to_u32() == 0 { return 0 }
+    let cap = out.len().to_u32() / 4
+    let count: u32 = 0
+    let at: u32 = 0
+    let idx: u32 = 0
+    while at + 4 <= total {
+        let len = rd32(records, at)
+        at += 4
+        if len > total - at { return count }
+        if count < cap && has_bytes(records, at, len, query) {
+            put32(mut out, count * 4, idx)
+            count += 1
+        }
+        at += len
+        idx += 1
+    }
+    count
+}
+
 @export("ucxp_filter")
 pub fn ucxp_filter(records: [u8], query: [u8], mode: u32, mut out: [u8]) -> u32 {
     select(records, query, mode, mut out)
 }
 
+@export("ucxp_search")
+pub fn ucxp_search(records: [u8], query: [u8], mut out: [u8]) -> u32 {
+    find(records, query, mut out)
+}
+
 @export("ucxp_version")
 pub fn ucxp_version() -> u32 {
-    3
+    4
 }

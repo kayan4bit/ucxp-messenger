@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# blood-apk-build.sh — build, release-sign and package the Blood Native v4 APK.
+# blood-apk-build.sh — build, release-sign and package the Blood Native v6 APK.
 #
 # App code lives in blood/src/*.blood. This script only drives the public
 # Blood Native Plasma toolchain and our own release keystore:
@@ -8,8 +8,10 @@
 #   3. Android SDK 36 / build-tools 36.0.0 / NDK 27.1.12297006 -> .android-sdk (gitignored)
 #   4. Release keystore -> ucxp-release.keystore + android/keystore.properties (gitignored)
 #
-# Output: download/UCXPMESSENGER-Blood-Native.apk (pure-Blood v4, build 400)
-#         download/UCXPMESSENGER-APK-V4.apk is the hybrid v4 built on top of it.
+# Output: download/UCXPMESSENGER-Blood-Native.apk (pure-Blood v6, build 600)
+#         download/UCXPMESSENGER-APK-V6.apk is the hybrid v6 built on top of it.
+# Built with the Blood Native compact profile (full LTO, R8, stripped native
+# libraries) for the smallest APK.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,7 +19,7 @@ cd "$ROOT"
 
 BLOOD_VERSION="0.0.28"
 UPSTREAM_URL="https://github.com/erkamyaman/blood-native.git"
-UPSTREAM_REV="7a3a2e93d87ebdb7ffcd66c601866597b0e2fa0e"
+UPSTREAM_REV="01ffab73441025663b8a2c9824f96c3660292f45"
 UPSTREAM="$ROOT/.blood-native-upstream"
 BLOOD_HOME="$ROOT/.blood-home"
 BUILD_TOOLS_VERSION="36.0.0"
@@ -68,7 +70,8 @@ fi
 if [ "$(git -C "$UPSTREAM" rev-parse HEAD 2>/dev/null || true)" != "$UPSTREAM_REV" ]; then
   git -C "$UPSTREAM" fetch --depth 1 origin "$UPSTREAM_REV" >/dev/null 2>&1 || true
   if git -C "$UPSTREAM" rev-parse --verify -q "$UPSTREAM_REV^{commit}" >/dev/null 2>&1; then
-    git -C "$UPSTREAM" checkout -q "$UPSTREAM_REV"
+    # -f discards the build script's own patches from earlier builds.
+    git -C "$UPSTREAM" checkout -q -f "$UPSTREAM_REV"
   else
     echo "[blood-apk] warning: pinned commit $UPSTREAM_REV not fetched; using $(git -C "$UPSTREAM" rev-parse --short HEAD)" >&2
   fi
@@ -129,15 +132,15 @@ PATCH_RUNSH
   || die "Release keystore or android/keystore.properties is missing. Restore them before building."
 
 # ── Build (Blood -> arm64 .so -> APK) ────────────────────────
-echo "[blood-apk] building Blood Native app from blood/src/*.blood..."
-(cd "$UPSTREAM" && bash standalone/build android "$ROOT/blood")
+echo "[blood-apk] building Blood Native app from blood/src/*.blood (compact profile)..."
+(cd "$UPSTREAM" && PLASMA_COMPACT=1 bash standalone/build android "$ROOT/blood")
 
 RAW="$UPSTREAM/.build/android/unsigned.apk"
 [ -f "$RAW" ] || die "Expected build output at $RAW"
 
 # ── Align + release-sign + name ──────────────────────────────
 mkdir -p "$ROOT/.build/blood" "$ROOT/download"
-ALIGNED="$ROOT/.build/blood/UCXPMESSENGER-APK-V4-aligned.apk"
+ALIGNED="$ROOT/.build/blood/UCXPMESSENGER-APK-V6-aligned.apk"
 "$TOOLS/zipalign" -f -p 4 "$RAW" "$ALIGNED"
 
 KS_PASS="$(sed -n 's/^storePassword=//p' "$ROOT/android/keystore.properties")"

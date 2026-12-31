@@ -22,6 +22,11 @@ priv fn bytes_of(s: str) -> Vec<u8> {
     v
 }
 
+priv fn add_text(mut v: Vec<u8>, text: str) {
+    push32(mut v, text.len().to_u32())
+    for i in 0..text.len() { v.push(text.byte(i)) }
+}
+
 test "pinned chats sort before newer chats and ties keep input order" {
     let recs: Vec<u8> = []
     add(mut recs, "grace", 0, 2, 1000)
@@ -72,6 +77,42 @@ test "search matches lowercase names and combines with filters" {
     assert select(recs, bytes_of("a"), 1, mut out) == 1
     assert rd32(out, 0) == 0
     assert select(recs, bytes_of("zebra"), 0, mut out) == 0
+}
+
+test "search finds every record that contains the query in input order" {
+    let recs: Vec<u8> = []
+    add_text(mut recs, "hello world")
+    add_text(mut recs, "meet me at cafe")
+    add_text(mut recs, "another hello")
+    add_text(mut recs, "")
+    let out: Vec<u8> = []
+    for _ in 0..16 { out.push(0) }
+    assert find(recs, bytes_of("hello"), mut out) == 2
+    assert rd32(out, 0) == 0
+    assert rd32(out, 4) == 2
+    assert find(recs, bytes_of("cafe"), mut out) == 1
+    assert rd32(out, 0) == 1
+    assert find(recs, bytes_of("a"), mut out) == 2
+    assert rd32(out, 0) == 1
+    assert rd32(out, 4) == 2
+    assert find(recs, bytes_of("zzz"), mut out) == 0
+    assert find(recs, bytes_of(""), mut out) == 0
+}
+
+test "search handles a small output buffer and broken input safely" {
+    let recs: Vec<u8> = []
+    add_text(mut recs, "hello one")
+    add_text(mut recs, "hello two")
+    let tiny: Vec<u8> = [0, 0, 0, 0]
+    assert find(recs, bytes_of("hello"), mut tiny) == 1
+    assert rd32(tiny, 0) == 0
+    let broken: Vec<u8> = [20, 0, 0, 0, 104, 105]
+    let out: Vec<u8> = []
+    for _ in 0..8 { out.push(0) }
+    assert find(broken, bytes_of("hi"), mut out) == 0
+    let empty: Vec<u8> = []
+    let none: Vec<u8> = []
+    assert find(empty, bytes_of("hi"), mut none) == 0
 }
 
 test "small output buffers and broken input never trap" {

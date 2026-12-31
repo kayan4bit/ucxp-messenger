@@ -18,10 +18,13 @@
             android:name="plasma.modules"
             android:value="enabled,ExpoCamera" />
 
+        <!-- Full encrypted UCXP Messenger (the website in its Nothing OS
+             design, with real E2EE send/receive, calls and notifications).
+             This is the primary UCXP Messenger launcher. -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
-            android:label="@string/title_activity_main"
+            android:label="@string/app_name"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true"
@@ -44,11 +47,12 @@
 
         </activity>
 
-        <!-- Blood Native app (pure Blood logic on the Plasma host).
-             This is the primary UCXP Messenger launcher. -->
+        <!-- Blood Native app (pure Blood logic on the Plasma host):
+             directory, QR scanner, sessions and message activity.
+             Secondary launcher, shown as UCXP Blood. -->
         <activity
             android:name="dev.bloodnative.tour.MainActivity"
-            android:label="UCXP Messenger"
+            android:label="UCXP Blood"
             android:icon="@mipmap/ic_launcher_blood"
             android:roundIcon="@mipmap/ic_launcher_blood"
             android:theme="@android:style/Theme.Material.NoActionBar"

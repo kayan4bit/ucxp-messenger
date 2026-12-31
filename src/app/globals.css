@@ -7746,3 +7746,45 @@ textarea.lg-input:focus {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── in-chat search bar (Blood WebAssembly search) ─────────── */
+.ucxp-findbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--card-strong);
+  background: var(--card);
+}
+.ucxp-findbar > svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.ucxp-findbar input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 13px;
+  color: var(--ink);
+}
+.ucxp-findbar input::placeholder {
+  color: var(--faint);
+}
+.ucxp-find-count {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ucxp-findbar .ucxp-iconbtn-sm:disabled {
+  opacity: 0.35;
+}
+.ucxp-msg.is-search-hit {
+  box-shadow: 0 0 0 2px var(--blue);
+  border-radius: 18px;
+}

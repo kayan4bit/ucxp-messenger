@@ -1216,7 +1216,7 @@ priv fn account_tab(s: State, mut v: native.View<Msg>, look: Look) {
         }
         v.button("open_web", "Open UCXP full messenger", .OpenWeb, quiet_button(look))
         v.button("signout", "Sign out", .SignOut, danger_button(look))
-        v.text("version", "UCXP Messenger v4.0.0 · Blood Native Plasma · Blood 0.0.28", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint, text_align: .Center })
+        v.text("version", "UCXP Messenger v6.0.0 · Blood Native Plasma · Blood 0.0.28", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint, text_align: .Center })
     }
 }
 

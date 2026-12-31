@@ -19,6 +19,7 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Dices,
@@ -26,6 +27,7 @@ import {
   Forward,
   History,
   Reply,
+  Search,
   File as FileIcon,
   ImageIcon,
   Lock,
@@ -53,6 +55,11 @@ import { renderMessageText } from '@/lib/markdown-lite'
 import { useI18n } from '@/lib/i18n'
 import type { MessageDTO } from '@/lib/contracts'
 import { useCall } from '@/lib/calls'
+import {
+  loadBloodListEngine,
+  searchIndexes,
+  type BloodListEngine,
+} from '@/lib/blood-list'
 import { Avatar, GroupAvatar } from '../chrome'
 
 const VOICE_MAX_MS = 120_000
@@ -1276,6 +1283,31 @@ export default function ChatPane({
     [scheduledAll, activeId],
   )
 
+  // ── IN-CHAT SEARCH (Blood WebAssembly) ── finds matching decrypted
+  // messages by text inside this chat. The Blood module only sees text that
+  // is already decrypted in this tab, and the same rules run in TypeScript
+  // when WebAssembly is unavailable.
+  const [searchOpen, setSearchOpen] = React.useState(false)
+  const [searchQ, setSearchQ] = React.useState('')
+  const [searchIdx, setSearchIdx] = React.useState(0)
+  const [searchHitId, setSearchHitId] = React.useState<string | null>(null)
+  const [bloodEngine, setBloodEngine] = React.useState<BloodListEngine | null>(null)
+  React.useEffect(() => {
+    let alive = true
+    loadBloodListEngine().then((engine) => {
+      if (alive && engine) setBloodEngine(engine)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  React.useEffect(() => {
+    setSearchOpen(false)
+    setSearchQ('')
+    setSearchIdx(0)
+    setSearchHitId(null)
+  }, [activeId])
+
   const [replyTo, setReplyTo] = React.useState<{ id: string; name: string; preview: string } | null>(null)
   // ── EDIT-IN-PLACE state — the composer doubles as the editor (↑ on an
   // empty composer edits your last sent text; pencil action edits any
@@ -1343,6 +1375,38 @@ export default function ChatPane({
   const visibleMessages = messages.filter(
     (m) => m.kind !== 'REACTION' && m.kind !== 'VOTE' && m.kind !== 'SIGNAL',
   )
+
+  // Search only visible messages that have decrypted text. Blood returns the
+  // matching indexes in message order; the counter walks the same list.
+  const searchHits = React.useMemo(() => {
+    const q = searchQ.trim()
+    if (!searchOpen || !q || !thread) return []
+    const eligible = visibleMessages.filter((m) => {
+      const pt = thread.plaintext[m.id]
+      return typeof pt === 'string' && pt.length > 0
+    })
+    const texts = eligible.map((m) => thread.plaintext[m.id] as string)
+    let indexes: number[]
+    if (bloodEngine) {
+      try {
+        indexes = bloodEngine.search(texts, q)
+      } catch {
+        indexes = searchIndexes(texts, q)
+      }
+    } else {
+      indexes = searchIndexes(texts, q)
+    }
+    return indexes.map((i) => eligible[i]?.id).filter((id): id is string => Boolean(id))
+  }, [searchOpen, searchQ, thread, visibleMessages, bloodEngine])
+
+  const jumpToHit = (idx: number) => {
+    if (searchHits.length === 0) return
+    const i = ((idx % searchHits.length) + searchHits.length) % searchHits.length
+    setSearchIdx(i)
+    const id = searchHits[i]
+    setSearchHitId(id)
+    document.getElementById(`ucxp-msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
 
   // reaction envelopes → targetId → emoji list
   const reactionMap = React.useMemo(() => {
@@ -1543,6 +1607,21 @@ export default function ChatPane({
           <button
             type="button"
             className="ucxp-iconbtn"
+            onClick={() => {
+              setSearchOpen((v) => !v)
+              setSearchQ('')
+              setSearchIdx(0)
+              setSearchHitId(null)
+            }}
+            aria-label={t('search.open')}
+            aria-expanded={searchOpen}
+            title={t('search.open')}
+          >
+            <Search strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="ucxp-iconbtn"
             onClick={() => void startCall(activeId, 'audio')}
             aria-label={t('shell.startAudio')}
             title={t('shell.startAudio')}
@@ -1568,6 +1647,75 @@ export default function ChatPane({
           </button>
         </div>
       </div>
+
+      {/* IN-CHAT SEARCH bar — Blood WebAssembly search over decrypted text */}
+      {searchOpen ? (
+        <div className="ucxp-findbar">
+          <Search strokeWidth={2.1} aria-hidden />
+          <input
+            autoFocus
+            value={searchQ}
+            onChange={(e) => {
+              setSearchQ(e.target.value)
+              setSearchIdx(0)
+              setSearchHitId(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                jumpToHit(searchHitId === null ? searchIdx : searchIdx + (e.shiftKey ? -1 : 1))
+              }
+              if (e.key === 'Escape') {
+                setSearchOpen(false)
+                setSearchQ('')
+                setSearchHitId(null)
+              }
+            }}
+            placeholder={t('search.placeholder')}
+            aria-label={t('search.placeholder')}
+            spellCheck={false}
+          />
+          {searchQ.trim() ? (
+            <>
+              <span className="ucxp-find-count" role="status">
+                {searchHits.length === 0 ? t('search.noHits') : `${searchIdx + 1}/${searchHits.length}`}
+              </span>
+              <button
+                type="button"
+                className="ucxp-iconbtn-sm"
+                onClick={() => jumpToHit(searchIdx - 1)}
+                disabled={searchHits.length === 0}
+                title={t('search.prev')}
+                aria-label={t('search.prev')}
+              >
+                <ChevronUp strokeWidth={2.2} />
+              </button>
+              <button
+                type="button"
+                className="ucxp-iconbtn-sm"
+                onClick={() => jumpToHit(searchIdx + 1)}
+                disabled={searchHits.length === 0}
+                title={t('search.next')}
+                aria-label={t('search.next')}
+              >
+                <ChevronDown strokeWidth={2.2} />
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            className="ucxp-iconbtn-sm"
+            onClick={() => {
+              setSearchOpen(false)
+              setSearchQ('')
+              setSearchHitId(null)
+            }}
+            title={t('search.close')}
+            aria-label={t('search.close')}
+          >
+            <X strokeWidth={2.2} />
+          </button>
+        </div>
+      ) : null}
 
       {/* SEND LATER strip — pending scheduled sends for THIS chat (tap to
           manage: cancel, send now, or see every queued send across chats). */}
@@ -1742,10 +1890,13 @@ export default function ChatPane({
                 <span className="ucxp-syspill">{pt ?? t('bubble.systemEvent')}</span>
               ) : (
                 <div
+                  id={`ucxp-msg-${m.id}`}
                   data-fresh={new Date(m.createdAt).getTime() > mountedAt || undefined}
                   className={`ucxp-msg ${mine ? 'out' : 'in'}${streakFirst ? ' is-streak-first' : ''}${
                     streakLast ? ' is-streak-end' : ''
-                  }${i === visibleMessages.length - 1 ? ' is-last' : ''}`}
+                  }${i === visibleMessages.length - 1 ? ' is-last' : ''}${
+                    searchHitId === m.id ? ' is-search-hit' : ''
+                  }`}
                   onDoubleClick={() => {
                     // DOUBLE-CLICK → REPLY (WhatsApp muscle memory). The
                     // hover action stays for single-pointer/touch users.

@@ -29,7 +29,11 @@ export interface BloodListEngine {
   readonly kind: 'blood-wasm'
   readonly version: number
   filter(records: BloodListRecord[], query: string, mode: BloodListMode): number[]
+  /** Indexes of texts that contain the query (case-insensitive substring). */
+  search(texts: string[], query: string): number[]
 }
+
+export const BLOOD_ENGINE_VERSION = 4
 
 interface BloodExports {
   memory: WebAssembly.Memory
@@ -41,6 +45,14 @@ interface BloodExports {
     queryPtr: number,
     queryLen: number,
     mode: number,
+    outPtr: number,
+    outLen: number,
+  ) => number
+  ucxp_search?: (
+    recordsPtr: number,
+    recordsLen: number,
+    queryPtr: number,
+    queryLen: number,
     outPtr: number,
     outLen: number,
   ) => number
@@ -92,6 +104,20 @@ export function filterListIndexes(
   return matches
 }
 
+/**
+ * Reference text search with the same rules as the Blood module.
+ * Used for SSR, as a fallback, and in the equality test.
+ */
+export function searchIndexes(texts: readonly string[], query: string): number[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return []
+  const out: number[] = []
+  for (let i = 0; i < texts.length; i++) {
+    if (texts[i].toLowerCase().includes(q)) out.push(i)
+  }
+  return out
+}
+
 /** Build records for the Blood engine from plain list data. */
 export function toBloodListRecords(
   rows: Array<{
@@ -128,7 +154,8 @@ export function createBloodListEngine(instance: WebAssembly.Instance): BloodList
     !(e.memory instanceof WebAssembly.Memory) ||
     typeof e.blood_alloc !== 'function' ||
     typeof e.blood_free !== 'function' ||
-    typeof e.ucxp_filter !== 'function'
+    typeof e.ucxp_filter !== 'function' ||
+    typeof e.ucxp_search !== 'function'
   ) {
     return null
   }
@@ -197,6 +224,48 @@ export function createBloodListEngine(instance: WebAssembly.Instance): BloodList
         e.blood_free!(outPtr, outLen)
       }
     },
+    search(texts, query) {
+      const q = encoder.encode(query.trim().toLowerCase())
+      if (texts.length === 0 || q.length === 0) return []
+      const encoded: Uint8Array[] = []
+      let recordsLen = 0
+      for (const text of texts) {
+        const bytes = encoder.encode(text.toLowerCase())
+        const rec = new Uint8Array(4 + bytes.length)
+        new DataView(rec.buffer).setUint32(0, bytes.length, true)
+        rec.set(bytes, 4)
+        encoded.push(rec)
+        recordsLen += rec.length
+      }
+      const outLen = Math.max(4, texts.length * 4)
+      const recPtr = e.blood_alloc!(recordsLen, 8) >>> 0
+      const qPtr = e.blood_alloc!(q.length, 8) >>> 0
+      const outPtr = e.blood_alloc!(outLen, 8) >>> 0
+      if (!recPtr || !qPtr || !outPtr) {
+        if (recPtr) e.blood_free!(recPtr, recordsLen)
+        if (qPtr) e.blood_free!(qPtr, q.length)
+        if (outPtr) e.blood_free!(outPtr, outLen)
+        throw new Error('Blood search engine could not allocate memory')
+      }
+      try {
+        // One view after all allocations: memory.grow above may detach old views.
+        const heap = new Uint8Array(e.memory.buffer)
+        let at = recPtr
+        for (const rec of encoded) {
+          heap.set(rec, at)
+          at += rec.length
+        }
+        heap.set(q, qPtr)
+        const count = e.ucxp_search!(recPtr, recordsLen, qPtr, q.length, outPtr, outLen)
+        const found = Math.min(count >>> 0, texts.length)
+        const words = new Uint32Array(e.memory.buffer, outPtr, found)
+        return Array.from(words)
+      } finally {
+        e.blood_free!(recPtr, recordsLen)
+        e.blood_free!(qPtr, q.length)
+        e.blood_free!(outPtr, outLen)
+      }
+    },
   }
 }
 
@@ -215,7 +284,7 @@ export function loadBloodListEngine(url = '/blood/ucxp-list.wasm'): Promise<Bloo
         const bytes = await res.arrayBuffer()
         const { instance } = await WebAssembly.instantiate(bytes, {})
         const engine = createBloodListEngine(instance)
-        if (!engine || engine.version !== 3) return null
+        if (!engine || engine.version !== BLOOD_ENGINE_VERSION) return null
         return engine
       } catch {
         enginePromise = null

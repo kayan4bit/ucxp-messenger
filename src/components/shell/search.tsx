@@ -12,6 +12,11 @@ import * as React from 'react'
 import { Search, SearchX } from 'lucide-react'
 import { useErkama } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
+import {
+  loadBloodListEngine,
+  searchIndexes,
+  type BloodListEngine,
+} from '@/lib/blood-list'
 import { Avatar, TileAvatar } from './chrome'
 
 interface Hit {
@@ -38,6 +43,18 @@ export default function SearchModal({
   const threads = useErkama((s) => s.threads)
   const me = useErkama((s) => s.me)
   const openConversation = useErkama((s) => s.openConversation)
+  // Message text search runs in Blood WebAssembly (public/blood/ucxp-list.wasm)
+  // with the same rules in TypeScript as a fallback.
+  const [bloodEngine, setBloodEngine] = React.useState<BloodListEngine | null>(null)
+  React.useEffect(() => {
+    let alive = true
+    loadBloodListEngine().then((engine) => {
+      if (alive && engine) setBloodEngine(engine)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const [q, setQ] = React.useState(initialQuery)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
@@ -87,30 +104,43 @@ export default function SearchModal({
       }
       const thread = threads[conv.id]
       if (!thread) continue
-      for (const m of thread.messages) {
+      const eligible = thread.messages.filter((m) => {
         const pt = thread.plaintext[m.id]
-        if (typeof pt !== 'string' || !pt) continue
-        if (pt.toLowerCase().includes(query)) {
-          out.push({
-            convId: conv.id,
-            convName,
-            isDirect: conv.type === 'DIRECT',
-            other: other
-              ? { displayName: other.displayName, avatar: other.avatar, accent: other.accent }
-              : null,
-            msgId: m.id,
-            text: pt.slice(0, 140),
-            createdAt: m.createdAt,
-          })
-          if (out.length > 40) break
+        return typeof pt === 'string' && pt.length > 0
+      })
+      const texts = eligible.map((m) => thread.plaintext[m.id] as string)
+      let indexes: number[]
+      if (bloodEngine) {
+        try {
+          indexes = bloodEngine.search(texts, query)
+        } catch {
+          indexes = searchIndexes(texts, query)
         }
+      } else {
+        indexes = searchIndexes(texts, query)
+      }
+      for (const idx of indexes) {
+        const m = eligible[idx]
+        const pt = thread.plaintext[m.id] as string
+        out.push({
+          convId: conv.id,
+          convName,
+          isDirect: conv.type === 'DIRECT',
+          other: other
+            ? { displayName: other.displayName, avatar: other.avatar, accent: other.accent }
+            : null,
+          msgId: m.id,
+          text: pt.slice(0, 140),
+          createdAt: m.createdAt,
+        })
+        if (out.length > 40) break
       }
       if (out.length > 40) break
     }
     return out.sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     )
-  }, [q, conversations, threads, me?.id, t])
+  }, [q, conversations, threads, me?.id, t, bloodEngine])
 
   if (!open) return null
 

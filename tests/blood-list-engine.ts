@@ -6,8 +6,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  BLOOD_ENGINE_VERSION,
   createBloodListEngine,
   filterListIndexes,
+  searchIndexes,
   toBloodListRecords,
   type BloodListMode,
   type BloodListRecord,
@@ -19,12 +21,12 @@ async function main() {
   const bytes = fs.readFileSync(file)
   const { instance } = await WebAssembly.instantiate(bytes, {})
   const raw = instance.exports as unknown as { ucxp_version?: () => number }
-  assert.equal(raw.ucxp_version?.(), 3, 'Blood module version must be 3')
+  assert.equal(raw.ucxp_version?.(), BLOOD_ENGINE_VERSION, 'Blood module version must match')
 
   const engine = createBloodListEngine(instance)
-  assert.ok(engine, 'Blood module must expose memory, allocator and filter')
+  assert.ok(engine, 'Blood module must expose memory, allocator, filter and search')
   assert.equal(engine.kind, 'blood-wasm')
-  assert.equal(engine.version, 3)
+  assert.equal(engine.version, BLOOD_ENGINE_VERSION)
 
   const convs = [
     { id: 'c1', title: 'Grace', isGroup: false, unread: 2, updatedAt: '2026-12-30T19:00:00.000Z' },
@@ -80,6 +82,27 @@ async function main() {
 
   // Empty input never calls into WASM for memory it does not need.
   assert.deepEqual(engine.filter([], '', 0), [])
+
+  // ── message text search ────────────────────────────────────
+  const texts = [
+    'Meet me at the Café Équipe at 19:00',
+    'the launch room is ready',
+    '',
+    'HELLO from Grace',
+    'nothing here',
+    'Café again',
+  ]
+  const searchQueries = ['', '   ', 'hello', 'CAFÉ', 'é', 'room', 'zzz', 'Grace', 'the']
+  for (const q of searchQueries) {
+    assert.deepEqual(engine.search(texts, q), searchIndexes(texts, q), `search q=${JSON.stringify(q)}`)
+    checks++
+  }
+  const manyTexts = many.map((c, i) => `${c.title} message ${i} ${i % 5 === 0 ? 'urgent' : 'normal'}`)
+  for (const q of ['room', 'urgent', 'message 119', 'nothing']) {
+    assert.deepEqual(engine.search(manyTexts, q), searchIndexes(manyTexts, q), `many search q=${q}`)
+    checks++
+  }
+  assert.deepEqual(engine.search([], 'hello'), [])
 
   console.log(`blood-list-engine: ok (${checks} comparisons, Blood WASM v${engine.version})`)
 }
