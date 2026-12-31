@@ -45,6 +45,7 @@ jobs:
           sha256sum "$apk"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "${assets[@]}" --clobber
+            gh release edit "$tag" --notes-file release/v4.0.0/RELEASE_NOTES.md
           else
             gh release create "$tag" "${assets[@]}" \
               --target "$GITHUB_SHA" \
