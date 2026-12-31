@@ -1,12 +1,18 @@
 // Verify EVERY Blood component in the catalog with the real Blood
 // compiler (blood-web/node — same compiler the browser runs, 0.0.26).
 // Gates the gallery: a component that does not compile or fails a
-// test must not ship.
+// test must not ship. Also emits src/lib/blood/verified.json — the
+// CI manifest the forge ships so cards render their verdict
+// instantly WITHOUT downloading the 17.6 MB in-browser compiler
+// (the VERIFY ALL button remains for on-device proof).
 import { openCompiler } from 'blood-web/node'
 import { CORE_COMPONENTS } from '../src/lib/blood/core.ts'
 import { LAYOUT_COMPONENTS } from '../src/lib/blood/layout.ts'
 import { DATA_COMPONENTS } from '../src/lib/blood/data.ts'
 import { CONTROL_COMPONENTS } from '../src/lib/blood/controls.ts'
+import { NAV_COMPONENTS } from '../src/lib/blood/nav.ts'
+import { FEEDBACK_COMPONENTS } from '../src/lib/blood/feedback.ts'
+import { OVERLAY_COMPONENTS } from '../src/lib/blood/overlay.ts'
 import { UCXP_COMPONENTS } from '../src/lib/blood/ucxp.ts'
 
 const ALL = [
@@ -14,6 +20,9 @@ const ALL = [
   ...LAYOUT_COMPONENTS,
   ...DATA_COMPONENTS,
   ...CONTROL_COMPONENTS,
+  ...NAV_COMPONENTS,
+  ...FEEDBACK_COMPONENTS,
+  ...OVERLAY_COMPONENTS,
   ...UCXP_COMPONENTS,
 ]
 
@@ -24,7 +33,7 @@ let testTotal = 0
 
 // Also verify the playground samples (extracted from the TSX so there
 // is exactly one source of truth for them too).
-const { readFileSync } = await import('node:fs')
+const { readFileSync, writeFileSync } = await import('node:fs')
 const tsx = readFileSync(new URL('../src/app/blood/page.tsx', import.meta.url), 'utf8')
 const sampleBlock = /const SAMPLES: Record<string, string> = \{([\s\S]*?)\n\}\n\nconst CODE_KEY/.exec(tsx)?.[1] ?? ''
 const samples = []
@@ -35,6 +44,13 @@ for (const m of sampleBlock.matchAll(/\n  ([A-Z_]+): `((?:[^`\\]|\\.)*)`/g)) {
 console.log(`playground samples found: ${samples.length}`)
 
 const TARGETS = [...ALL, ...samples]
+
+// CI manifest: per-component verdicts shipped to the browser.
+const manifest = {
+  compiler: 'blood-web 0.4.0 (Blood 0.0.26, WebAssembly)',
+  verifiedAt: new Date().toISOString(),
+  components: {},
+}
 
 for (const c of TARGETS) {
   let answer
@@ -51,21 +67,33 @@ for (const c of TARGETS) {
     testTotal += tests.length
     if (passed === tests.length) {
       okCount++
+      manifest.components[c.id] = { ok: true, tests: tests.length }
       console.log(`[OK  ] ${c.id} — ${passed}/${tests.length} tests`)
     } else {
       failCount++
+      manifest.components[c.id] = { ok: false, tests: tests.length }
       console.log(`[TEST-FAIL] ${c.id} — ${passed}/${tests.length} tests`)
       for (const t of tests.filter((t) => !t.passed)) console.log(`    "${t.name}": ${t.message}`)
     }
   } else {
     failCount++
-    console.log(`[REJ ] ${c.id}`)
-    for (const d of answer.diagnostics || []) {
-      console.log('    ' + String(d).split('\n').slice(0, 3).join('\n    '))
-    }
+    manifest.components[c.id] = { ok: false, tests: 0 }
+    const diags = (answer.diagnostics ?? []).map((d) => (typeof d === 'string' ? d : JSON.stringify(d))).join(' | ')
+    console.log(`[REJECTED] ${c.id}: ${diags.slice(0, 300)}`)
   }
 }
 
+const totalTests = Object.values(manifest.components).reduce((a, c) => a + c.tests, 0)
+manifest.totalComponents = okCount
+manifest.totalTestsCount = totalTests
+
+if (failCount === 0) {
+  writeFileSync(
+    new URL('../src/lib/blood/verified.json', import.meta.url),
+    JSON.stringify(manifest, null, 2) + '\n',
+  )
+  console.log(`\nwrote src/lib/blood/verified.json (${okCount} components, ${totalTests} tests)`)
+}
+
 console.log(`\n=== ${okCount}/${TARGETS.length} compile (components + playground samples), ${testTotal} tests total, ${failCount} rejected`)
-process.exitCode = failCount === 0 ? 0 : 1
-compiler.close?.()
+process.exit(failCount === 0 ? 0 : 1)

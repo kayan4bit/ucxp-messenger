@@ -273,4 +273,204 @@ test "t_future" { assert done(3, 2) == false }
 `,
     demo: { kind: 'steps', total: 4, current: 2, marks: ['✓', '✓', '◉', '○'], width: 50 },
   },
+  {
+    id: 'dot',
+    name: 'PRESENCE DOT',
+    family: 'core',
+    blurb: 'Presence enum → color, rank and the live-ness bit.',
+    blood: `namespace ucxp.ui.dot
+
+// PRESENCE DOT — four states, one colored pixel.
+enum Presence { Online, Away, Busy, Offline }
+
+pub fn color(p: Presence) -> str {
+  match p { Online => "#2fc98d", Away => "#ffb454", Busy => "#ff5c68", _ => "#565b64" }
+}
+
+pub fn rank(p: Presence) -> i64 {
+  match p { Online => 0, Away => 1, Busy => 2, _ => 3 }
+}
+
+pub fn live(p: Presence) -> bool {
+  match p { Offline => false, _ => true }
+}
+
+test "t_colors" { assert color(Presence.Online) == "#2fc98d" && color(Presence.Busy) == "#ff5c68" }
+test "t_rank" { assert rank(Presence.Offline) == 3 }
+test "t_live" { assert live(Presence.Away) && !live(Presence.Offline) }
+`,
+    demo: {
+      kind: 'rows',
+      items: [
+        ['ONLINE', '#2fc98d'],
+        ['AWAY', '#ffb454'],
+        ['BUSY', '#ff5c68'],
+        ['OFFLINE', '#565b64'],
+      ],
+      meta: 'live(Offline) = false — the other three are reachable',
+    },
+  },
+  {
+    id: 'glyph',
+    name: 'ICON GLYPH',
+    family: 'core',
+    blurb: 'Icon kind → glyph, weight and slot in the sprite grid.',
+    blood: `namespace ucxp.ui.glyph
+
+// ICON GLYPH — one drawing per meaning, zero icon fonts.
+pub fn glyph(kind: str) -> str {
+  if kind == "edit" { "✎" } else if kind == "cloud" { "☁" } else if kind == "shield" { "◈" } else { "☰" }
+}
+
+pub fn weight(kind: str) -> str {
+  if kind == "edit" || kind == "shield" { "bold" } else { "regular" }
+}
+
+pub fn slot(kind: str) -> i64 {
+  if kind == "edit" { 0 } else if kind == "cloud" { 1 } else if kind == "shield" { 2 } else { 3 }
+}
+
+test "t_glyph" { assert glyph("edit") == "✎" && glyph("menu") == "☰" }
+test "t_weight" { assert weight("shield") == "bold" && weight("cloud") == "regular" }
+test "t_slot" { assert slot("cloud") == 1 }
+`,
+    demo: { kind: 'glyphs', glyphs: ['✎', '☁', '◈', '☰'], meta: 'edit · cloud · shield · menu — slot = sprite position' },
+  },
+  {
+    id: 'kbd',
+    name: 'KEYCAP',
+    family: 'core',
+    blurb: 'Modifier chords, mono width estimate and label composition.',
+    blood: `namespace ucxp.ui.kbd
+
+// KEYCAP — the chord is a string; the cap is sized around it.
+pub fn text(key: str, mods: i64) -> str {
+  if mods == 0 { key.clone() } else { "⌘\${key}" }
+}
+
+pub fn width(key: str, pad: i64) -> i64 { key.len().to_i64() * 9 + pad * 2 }
+
+pub fn chord(a: str, b: str) -> str { "\${a}+\${b}" }
+
+test "t_text" { assert text("K", 0) == "K" && text("K", 1) == "⌘K" }
+test "t_width" { assert width("ESC", 4) == 35 }
+test "t_chord" { assert chord("CTRL", "SHIFT") == "CTRL+SHIFT" }
+`,
+    demo: { kind: 'mono', text: '⌘K · CTRL+SHIFT · ESC', meta: 'width("ESC", 4) = 35px — 9px per glyph + padding' },
+  },
+  {
+    id: 'avatarstack',
+    name: 'AVATAR STACK',
+    family: 'core',
+    blurb: 'Overlap percent, clamped visibility and spread offsets.',
+    blood: `namespace ucxp.ui.avatarstack
+
+// AVATAR STACK — each new face hides part of the last.
+pub fn overlap(n: i64) -> i64 { std.num.clamp(100 - n * 10, 30, 100) }
+
+pub fn visible(n: i64, cap: i64) -> i64 { std.num.clamp(n, 1, cap) }
+
+pub fn spread(n: i64) -> i64 { std.num.clamp(n, 1, 9) * 12 }
+
+pub fn hint(n: i64, cap: i64) -> str {
+  let extra: i64 = if n > cap { n - cap } else { 0 }
+  "\${visible(n, cap)} shown · +\${extra}"
+}
+
+test "t_overlap" { assert overlap(3) == 70 && overlap(9) == 30 }
+test "t_visible" { assert visible(40, 6) == 6 && visible(0, 6) == 1 }
+test "t_hint" { assert hint(9, 6) == "6 shown · +3" }
+`,
+    demo: { kind: 'mono', text: '6 shown · +3', meta: 'overlap(3) = 70% — each face hides part of the last' },
+  },
+  {
+    id: 'dotdot',
+    name: 'TYPING DOTS',
+    family: 'core',
+    blurb: 'Tick → phase, growing glyph and the animated label.',
+    blood: `namespace ucxp.ui.dotdot
+
+// TYPING DOTS — three frames of someone writing.
+pub fn phase(tick: i64) -> i64 { tick % 3 }
+
+pub fn glyph(tick: i64) -> str {
+  match phase(tick) { 0 => "·", 1 => "•", _ => "●" }
+}
+
+pub fn label(who: str, tick: i64) -> str { "\${who}\${glyph(tick)}" }
+
+test "t_phase" { assert phase(7) == 1 }
+test "t_glyph" { assert glyph(0) == "·" && glyph(2) == "●" }
+test "t_label" { assert label("BETA", 0) == "BETA·" }
+`,
+    demo: { kind: 'glyphs', glyphs: ['·', '•', '●'], meta: 'phase(tick) = tick % 3 — three frames of someone writing' },
+  },
+  {
+    id: 'pulse',
+    name: 'PULSE',
+    family: 'core',
+    blurb: 'Opacity stairway, fractional scale and the beat gate.',
+    blood: `namespace ucxp.ui.pulse
+
+// PULSE — the heartbeat of an active session.
+pub fn opacity(tick: i64) -> i64 { 40 + (tick % 6) * 10 }
+
+pub fn scale(tick: i64) -> f64 { 1.0 + (tick % 4).to_f64() / 10.0 }
+
+pub fn beat(tick: i64) -> bool { tick % 6 == 0 }
+
+test "t_opaque" { assert opacity(0) == 40 && opacity(3) == 70 }
+test "t_scale" { assert scale(2) == 1.2 && scale(4) == 1.0 }
+test "t_beat" { assert beat(6) && !beat(1) }
+`,
+    demo: { kind: 'bars', items: [['t0 · 40%', 40], ['t3 · 70%', 70], ['t5 · 90%', 90], ['BEAT', 100]], meta: 'scale(tick) = 1.0..1.3 · beat every 6th tick' },
+  },
+  {
+    id: 'shape',
+    name: 'SHAPE',
+    family: 'core',
+    blurb: 'Kind → corner radius, rotation and polygon side count.',
+    blood: `namespace ucxp.ui.shape
+
+// SHAPE — a rectangle that decided to be otherwise.
+pub fn radius(kind: str) -> i64 {
+  if kind == "pill" { 999 } else if kind == "round" { 12 } else { 2 }
+}
+
+pub fn rotate(kind: str) -> i64 {
+  if kind == "diamond" { 45 } else if kind == "tag" { -4 } else { 0 }
+}
+
+pub fn sides(kind: str) -> i64 {
+  if kind == "diamond" { 4 } else if kind == "hex" { 6 } else { 4 }
+}
+
+test "t_pill" { assert radius("pill") == 999 }
+test "t_diamond" { assert rotate("diamond") == 45 && sides("diamond") == 4 }
+test "t_plain" { assert radius("sharp") == 2 && rotate("sharp") == 0 }
+`,
+    demo: { kind: 'mono', text: 'pill 999 · diamond 45° · hex 6', meta: 'radius · rotate · sides — one string decides the geometry' },
+  },
+  {
+    id: 'focus',
+    name: 'FOCUS RING',
+    family: 'core',
+    blurb: 'Ring width, inner/outer offset and the visibility gate.',
+    blood: `namespace ucxp.ui.focus
+
+// FOCUS RING — keyboard users see it; mouse users do not.
+pub fn width(strong: bool) -> i64 { if strong { 3 } else { 2 } }
+
+pub fn offset(mode: str) -> i64 { if mode == "outer" { 2 } else { 0 } }
+
+pub fn visible(focused: bool) -> bool { focused }
+
+pub fn css(mode: str, strong: bool) -> str { "\${width(strong)}px @ \${offset(mode)}px" }
+
+test "t_width" { assert width(true) == 3 && width(false) == 2 }
+test "t_offset" { assert offset("inner") == 0 }
+test "t_css" { assert css("outer", true) == "3px @ 2px" }
+`,
+    demo: { kind: 'mono', text: '3px @ 2px', meta: 'css("outer", true) — visible(focused) gates the ring' },
+  },
 ]

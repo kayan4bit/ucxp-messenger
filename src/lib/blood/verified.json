@@ -1,0 +1,452 @@
+{
+  "compiler": "blood-web 0.4.0 (Blood 0.0.26, WebAssembly)",
+  "verifiedAt": "2026-12-31T12:29:42.641Z",
+  "components": {
+    "badge": {
+      "ok": true,
+      "tests": 3
+    },
+    "chip": {
+      "ok": true,
+      "tests": 3
+    },
+    "avatar": {
+      "ok": true,
+      "tests": 3
+    },
+    "counter": {
+      "ok": true,
+      "tests": 3
+    },
+    "stepper": {
+      "ok": true,
+      "tests": 3
+    },
+    "spinner": {
+      "ok": true,
+      "tests": 3
+    },
+    "toggle": {
+      "ok": true,
+      "tests": 3
+    },
+    "bell": {
+      "ok": true,
+      "tests": 3
+    },
+    "toast": {
+      "ok": true,
+      "tests": 3
+    },
+    "steps": {
+      "ok": true,
+      "tests": 3
+    },
+    "dot": {
+      "ok": true,
+      "tests": 3
+    },
+    "glyph": {
+      "ok": true,
+      "tests": 3
+    },
+    "kbd": {
+      "ok": true,
+      "tests": 3
+    },
+    "avatarstack": {
+      "ok": true,
+      "tests": 3
+    },
+    "dotdot": {
+      "ok": true,
+      "tests": 3
+    },
+    "pulse": {
+      "ok": true,
+      "tests": 3
+    },
+    "shape": {
+      "ok": true,
+      "tests": 3
+    },
+    "focus": {
+      "ok": true,
+      "tests": 3
+    },
+    "stack": {
+      "ok": true,
+      "tests": 3
+    },
+    "grid": {
+      "ok": true,
+      "tests": 3
+    },
+    "spacer": {
+      "ok": true,
+      "tests": 3
+    },
+    "divider": {
+      "ok": true,
+      "tests": 3
+    },
+    "token": {
+      "ok": true,
+      "tests": 3
+    },
+    "cluster": {
+      "ok": true,
+      "tests": 4
+    },
+    "aspect": {
+      "ok": true,
+      "tests": 4
+    },
+    "shell": {
+      "ok": true,
+      "tests": 3
+    },
+    "panel": {
+      "ok": true,
+      "tests": 3
+    },
+    "center": {
+      "ok": true,
+      "tests": 4
+    },
+    "inset": {
+      "ok": true,
+      "tests": 3
+    },
+    "zorder": {
+      "ok": true,
+      "tests": 3
+    },
+    "meter": {
+      "ok": true,
+      "tests": 3
+    },
+    "sparkline": {
+      "ok": true,
+      "tests": 3
+    },
+    "timeline": {
+      "ok": true,
+      "tests": 3
+    },
+    "kv": {
+      "ok": true,
+      "tests": 3
+    },
+    "stat": {
+      "ok": true,
+      "tests": 3
+    },
+    "table": {
+      "ok": true,
+      "tests": 3
+    },
+    "pagination": {
+      "ok": true,
+      "tests": 4
+    },
+    "qrgrid": {
+      "ok": true,
+      "tests": 3
+    },
+    "voice": {
+      "ok": true,
+      "tests": 4
+    },
+    "gauge": {
+      "ok": true,
+      "tests": 4
+    },
+    "heat": {
+      "ok": true,
+      "tests": 3
+    },
+    "bars": {
+      "ok": true,
+      "tests": 3
+    },
+    "bignum": {
+      "ok": true,
+      "tests": 3
+    },
+    "donut": {
+      "ok": true,
+      "tests": 3
+    },
+    "activity": {
+      "ok": true,
+      "tests": 3
+    },
+    "diff": {
+      "ok": true,
+      "tests": 3
+    },
+    "accordion": {
+      "ok": true,
+      "tests": 4
+    },
+    "slider": {
+      "ok": true,
+      "tests": 3
+    },
+    "search": {
+      "ok": true,
+      "tests": 3
+    },
+    "tabs": {
+      "ok": true,
+      "tests": 3
+    },
+    "segment": {
+      "ok": true,
+      "tests": 3
+    },
+    "menu": {
+      "ok": true,
+      "tests": 3
+    },
+    "dropdown": {
+      "ok": true,
+      "tests": 3
+    },
+    "cmdk": {
+      "ok": true,
+      "tests": 4
+    },
+    "dial": {
+      "ok": true,
+      "tests": 3
+    },
+    "pinpad": {
+      "ok": true,
+      "tests": 4
+    },
+    "rate": {
+      "ok": true,
+      "tests": 3
+    },
+    "picker": {
+      "ok": true,
+      "tests": 4
+    },
+    "breadcrumb": {
+      "ok": true,
+      "tests": 5
+    },
+    "backstack": {
+      "ok": true,
+      "tests": 4
+    },
+    "rail": {
+      "ok": true,
+      "tests": 4
+    },
+    "wizardnav": {
+      "ok": true,
+      "tests": 4
+    },
+    "pageindicator": {
+      "ok": true,
+      "tests": 3
+    },
+    "anchor": {
+      "ok": true,
+      "tests": 3
+    },
+    "topbar": {
+      "ok": true,
+      "tests": 3
+    },
+    "link": {
+      "ok": true,
+      "tests": 4
+    },
+    "hamburger": {
+      "ok": true,
+      "tests": 3
+    },
+    "skipnav": {
+      "ok": true,
+      "tests": 4
+    },
+    "alert": {
+      "ok": true,
+      "tests": 3
+    },
+    "banner": {
+      "ok": true,
+      "tests": 3
+    },
+    "skeleton": {
+      "ok": true,
+      "tests": 3
+    },
+    "empty": {
+      "ok": true,
+      "tests": 3
+    },
+    "errtext": {
+      "ok": true,
+      "tests": 3
+    },
+    "hint": {
+      "ok": true,
+      "tests": 3
+    },
+    "validation": {
+      "ok": true,
+      "tests": 3
+    },
+    "loading": {
+      "ok": true,
+      "tests": 3
+    },
+    "offline": {
+      "ok": true,
+      "tests": 3
+    },
+    "strength": {
+      "ok": true,
+      "tests": 3
+    },
+    "tooltip": {
+      "ok": true,
+      "tests": 4
+    },
+    "popover": {
+      "ok": true,
+      "tests": 4
+    },
+    "modal": {
+      "ok": true,
+      "tests": 3
+    },
+    "sheet": {
+      "ok": true,
+      "tests": 3
+    },
+    "drawer": {
+      "ok": true,
+      "tests": 4
+    },
+    "popmenu": {
+      "ok": true,
+      "tests": 3
+    },
+    "scrim": {
+      "ok": true,
+      "tests": 3
+    },
+    "floatbadge": {
+      "ok": true,
+      "tests": 4
+    },
+    "lightbox": {
+      "ok": true,
+      "tests": 4
+    },
+    "spotlight": {
+      "ok": true,
+      "tests": 3
+    },
+    "trust": {
+      "ok": true,
+      "tests": 4
+    },
+    "session": {
+      "ok": true,
+      "tests": 3
+    },
+    "cipher": {
+      "ok": true,
+      "tests": 3
+    },
+    "receipt": {
+      "ok": true,
+      "tests": 4
+    },
+    "keycard": {
+      "ok": true,
+      "tests": 3
+    },
+    "peerstate": {
+      "ok": true,
+      "tests": 3
+    },
+    "device": {
+      "ok": true,
+      "tests": 3
+    },
+    "callstate": {
+      "ok": true,
+      "tests": 4
+    },
+    "seal": {
+      "ok": true,
+      "tests": 3
+    },
+    "route": {
+      "ok": true,
+      "tests": 3
+    },
+    "safetynum": {
+      "ok": true,
+      "tests": 3
+    },
+    "pqbadge": {
+      "ok": true,
+      "tests": 4
+    },
+    "playground:HELLO": {
+      "ok": true,
+      "tests": 1
+    },
+    "playground:DOUBLE": {
+      "ok": true,
+      "tests": 1
+    },
+    "playground:FIB": {
+      "ok": true,
+      "tests": 1
+    },
+    "playground:SUMS": {
+      "ok": true,
+      "tests": 1
+    },
+    "playground:STRUCT": {
+      "ok": true,
+      "tests": 1
+    },
+    "playground:ENUM": {
+      "ok": true,
+      "tests": 2
+    },
+    "playground:STRINGS": {
+      "ok": true,
+      "tests": 2
+    },
+    "playground:GRID": {
+      "ok": true,
+      "tests": 3
+    },
+    "playground:METER": {
+      "ok": true,
+      "tests": 2
+    },
+    "playground:WHILE": {
+      "ok": true,
+      "tests": 1
+    },
+    "playground:QRGRID": {
+      "ok": true,
+      "tests": 2
+    }
+  },
+  "totalComponents": 111,
+  "totalTestsCount": 343
+}

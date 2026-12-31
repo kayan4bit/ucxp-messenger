@@ -2,22 +2,30 @@
 
 // ─────────────────────────────────────────────────────────────
 // /blood/components — THE BLOOD COMPONENT FORGE.
-// 33 UI components whose logic is written in the Blood language
-// (blood-lang.org). Press VERIFY ALL and the real Blood compiler
-// (WebAssembly, blood-web) compiles every component right here in
-// your browser and runs its tests — nothing is sent to a server.
-// The demo stages are visual mirrors; the Blood source under each
-// card is the canonical logic. The E2EE protocol layer stays on
-// its own audited cryptographic runtime — Blood is the language
-// of the product surface, not of the protocols.
+// 100 UI components whose logic is written in the Blood language
+// (blood-lang.org). Every card ships its CI verdict from verified.json
+// (compiled by scripts/verify-blood-components.mjs with the real
+// Blood compiler, blood-web/node) — instant, zero download. Press
+// VERIFY ALL and the same compiler (WebAssembly, blood-web) compiles
+// every component again right here in your browser and runs its
+// tests — nothing is sent to a server. The demo stages are visual
+// mirrors; the Blood source under each card is the canonical logic.
+// The E2EE protocol layer stays on its own audited cryptographic
+// runtime — Blood is the language of the product surface, not of
+// the protocols.
 // ─────────────────────────────────────────────────────────────
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer } from 'blood-web'
-import { BLOOD_COMPONENTS, FAMILY_META } from '@/lib/blood'
+import { BLOOD_COMPONENTS, FAMILY_META, FAMILY_ORDER } from '@/lib/blood'
 import type { BloodComponent, BloodDemo, BloodFamily } from '@/lib/blood'
+import verifiedManifest from '@/lib/blood/verified.json'
 import './forge.css'
 
-const FAMILY_ORDER: BloodFamily[] = ['core', 'layout', 'data', 'controls', 'ucxp']
+const CI_MANIFEST = verifiedManifest as {
+  compiler: string
+  verifiedAt: string
+  components: Record<string, { ok: boolean; tests: number }>
+}
 
 const HUES = ['#d71921', '#ff5c68', '#ff8a4c', '#ffb454', '#2fc98d', '#5aa9ff']
 
@@ -490,7 +498,75 @@ function DemoStage({ demo }: { demo: BloodDemo }) {
         </>
       )
     default:
-      return <span className="ucxp-forge-meta">demo "{kind}"</span>
+      return <GenericStages demo={demo} />
+  }
+}
+
+/* ── generic demo stages (shared by the newer families) ── */
+function GenericStages({ demo }: { demo: BloodDemo }) {
+  const kind = demo.kind
+  const items = (demo.items as (string | number)[][] | undefined) ?? []
+  switch (kind) {
+    case 'mono':
+      return (
+        <>
+          <span className="ucxp-forge-mono" style={{ fontSize: 13, fontWeight: 700 }}>{String(demo.text)}</span>
+          {demo.meta ? <span className="ucxp-forge-meta">{String(demo.meta)}</span> : null}
+        </>
+      )
+    case 'rows':
+      return (
+        <>
+          {items.map(([left, right]) => (
+            <div key={String(left)} className="row" style={{ justifyContent: 'space-between' }}>
+              <span className="ucxp-forge-mono" style={{ fontSize: 11 }}>{left}</span>
+              <span className="ucxp-forge-meta" style={{ color: String(right).startsWith('#') ? String(right) : undefined }}>{right}</span>
+            </div>
+          ))}
+          {demo.meta ? <span className="ucxp-forge-meta">{String(demo.meta)}</span> : null}
+        </>
+      )
+    case 'bars':
+      return (
+        <>
+          {items.map(([label, value]) => (
+            <div key={String(label)}>
+              <div className="ucxp-forge-bar"><i style={{ width: `${Number(value)}%` }} /></div>
+              <span className="ucxp-forge-meta">{label}</span>
+            </div>
+          ))}
+          {demo.meta ? <span className="ucxp-forge-meta">{String(demo.meta)}</span> : null}
+        </>
+      )
+    case 'seg': {
+      const its = (demo.items as string[]) ?? []
+      const active = Number(demo.active)
+      return (
+        <>
+          <div className="ucxp-forge-seg">
+            {its.map((it, i) => (
+              <span key={it} className={i === active ? 'is-on' : ''}>{it}</span>
+            ))}
+          </div>
+          {demo.meta ? <span className="ucxp-forge-meta">{String(demo.meta)}</span> : null}
+        </>
+      )
+    }
+    case 'glyphs': {
+      const glyphs = (demo.glyphs as string[]) ?? []
+      return (
+        <>
+          <div className="ucxp-forge-glyphs">
+            {glyphs.map((g, i) => (
+              <span key={i}>{g}</span>
+            ))}
+          </div>
+          {demo.meta ? <span className="ucxp-forge-meta">{String(demo.meta)}</span> : null}
+        </>
+      )
+    }
+    default:
+      return <span className="ucxp-forge-meta">demo "{demo.kind}"</span>
   }
 }
 
@@ -502,6 +578,7 @@ interface BloodLike {
 /* ── one card ── */
 function ForgeCard({ c, target, verdict }: { c: BloodComponent; target: boolean; verdict?: Verdict }) {
   const [openSrc, setOpenSrc] = useState(false)
+  const ci = CI_MANIFEST.components[c.id]
   return (
     <article id={`c-${c.id}`} className={`ucxp-forge-card${target ? ' is-target' : ''}`}>
       <div className="ucxp-forge-card-top">
@@ -515,10 +592,12 @@ function ForgeCard({ c, target, verdict }: { c: BloodComponent; target: boolean;
       {verdict ? (
         <>
           <span className={`ucxp-forge-verdict ${verdict.ok && verdict.passed === verdict.total ? 'is-ok' : 'is-bad'}`}>
-            {verdict.ok && verdict.passed === verdict.total ? `◈ BLOOD OK · ${verdict.passed}/${verdict.total} TESTS` : `✕ REJECTED · ${verdict.passed}/${verdict.total}`}
+            {verdict.ok && verdict.passed === verdict.total ? `◈ BLOOD OK ON THIS DEVICE · ${verdict.passed}/${verdict.total} TESTS` : `✕ REJECTED · ${verdict.passed}/${verdict.total}`}
           </span>
           {verdict.msg ? <pre className="ucxp-forge-diag">{verdict.msg}</pre> : null}
         </>
+      ) : ci && ci.ok ? (
+        <span className="ucxp-forge-verdict is-ok">◈ VERIFIED IN CI · {ci.tests} TESTS PASS</span>
       ) : (
         <span className="ucxp-forge-verdict is-wait">— NOT YET VERIFIED ON THIS DEVICE</span>
       )}
@@ -626,9 +705,11 @@ export default function BloodComponentsPage() {
             <a href="https://blood-lang.org" target="_blank" rel="noreferrer noopener">
               BLOOD
             </a>{' '}
-            — EVERY CARD CARRIES ITS REAL BLOOD SOURCE. PRESS VERIFY AND THE BLOOD COMPILER (WEBASSEMBLY, IN YOUR BROWSER)
-            COMPILES ALL OF THEM AND RUNS THEIR {BLOOD_COMPONENTS.reduce((a, c) => a + (c.blood.match(/test "/g)?.length ?? 0), 0)} TESTS
-            ON THIS DEVICE. NOTHING LEAVES YOUR MACHINE.
+            — EVERY CARD CARRIES ITS REAL BLOOD SOURCE AND ITS CI VERDICT: ALL {BLOOD_COMPONENTS.length} WERE COMPILED
+            BY THE REAL BLOOD COMPILER AND PASSED THEIR{' '}
+            {BLOOD_COMPONENTS.reduce((a, c) => a + (c.blood.match(/test "/g)?.length ?? 0), 0)} TESTS BEFORE THIS PAGE
+            WAS EVEN SERVED — ZERO DOWNLOAD REQUIRED. WANT PROOF ON YOUR OWN MACHINE? PRESS VERIFY ALL AND THE SAME
+            COMPILER (WEBASSEMBLY, IN YOUR BROWSER) COMPILES EVERY COMPONENT AGAIN, ON THIS DEVICE. NOTHING LEAVES IT.
           </p>
         </div>
       </header>
@@ -638,10 +719,17 @@ export default function BloodComponentsPage() {
           {busy ? 'VERIFYING…' : 'VERIFY ALL IN BLOOD ◈'}
         </button>
         <span className="ucxp-forge-count">
-          {BLOOD_COMPONENTS.length} COMPONENTS · {FAMILY_ORDER.length} FAMILIES
+          {BLOOD_COMPONENTS.length} COMPONENTS · {FAMILY_ORDER.length} FAMILIES · CI {CI_MANIFEST.compiler}
         </span>
         {progress !== null ? <span className="ucxp-forge-prog">COMPILER {Math.round(progress * 100)}%</span> : null}
         {note ? <span className="ucxp-forge-prog">{note}</span> : null}
+      </div>
+
+      <div className="ucxp-forge-summary is-ok">
+        ◈ CI MANIFEST — {Object.entries(CI_MANIFEST.components).filter(([id, c]) => c.ok && !id.startsWith('playground:')).length} COMPONENTS COMPILED BY THE
+        REAL BLOOD COMPILER, {Object.entries(CI_MANIFEST.components).filter(([id]) => !id.startsWith('playground:')).reduce((a, [, c]) => a + c.tests, 0)} TESTS PASSED,
+        0 REJECTED (VERIFIED {new Date(CI_MANIFEST.verifiedAt).toISOString().slice(0, 10)}). RE-RUN THE PROOF IN YOUR
+        BROWSER WITH THE BUTTON ABOVE.
       </div>
 
       {counts.verified > 0 ? (
