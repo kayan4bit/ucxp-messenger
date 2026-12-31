@@ -3468,7 +3468,10 @@ html.light .ucxp-panel {
 .ucxp-seg {
   display: flex;
   align-items: center;
-  height: 46px;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 46px;
+  max-width: 100%;
   padding: 4px;
   border-radius: 23px;
   background: var(--track);
@@ -3476,6 +3479,8 @@ html.light .ucxp-panel {
   gap: 2px;
 }
 .ucxp-seg-item {
+  flex: 1 1 auto;
+  min-width: 0;
   height: 38px;
   padding: 0 22px;
   border-radius: 19px;
@@ -3487,6 +3492,11 @@ html.light .ucxp-panel {
   cursor: pointer;
   transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
   white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .ucxp-seg-item {
+    padding: 0 14px;
+  }
 }
 .ucxp-seg-item:hover {
   color: var(--ink);

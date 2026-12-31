@@ -837,7 +837,11 @@
 
 /* ── Nothing OS dot-matrix theme ───────────────────────────── */
 :global(html[data-theme='nothing']) .page  {
-  background-color: transparent;
+  /* Shorthand clears the light gradient image as well, so the black
+     dotted page shows through instead of near-white on light text.
+     Team pages keep their own dark gradient via the higher-specificity
+     .page[data-kind='team'] rule below. */
+  background: transparent;
   color: #f4f4f1;
   font-family: 'UCXP Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }

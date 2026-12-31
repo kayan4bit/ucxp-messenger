@@ -87,6 +87,22 @@ cap and ordering.
   `src/hooks/use-toast.ts` (48 files).
 - `package-lock.json` refreshed with `npm install`.
 
+## Bug fixes (found in browser preview)
+
+- `src/components/marketing/landing.module.css` and
+  `src/components/marketing/auth.module.css`: the Nothing OS `.page` rule set
+  `background-color: transparent` but left the light `background` gradient
+  image from the base rule. Home and `/signin` showed light Nothing OS text on
+  a near-white gradient. Both rules now use `background: transparent`, so the
+  black dotted body shows through. Team sign-in keeps its own dark gradient
+  (`.page[data-kind='team']` has higher specificity).
+- `src/app/globals.css`: `.ucxp-seg` had a fixed 46 px height and no wrap, so
+  the three sign-in tabs clipped "Link via QR" at 432 px width. It now has
+  `flex-wrap: wrap; height: auto; min-height: 46px; max-width: 100%`, and
+  `.ucxp-seg-item` has `flex: 1 1 auto; min-width: 0` with tighter padding
+  under 420 px. Preview check: first row "Sign in" + "Create account", second
+  row "Link via QR", all inside the card.
+
 ## Blood Native app changes
 
 - `scripts/blood-apk-build.sh`: pinned `UPSTREAM_REV` to
@@ -131,8 +147,21 @@ cap and ordering.
 - `apksigner verify --print-certs` — valid, certificate SHA-256 matches the
   pin for both APKs; hybrid contains `libbloodapp.so`, `libbloodnative.so`,
   `liblayout.so`.
-- Local standalone server: `/` 200 (75,592 bytes), `/blood/ucxp-list.wasm` 200
-  (11,045 bytes), `/api/health` 200 `{"status":"ok"}` in ~0.19 s.
+- Local standalone server: `/` 200, `/signin` 200, `/signup` 200,
+  `/team/signin` 200, `/chat` 307, `/blood/ucxp-list.wasm` 200 (11,045 bytes),
+  `/api/health` 200 `{"status":"ok"}` in ~0.19 s.
+- Browser preview of the preview host at 432 px width, Nothing OS default:
+  - home: body `rgb(0,0,0)`, `.page` background-image `none`, H1
+    `rgb(244,244,241)`; dots, dot-matrix headline and red accents visible;
+  - `/signin`: page background `rgba(0,0,0,0)` with no gradient, card
+    `rgba(8,8,8,0.96)`, input `rgb(3,3,3)`, light text; tab control 88 px high,
+    all three tabs inside the card (`left 56`, `right 361`, card `right 397`);
+  - `/signup`: same dark theme, tabs wrap, switch (`role=switch`, `is-on`) and
+    Create account button render in the theme.
+  - The preview browser logs a CSP block for the preview host's own
+    Cloudflare Insights script and a 403 for `/manifest.webmanifest` from the
+    preview proxy. On `127.0.0.1:3000` the manifest returns 200
+    `application/manifest+json`.
 
 ## Limits
 

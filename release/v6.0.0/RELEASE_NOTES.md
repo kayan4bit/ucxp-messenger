@@ -32,6 +32,20 @@ v4.0.0 (401 and 400); v5 was skipped.
 - The website is loaded from `https://ucxpmessenger-67kj.zai-ai.site`, the
   same origin as before; no origin or security rule changed.
 
+## Bugs fixed
+
+- **White-on-white landing and sign-in pages (Nothing OS default).** The
+  Nothing OS rules in `landing.module.css` and `auth.module.css` cleared only
+  the background colour of `.page`, so the near-white gradient stayed under
+  the light Nothing OS text. The default home page and `/signin` were hard to
+  read. Both rules now clear the whole background (`background: transparent`),
+  so the black dotted Nothing OS page shows through. Checked in the browser:
+  home and `/signin` render black with light text, dark cards and red accents.
+- **Sign-in tabs cut off on phones.** The Sign in / Create account / Link via
+  QR control had a fixed height and did not wrap, so "Link via QR" was clipped
+  on narrow screens. `.ucxp-seg` now wraps and `.ucxp-seg-item` can flex; on
+  the preview the third tab sits fully inside the card on a second row.
+
 ## Website — more Blood, lighter, same design
 
 - **Blood WebAssembly v4 search.** `blood-site/src/main.blood` adds
@@ -88,8 +102,11 @@ v4.0.0 (401 and 400); v5 was skipped.
 - `npx tsx tests/blood-list-engine.ts` passed (69 comparisons, Blood WASM v4).
 - Blood: `blood check` ok; `blood test 'app.'` 32/32 passed; pure-Blood audit
   40/40 passed.
-- Local standalone server: `/` 200, `/blood/ucxp-list.wasm` 200,
-  `/api/health` 200 (`{"status":"ok"}`, ~0.19 s).
+- Local standalone server: `/` 200, `/signin` 200, `/signup` 200,
+  `/blood/ucxp-list.wasm` 200, `/api/health` 200 (`{"status":"ok"}`, ~0.19 s).
+- Browser preview (Nothing OS, 432 px wide): home, `/signin` and `/signup`
+  show the black dotted theme, light text, dark cards and red buttons; the
+  `/signin` tab control wraps and no tab is cut off.
 - Hybrid APK: `aapt2 dump badging` shows package `space.z.ucxp.messenger`,
   versionCode `601`, versionName `6.0.0`, launchable activities
   `UCXP Messenger` and `UCXP Blood`; `apksigner verify` valid, certificate
@@ -101,8 +118,8 @@ v4.0.0 (401 and 400); v5 was skipped.
   screens, E2EE send/receive on a device, calls, notifications, camera/mic and
   the new find bar were not run-tested or viewed on a screen.
 - The APK loads the live website. The live site must be redeployed from this
-  branch before the new search, lighter bundle and CSS reach the APK and
-  website users.
+  branch before the new search, the light-theme fixes, the lighter bundle and
+  the new CSS reach the APK and website users.
 - Only the full-messenger launcher can decrypt and send message text. The
   pure-Blood launcher lists encrypted envelopes and needs the full messenger
   for message text.

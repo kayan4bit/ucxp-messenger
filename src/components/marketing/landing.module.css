@@ -241,7 +241,9 @@
   --muted: #989892;
   --blue: #ff5c64;
   --red: #ff5c64;
-  background-color: transparent;
+  /* Clear the light gradient too: background-color alone left the
+     near-white gradient under the light Nothing OS text. */
+  background: transparent;
   color: var(--ink);
   font-family: 'UCXP Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
