@@ -1,34 +1,40 @@
 #!/usr/bin/env node
 // ─────────────────────────────────────────────────────────────
-// SELF-CONTAIN THE PRISMA RUNTIME INSIDE THE STANDALONE BUNDLE.
+// MAKE THE PRISMA RUNTIME REACHABLE FROM THE STANDALONE BUNDLE.
 //
-// Why this exists: Next's standalone output traces `@prisma/client`
-// but the GENERATED client at node_modules/.prisma/client still
-// requires the runtime through a BARE specifier
+// Why this exists: Next's standalone output traces the GENERATED
+// client at .next/standalone/node_modules/.prisma/client, whose
+// index.js requires the runtime through a BARE specifier
 // (`require('@prisma/client/runtime/library.js')`). Node resolves
-// that by walking UP the directory tree — which silently succeeds on
-// a developer machine (the checkout's node_modules is a parent of
-// the standalone dir) and fails on a deploy host where the package
-// root IS the filesystem root (/app). The failure surfaces as
-// "Cannot find module '@prisma/client/runtime/library.js'" from the
-// instrumentation hook, and the platform reports a generic 500
-// "problem deploying the code" even though the build was green.
+// that by walking UP the directory tree to
+// .next/standalone/node_modules/@prisma/client. If Next did not
+// trace that package, a deploy host whose package root is `/app`
+// fails with "Cannot find module '@prisma/client/runtime/library.js'".
 //
-// The fix makes the generated client self-contained:
-//   1. copy @prisma/client into .prisma/client/node_modules/
-//   2. rewrite the bare requires to relative paths
-// Result: the bundle depends on NOTHING outside its own directory.
+// Earlier versions of this script worked around that by vendoring
+// @prisma/client INSIDE .prisma/client/node_modules and rewriting
+// the require to a relative path. That broke the Cloudflare
+// Workers (OpenNext) build: OpenNext copies the traced files from
+// .next/standalone into .open-next/middleware/node_modules, where
+// the nested vendored folder does not exist, and esbuild fails on
+// the rewritten relative require.
+//
+// The fix now keeps the bare specifier and makes sure the package
+// sits at .next/standalone/node_modules/@prisma/client — the exact
+// place both Node standalone and the OpenNext trace copy expect.
 //
 // Idempotent: safe to run after every build. Wired into `npm run
 // build` right after prune-standalone.
 // ─────────────────────────────────────────────────────────────
 
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ROOT = process.cwd()
 const PRISMA_CLIENT = join(ROOT, 'node_modules', '@prisma', 'client')
-const GENERATED = join(ROOT, '.next', 'standalone', 'node_modules', '.prisma', 'client')
+const STANDALONE_NM = join(ROOT, '.next', 'standalone', 'node_modules')
+const GENERATED = join(STANDALONE_NM, '.prisma', 'client')
+const STANDALONE_CLIENT = join(STANDALONE_NM, '@prisma', 'client')
 
 if (!existsSync(GENERATED)) {
   console.log('[prisma-runtime] no standalone .prisma/client — nothing to do')
@@ -39,32 +45,40 @@ if (!existsSync(PRISMA_CLIENT)) {
   process.exit(1)
 }
 
-// 1. embed a private copy of @prisma/client next to the generated client
-const vendored = join(GENERATED, 'node_modules', '@prisma', 'client')
-if (!existsSync(vendored)) {
-  mkdirSync(join(GENERATED, 'node_modules', '@prisma'), { recursive: true })
-  cpSync(PRISMA_CLIENT, vendored, { recursive: true })
-  console.log('[prisma-runtime] vendored @prisma/client into .prisma/client/node_modules')
+// 1. Make sure @prisma/client (with runtime/library.js) is inside the
+//    standalone node_modules, where the bare require resolves from both
+//    .next/standalone and OpenNext's .open-next/middleware bundle.
+if (!existsSync(join(STANDALONE_CLIENT, 'runtime', 'library.js'))) {
+  mkdirSync(join(STANDALONE_NM, '@prisma'), { recursive: true })
+  cpSync(PRISMA_CLIENT, STANDALONE_CLIENT, { recursive: true })
+  console.log('[prisma-runtime] copied @prisma/client into standalone node_modules')
 } else {
-  console.log('[prisma-runtime] vendored copy already present')
+  console.log('[prisma-runtime] standalone @prisma/client already present')
 }
 
-// 2. rewrite bare runtime requires to relative ones (index.js is the
-// only server-side entry that loads the runtime; edge/wasm entries are
-// never loaded by this app but are patched too when present)
+// 2. Drop the old nested vendored copy if an earlier build left one behind.
+const nested = join(GENERATED, 'node_modules')
+if (existsSync(nested)) {
+  rmSync(nested, { recursive: true, force: true })
+  console.log('[prisma-runtime] removed old nested @prisma/client copy')
+}
+
+// 3. Keep (or restore) the bare runtime requires. index.js is the only
+//    server-side entry that loads the runtime; edge/wasm/default are
+//    normalised too so a stale rewrite can never reach OpenNext.
 let patched = 0
 for (const file of ['index.js', 'edge.js', 'wasm.js', 'default.js']) {
   const p = join(GENERATED, file)
   if (!existsSync(p)) continue
   const src = readFileSync(p, 'utf8')
   const next = src.replaceAll(
-    /require\((['"])@prisma\/client\/runtime\//g,
-    (m, q) => `require(${q}./node_modules/@prisma/client/runtime/`,
+    /require\((['"])\.\/node_modules\/@prisma\/client\/runtime\//g,
+    (m, q) => `require(${q}@prisma/client/runtime/`,
   )
   if (next !== src) {
     writeFileSync(p, next)
     patched++
-    console.log(`[prisma-runtime] rewrote bare runtime requires in ${file}`)
+    console.log(`[prisma-runtime] restored bare runtime requires in ${file}`)
   }
 }
 console.log(`[prisma-runtime] done — ${patched} file(s) patched`)
