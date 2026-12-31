@@ -44,6 +44,10 @@ pub struct State {
     scan_msg: str = "",
     query: str = "",
     only_unread: bool = false,
+    messages: Vec<MessageItem> = [],
+    messages_loaded: bool = false,
+    messages_loading: bool = false,
+    messages_error: str = "",
 }
 
 @derive(Eq)
@@ -69,6 +73,8 @@ pub enum Msg {
     Convs(bool, u32, str)
     Open(i64)
     Close
+    LoadMessages
+    Messages(str, bool, u32, str)
     LoadSessions
     Sessions(bool, u32, str)
     AskRevoke(str)
@@ -160,6 +166,10 @@ priv fn clear_local(mut s: State, mut cmds: native.Cmds<Msg>) {
     s.open = -1
     s.tab = 0
     s.notice = ""
+    s.messages = []
+    s.messages_loaded = false
+    s.messages_loading = false
+    s.messages_error = ""
     s.checking_me = false
     s.scan_open = false
     s.scan_stage = .Closed
@@ -215,6 +225,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 s.open = -1
                 s.tab = 0
                 s.error = ""
+                s.messages = []
+                s.messages_loaded = false
+                s.messages_loading = false
+                s.messages_error = ""
                 s.convs_loading = true
                 s.convs_error = ""
                 s.sessions = []
@@ -328,6 +342,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.convs_loaded = false
             s.convs_loading = true
             s.convs_error = ""
+            s.messages = []
+            s.messages_loaded = false
+            s.messages_loading = false
+            s.messages_error = ""
             s.sessions = []
             s.sessions_loaded = false
             s.sessions_loading = false
@@ -356,6 +374,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             if s.stage == .Home {
                 s.convs_loading = true
                 s.convs_error = ""
+                if s.open >= 0 {
+                    s.messages_loading = true
+                    s.messages_error = ""
+                }
                 if s.tab == 2 {
                     s.sessions_loading = true
                     s.sessions_error = ""
@@ -433,6 +455,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.convs_loaded = true
             s.convs_error = ""
             s.open = -1
+            s.messages = []
+            s.messages_loaded = false
+            s.messages_loading = false
+            s.messages_error = ""
         }
         .Open(i) => {
             if i >= 0 {
@@ -440,11 +466,56 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 if at < s.convs.len() {
                     s.open = i
                     s.notice = ""
+                    s.messages = []
+                    s.messages_loaded = false
+                    s.messages_error = ""
+                    let cid = s.convs[at].id.trim().clone()
+                    if valid_id(cid) {
+                        s.messages_loading = true
+                    } else {
+                        s.messages_loading = false
+                        s.messages_error = "This conversation cannot be opened safely.".clone()
+                    }
                     cmds.haptic(.Light)
                 }
             }
         }
-        .Close => { s.open = -1 }
+        .Close => {
+            s.open = -1
+            s.messages = []
+            s.messages_loaded = false
+            s.messages_loading = false
+            s.messages_error = ""
+        }
+        .LoadMessages => {
+            if s.messages_loading || s.token.is_empty() || s.open < 0 { return }
+            s.messages_loading = true
+            s.messages_error = ""
+            cmds.haptic(.Light)
+        }
+        .Messages(cid, ok, status, body) => {
+            if s.open < 0 { return }
+            let at = s.open.to_u64()
+            if at >= s.convs.len() { return }
+            if s.convs[at].id.trim() != cid.trim() { return }
+            s.messages_loading = false
+            if status == 401 || status == 403 {
+                expire(mut s, mut cmds)
+                return
+            }
+            if !ok {
+                s.messages_error = friendly_error(status, body)
+                return
+            }
+            if !body.trim().starts_with("{") {
+                s.messages_error = "The message list could not be read.".clone()
+                return
+            }
+            let parsed = std.json.decode<MessageList>(body) catch { _ => MessageList {} }
+            s.messages = move parsed.messages
+            s.messages_loaded = true
+            s.messages_error = ""
+        }
         .LoadSessions => {
             if s.sessions_loading || s.token.is_empty() { return }
             s.sessions_loading = true
@@ -665,6 +736,16 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
     }
     if s.sessions_loading && !s.token.is_empty() {
         v.fetch("sessions", native.Request { url: "$API/api/sessions", headers: auth_headers(s.token) }) { move r => .Sessions(r.ok, r.status, r.body.clone()) }
+    }
+    if s.stage == .Home && s.open >= 0 && s.messages_loading && !s.token.is_empty() {
+        let at = s.open.to_u64()
+        if at < s.convs.len() {
+            let cid = s.convs[at].id.trim().clone()
+            if valid_id(cid) {
+                let msg_cid = cid.clone()
+                v.fetch("messages", native.Request { url: "$API/api/conversations/$cid/messages?limit=50", headers: auth_headers(s.token) }) { move r => .Messages(msg_cid.clone(), r.ok, r.status, r.body.clone()) }
+            }
+        }
     }
     if s.revoking && !s.token.is_empty() && !s.revoke_id.is_empty() {
         v.fetch("revoke", native.Request { url: "$API/api/sessions/${s.revoke_id}", method: "DELETE", headers: auth_headers(s.token) }) { move r => .RevokeDone(r.ok, r.status, r.body.clone()) }
@@ -1053,6 +1134,37 @@ priv fn conversation(s: State, c: Conversation, mut v: native.View<Msg>, look: L
             v.text("last_title", "Latest activity", native.Style { font_size: 15.0, weight: .Semibold, color: look.ink })
             v.text("last_line", last_activity(c), native.Style { font_size: 14.0, line_height: 21.0, color: look.soft })
         }
+        v.col("msgs", native.Style { gap: 8.0, padding: 16.0, radius: 20.0, background: look.card, border_width: 1.0, border_color: look.line }) { v =>
+            v.row("msgs_head", native.Style { align: .Center, justify: .Between, gap: 10.0 }) { v =>
+                v.col("msgs_titles", native.Style { flex: 1.0, gap: 2.0 }) { v =>
+                    v.text("msgs_title", "Message activity", native.Style { font_size: 15.0, weight: .Semibold, color: look.ink })
+                    v.text("msgs_sub", if s.messages_loaded { "${s.messages.len()} encrypted envelopes" } else { "Encrypted envelopes" }, native.Style { font_size: 12.0, color: look.soft })
+                }
+                small_button(mut v, look, "msgs_reload", if s.messages_loading { "..." } else { "Refresh" }, .LoadMessages, false)
+            }
+            if !s.messages_error.is_empty() {
+                error_box(mut v, look, s.messages_error)
+            } else if s.messages_loading && !s.messages_loaded {
+                loading(mut v, look, "Loading message activity")
+            } else if s.messages.len() == 0 {
+                v.text("msgs_empty", "No messages in this conversation yet.", native.Style { font_size: 14.0, color: look.soft })
+            } else {
+                let total = s.messages.len()
+                let shown = if total > 20 { 20 } else { total }
+                for k in 0..shown {
+                    let idx = total - 1 - k
+                    let m = s.messages[idx]
+                    v.col("m$k", native.Style { padding: 11.0, radius: 12.0, background: look.card2, border_width: 1.0, border_color: look.line, gap: 3.0 }) { v =>
+                        v.row("top", native.Style { align: .Center, justify: .Between, gap: 8.0 }) { v =>
+                            v.lines("who", message_sender(m, c), 1, native.Style { flex: 1.0, font_size: 13.0, weight: .Semibold, color: look.ink })
+                            v.text("when", "${short_when(m.createdAt)} UTC", native.Style { font_size: 11.0, color: look.faint, tabular: true })
+                        }
+                        v.text("kind", message_kind_text(m), native.Style { font_size: 12.0, line_height: 17.0, color: look.soft })
+                    }
+                }
+            }
+            v.text("msgs_note", "Message text is end-to-end encrypted. This Blood screen lists only sender, kind and time. Open the full messenger to read or send.", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint })
+        }
         v.text("members_title", if c.members.len() > 1 { "Members" } else { "Member" }, native.Style { font_size: 16.0, weight: .Semibold, color: look.ink })
         for j in 0..c.members.len() {
             let m = c.members[j]
@@ -1104,7 +1216,7 @@ priv fn account_tab(s: State, mut v: native.View<Msg>, look: Look) {
         }
         v.button("open_web", "Open UCXP full messenger", .OpenWeb, quiet_button(look))
         v.button("signout", "Sign out", .SignOut, danger_button(look))
-        v.text("version", "UCXP Messenger v2.0.0 · Blood Native Plasma · Blood 0.0.28", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint, text_align: .Center })
+        v.text("version", "UCXP Messenger v4.0.0 · Blood Native Plasma · Blood 0.0.28", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint, text_align: .Center })
     }
 }
 

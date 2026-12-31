@@ -4,9 +4,9 @@
 | --- | --- |
 | Full APK v4 | `download/UCXPMESSENGER-APK-V4.apk` (release copy: `release/v4.0.0/UCXPMESSENGER-APK-V4.apk`) |
 | Requested-name copy | `download/UCXPMESSENGER APK V4.apk` (same bytes) |
-| Full APK size / SHA-256 | 4,620,363 bytes / `52e4c5c81e5eaf7dffd4a00ba0610cc87601ee356b72e6e74113ec058a1e48ae` |
+| Full APK size / SHA-256 | 4,636,747 bytes / `04248caebe3dca91ff22c053fe546a9a75579bf30ffc93dc2d9bd4db2dbacabf` |
 | Hybrid version | `4.0.0`, versionCode `401`, target SDK 37, arm64-v8a |
-| Pure-Blood APK v4 | `release/v4.0.0/UCXPMESSENGER-Blood-Native-v4.apk` — version `4.0.0`, versionCode `400`, 742,320 bytes, SHA-256 `7a4cc07735baa7b55beba1a143dd9fc58769512db1da15de809c673d35f7eec9` |
+| Pure-Blood APK v4 | `release/v4.0.0/UCXPMESSENGER-Blood-Native-v4.apk` — version `4.0.0`, versionCode `400`, 754,608 bytes, SHA-256 `b75de999ebf3d5f7e78149d480b8cafd6e8ed8006c1204daa2bb5e0e1b639729` |
 | Signing key | v1 UCXP release key, cert SHA-256 `c489ffa630c49409f5e393353458c0c42180689dcd4359ac54e5d92e87aa04a6` |
 | Toolchain | Blood `0.0.28`; Blood Native commit `7a3a2e93d87ebdb7ffcd66c601866597b0e2fa0e`; JDK 21; Android SDK platform 36/37 and build-tools 36.0.0/37.0.0; NDK 27.1.12297006 |
 
@@ -80,12 +80,36 @@ overlay/legal/QR chunk as static initial scripts.
 - Manifest `<application>` adds `android:hardwareAccelerated="true"` and
   `android:largeHeap="true"`.
 
+## Blood Native additions (same v4 release)
+
+- Opening a conversation in the pure-Blood app now loads message activity from
+  `GET /api/conversations/{id}/messages?limit=50` with the Bearer token. Rows
+  show sender, kind and time, and state that message text is end-to-end
+  encrypted and opens only in the full messenger. Conversation ids pass
+  `valid_id` before they enter a URL; replies for another conversation are
+  ignored; 401/403 signs out; errors show plain text.
+- The account screen footer now shows v4.0.0.
+- Three new Blood tests (32 total) cover the message list, reload, error, sign
+  out and unsafe conversation id cases.
+
+## Security and delivery hardening
+
+- `package.json` overrides pin `ws` 8.23.4, `glob` 15.0.20 and `minimatch`
+  11.0.31. `npm audit` drops from 6 advisories (4 high, 2 moderate) to 0.
+- `.github/workflows/*.yml` pin `actions/checkout` and `actions/setup-node` to
+  commit SHAs, set `persist-credentials: false` on checkouts, and limit write
+  permission to the release job.
+- `layout.tsx` preloads the two default Nothing OS font files; `next.config.ts`
+  adds a one-week cache header for `/fonts/*` and `/blood/*`.
+
 ## Verification
 
 - `npx tsc --noEmit` — passed.
 - `npm run build` — passed.
+- `npm audit` — 0 vulnerabilities; `npx tsx scripts/security-regression.mjs` —
+  61/61 passed.
 - `npx tsx tests/blood-list-engine.ts` — passed (56 comparisons).
-- Blood: `blood check` ok; `blood test 'app.'` 29/29 passed; pure-Blood audit
+- Blood: `blood check` ok; `blood test 'app.'` 32/32 passed; pure-Blood audit
   40/40 passed.
 - `aapt2 dump badging download/UCXPMESSENGER-APK-V4.apk`:
   `package: name='space.z.ucxp.messenger' versionCode='401' versionName='4.0.0'`,

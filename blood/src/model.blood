@@ -92,6 +92,26 @@ pub struct ApiError {
 }
 
 @derive(Eq, std.Json)
+pub struct MessageSender {
+    id: str = ""
+    displayName: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct MessageItem {
+    id: str = ""
+    senderId: str = ""
+    kind: str = ""
+    createdAt: str = ""
+    sender: MessageSender = MessageSender {}
+}
+
+@derive(Eq, std.Json)
+pub struct MessageList {
+    messages: Vec<MessageItem> = []
+}
+
+@derive(Eq, std.Json)
 pub struct CameraPermission {
     granted: bool = false
     canAskAgain: Option<bool> = .None
@@ -278,6 +298,22 @@ pub fn conv_matches(c: Conversation, me_id: str, query: str, only_unread: bool) 
         if contains_ci(handle, q) { return true }
     }
     false
+}
+
+// Name the sender of an encrypted envelope from the conversation roster, then
+// the embedded sender record, then a neutral fallback.
+pub fn message_sender(m: MessageItem, c: Conversation) -> str {
+    for mem in c.members {
+        if mem.id == m.senderId { return user_label(mem) }
+    }
+    let name = m.sender.displayName.trim()
+    if !name.is_empty() { return name.clone() }
+    "UCXP member".clone()
+}
+
+pub fn message_kind_text(m: MessageItem) -> str {
+    if m.kind == "TEXT" { return "Encrypted text · open the full messenger to read".clone() }
+    "Encrypted ${kind_label(m.kind)}".clone()
 }
 
 pub fn session_device(se: Session) -> str {

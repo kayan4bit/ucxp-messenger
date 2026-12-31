@@ -95,6 +95,21 @@ const nextConfig: NextConfig = {
   // app-level CSRF/same-origin guards in src/lib/auth.ts.
   async headers() {
     return [
+      // Fonts and the Blood WebAssembly list engine change only when a new
+      // build ships them. Allow repeat visits to reuse them from cache for a
+      // week instead of re-downloading on every page load.
+      {
+        source: "/fonts/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" },
+        ],
+      },
+      {
+        source: "/blood/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" },
+        ],
+      },
       {
         source: "/:path*",
         headers: [

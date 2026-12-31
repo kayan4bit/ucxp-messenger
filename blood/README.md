@@ -22,8 +22,13 @@ JavaScript inside this activity.
   through Plasma's `secure` module. The password is never stored.
 - **Conversations**: list from `/api/conversations`, local search by title,
   handle, member, or topic, unread-only filter, and a detail view with members
-  and latest activity. A message panel states clearly that encrypted message
-  text is not readable in this build and offers the web messenger.
+  and latest activity.
+- **Message activity**: opening a conversation calls
+  `GET /api/conversations/{id}/messages?limit=50` with the Bearer token and
+  lists the newest senders, kinds and times. A note states that message text is
+  end-to-end encrypted and opens only in the full messenger. Conversation ids
+  must pass `valid_id` before use; stale replies are ignored; an expired
+  session signs out.
 - **Account**: profile, server status, endpoint, open web messenger, sign out.
 - **Security**: list signed-in sessions, revoke one after a confirmation, or
   revoke all other sessions.
@@ -79,8 +84,8 @@ blood test 'app.'
 
 - `src/model.blood` — JSON models, API origin, text/link/token helpers.
 - `src/main.blood` — state, messages, network triggers, all screens.
-- `src/tests.blood` — 16 core Blood tests.
-- `src/tests_features.blood` — 13 tests for the v3 modules (29 total).
+- `src/tests.blood` — 19 core Blood tests (includes message activity).
+- `src/tests_features.blood` — 13 tests for the v3 modules (32 total).
 - 20 v3 helper modules (all pure Blood): `search_rank`, `command`, `redact`,
   `mentions`, `links`, `digest`, `handles`, `totp`, `dates`, `texttrim`,
   `filters`, `session_guard`, `backoff`, `password_hint`, `ring`, `paging`,
@@ -91,7 +96,8 @@ blood test 'app.'
 
 ## Honest limits
 
-- This build does **not** read or send end-to-end encrypted messages. UCXP
+- This build does **not** decrypt or send end-to-end encrypted messages. It
+  lists only message envelopes (sender, kind, time). UCXP
   messages use X3DH, ratchets, and browser crypto (`src/lib/e2ee/`). Plasma
   does not provide WebCrypto, WebSocket, WebRTC, or those E2EE primitives.
   Decrypting in Blood would need a full, audited crypto port first. Sending

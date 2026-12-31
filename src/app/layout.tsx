@@ -61,6 +61,10 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Default Nothing OS fonts start loading with the HTML, so the
+            dot-matrix title paints without waiting for CSS discovery. */}
+        <link rel="preload" href="/fonts/doto-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/space-mono-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         {/* THEME ENGINE — pre-paint restore (no flash). The theme id
             lives in localStorage['ucxp.theme']; the [data-theme] token
             blocks in globals.css do the rest. Runs before first paint. */}
