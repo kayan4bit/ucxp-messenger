@@ -374,7 +374,7 @@ test "a conversation id that is not safe never goes into a message URL" {
     assert t.text("nav/conversation/conversation_scroll/msgs/error/message") == "This conversation cannot be opened safely."
     t.back()
     t.tap("nav/home/shell/bottom/nav_account")
-    assert t.text("nav/home/shell/content/account/version").contains("v6.0.0")
+    assert t.text("nav/home/shell/content/account/version").contains("v7.0.0")
 }
 
 test "a camera mount error falls back to a retry instead of a black preview" {

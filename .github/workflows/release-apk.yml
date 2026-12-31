@@ -1,6 +1,6 @@
 name: Publish APK release
 
-# Publishes the signed v6 APK that is committed under release/v6.0.0/.
+# Publishes the signed v7 APK that is committed under release/v7.0.0/.
 # Uses the workflow's built-in GITHUB_TOKEN (write scope limited to this
 # job), so no personal token or signing secret is stored in the repository.
 # Every action is pinned to a commit SHA so a moved tag cannot change code.
@@ -10,7 +10,7 @@ on:
       - main
       - freebuff/92b546f9760007dc7297e726
     paths:
-      - 'release/v6.0.0/**'
+      - 'release/v7.0.0/**'
       - '.github/workflows/release-apk.yml'
   workflow_dispatch:
 
@@ -28,19 +28,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Create or update GitHub Release v6.0.0
+      - name: Create or update GitHub Release v7.0.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="v6.0.0"
-          apk="release/v6.0.0/UCXPMESSENGER-APK-V6.apk"
-          notes="release/v6.0.0/RELEASE_NOTES.md"
+          tag="v7.0.0"
+          apk="release/v7.0.0/UCXPMESSENGER-APK-V7.apk"
+          notes="release/v7.0.0/RELEASE_NOTES.md"
           test -s "$apk"
-          assets=("$apk#UCXPMESSENGER-APK-V6.apk")
-          blood_apk="release/v6.0.0/UCXPMESSENGER-Blood-Native-v6.apk"
+          assets=("$apk#UCXPMESSENGER-APK-V7.apk")
+          blood_apk="release/v7.0.0/UCXPMESSENGER-Blood-Native-v7.apk"
           if [ -s "$blood_apk" ]; then
-            assets+=("$blood_apk#UCXPMESSENGER-Blood-Native-v6.apk")
+            assets+=("$blood_apk#UCXPMESSENGER-Blood-Native-v7.apk")
             sha256sum "$blood_apk"
           fi
           sha256sum "$apk"
@@ -50,6 +50,6 @@ jobs:
           else
             gh release create "$tag" "${assets[@]}" \
               --target "$GITHUB_SHA" \
-              --title "UCXP Messenger v6.0.0 (APK)" \
+              --title "UCXP Messenger v7.0.0 (APK)" \
               --notes-file "$notes"
           fi

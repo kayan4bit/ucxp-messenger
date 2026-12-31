@@ -5,6 +5,7 @@
   "bundledWebRuntime": false,
   "server": {
     "url": "https://ucxpmessenger-67kj.zai-ai.site",
+    "errorPath": "offline.html",
     "cleartext": false,
     "androidScheme": "https"
   },

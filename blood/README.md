@@ -1,18 +1,18 @@
-# UCXP Messenger — Blood Native v6 app
+# UCXP Messenger — Blood Native v7 app
 
 This folder is the native Android app. All app logic is written in Blood
 (`blood/src/*.blood`) and runs on Blood Native Plasma, with no WebView and no
 JavaScript inside this activity.
 
 - Package: `space.z.ucxp.messenger`
-- Version: `6.0.0`, build `600` (upgrades v4.0.0, build 400)
+- Version: `7.0.0`, build `700` (upgrades v6.0.0, build 600)
 - Toolchain: Blood `0.0.28`, Blood Native `01ffab73441025663b8a2c9824f96c3660292f45`
   (newest upstream, built with the compact profile: full LTO, R8, stripped
   native libraries)
 - Pure-Blood output: `download/UCXPMESSENGER-Blood-Native.apk`
-- Hybrid full APK: `download/UCXPMESSENGER-APK-V6.apk` (version 6.0.0, build 601)
-  (same bytes as `download/UCXPMESSENGER APK V6.apk`). It wraps this app and
-  the original full web messenger; see `docs/HYBRID-V6.md`.
+- Hybrid full APK: `download/UCXPMESSENGER-APK-V7.apk` (version 7.0.0, build 701)
+  (same bytes as `download/UCXPMESSENGER APK V7.apk`). It wraps this app and
+  the original full web messenger; see `docs/HYBRID-V7.md`.
 - In the hybrid APK the main launcher **UCXP Messenger** opens the full
   encrypted web messenger (website design, real E2EE send/receive). This pure
   Blood app is the second launcher, shown as **UCXP Blood**.
@@ -120,6 +120,6 @@ blood test 'app.'
   site uses a Nothing OS dot-matrix theme. The server APIs and E2EE client were
   not rewritten in Blood and stay as they are.
 
-See `docs/HYBRID-V6.md` for v6 verification output and limits,
-`docs/HYBRID-V4.md` for the earlier v4 notes, and `docs/BLOOD-NATIVE-V2.md`
-for the original audit notes.
+See `docs/HYBRID-V7.md` for v7 verification output and limits,
+`docs/HYBRID-V6.md` and `docs/HYBRID-V4.md` for earlier notes, and
+`docs/BLOOD-NATIVE-V2.md` for the original audit notes.

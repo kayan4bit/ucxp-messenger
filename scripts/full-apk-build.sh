@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# full-apk-build.sh - hybrid UCXP v6 APK:
+# full-apk-build.sh - hybrid UCXP v7 APK:
 #   * Capacitor web shell (primary launcher "UCXP Messenger") for the full
 #     website in its Nothing OS design: real E2EE message send/receive, calls,
 #     camera/mic, notifications and keep-alive services.
@@ -55,8 +55,8 @@ echo "[full-apk] 3/4 Gradle release build"
 (cd "$ROOT/android" && chmod +x gradlew && bash ./gradlew --no-daemon assembleRelease)
 RAW="$ROOT/android/app/build/outputs/apk/release/app-release.apk"
 [ -f "$RAW" ] || die "expected Gradle output at $RAW"
-OUT_PRIMARY="download/UCXPMESSENGER-APK-V6.apk"
-OUT_NAMED="download/UCXPMESSENGER APK V6.apk"
+OUT_PRIMARY="download/UCXPMESSENGER-APK-V7.apk"
+OUT_NAMED="download/UCXPMESSENGER APK V7.apk"
 mkdir -p "$ROOT/download"
 cp "$RAW" "$ROOT/$OUT_PRIMARY"
 cp "$ROOT/$OUT_PRIMARY" "$ROOT/$OUT_NAMED"
@@ -67,7 +67,7 @@ TOOLS="$ANDROID_HOME/build-tools/37.0.0"
 [ -x "$TOOLS/aapt2" ] || TOOLS="$ANDROID_HOME/build-tools/36.0.0"
 BADGING="$("$TOOLS/aapt2" dump badging "$ROOT/$OUT_PRIMARY")"
 echo "$BADGING" | grep -Fq "package: name='space.z.ucxp.messenger'" || die "unexpected package id"
-echo "$BADGING" | grep -Fq "versionCode='601' versionName='6.0.0'" || die "unexpected version"
+echo "$BADGING" | grep -Fq "versionCode='701' versionName='7.0.0'" || die "unexpected version"
 echo "$BADGING" | grep -Fq "native-code: 'arm64-v8a'" || die "expected arm64 native code"
 for perm in CAMERA RECORD_AUDIO POST_NOTIFICATIONS INTERNET; do
   echo "$BADGING" | grep -Fq "uses-permission: name='android.permission.$perm'" || die "missing permission $perm"
@@ -78,9 +78,11 @@ echo "$MANIFEST" | grep -Fq 'ucxp-full' || die "in-app full messenger scheme mis
 # Write the entry list to a file: `unzip -l | grep -q` can fail under pipefail
 # when grep exits early and unzip gets SIGPIPE.
 mkdir -p "$ROOT/.build"
-unzip -Z1 "$ROOT/$OUT_PRIMARY" > "$ROOT/.build/apk-v6-entries.txt" || die "cannot list APK entries"
-grep -Fq 'lib/arm64-v8a/libbloodapp.so' "$ROOT/.build/apk-v6-entries.txt" || die "Blood app library missing from APK"
-grep -Fq 'lib/arm64-v8a/libbloodnative.so' "$ROOT/.build/apk-v6-entries.txt" || die "Blood host library missing from APK"
+unzip -Z1 "$ROOT/$OUT_PRIMARY" > "$ROOT/.build/apk-v7-entries.txt" || die "cannot list APK entries"
+grep -Fq 'lib/arm64-v8a/libbloodapp.so' "$ROOT/.build/apk-v7-entries.txt" || die "Blood app library missing from APK"
+grep -Fq 'lib/arm64-v8a/libbloodnative.so' "$ROOT/.build/apk-v7-entries.txt" || die "Blood host library missing from APK"
+grep -Fq 'assets/public/offline.html' "$ROOT/.build/apk-v7-entries.txt" || die "offline retry page missing from APK"
+unzip -p "$ROOT/$OUT_PRIMARY" assets/capacitor.config.json | grep -Fq '"errorPath": "offline.html"' || die "offline errorPath missing from Capacitor config"
 "$TOOLS/apksigner" verify --verbose "$ROOT/$OUT_PRIMARY" >/dev/null || die "APK signature failed"
 # Build-tools 37 prints `V2 Signer: certificate SHA-256 digest:` for a
 # v2-only signer; older build-tools print `Signer #1 certificate SHA-256

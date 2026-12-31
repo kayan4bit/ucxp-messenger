@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>UCXP Messenger — offline</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    padding: 28px;
+    background-color: #000;
+    background-image:
+      radial-gradient(circle at center, rgba(255, 255, 255, 0.12) 1px, transparent 1.3px),
+      radial-gradient(circle at center, rgba(215, 25, 33, 0.14) 1px, transparent 1.3px);
+    background-size: 12px 12px, 48px 48px;
+    color: #f4f4f1;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  main {
+    width: 100%;
+    max-width: 360px;
+    padding: 28px 24px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 26px;
+    background: rgba(8, 8, 8, 0.96);
+    text-align: center;
+  }
+  .dots {
+    display: inline-flex;
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+  .dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #d71921;
+    display: block;
+  }
+  .dots i:nth-child(2) { background: #f4f4f1; }
+  .dots i:nth-child(3) { background: rgba(255, 255, 255, 0.28); }
+  h1 {
+    margin: 0 0 12px;
+    font-size: 26px;
+    line-height: 1.15;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  p {
+    margin: 0 0 22px;
+    color: #cfcfc9;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  a.retry {
+    display: block;
+    width: 100%;
+    padding: 14px 18px;
+    border-radius: 999px;
+    background: #d71921;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  a.retry:active { background: #b01218; }
+  small {
+    display: block;
+    margin-top: 18px;
+    color: #989892;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+  <h1>No connection</h1>
+  <p>UCXP Messenger could not reach the server. Check your internet connection, then try again. Your chats and keys stay on this phone.</p>
+  <a class="retry" href="https://ucxpmessenger-67kj.zai-ai.site/">Try again</a>
+  <small>Tip: turn Wi-Fi or mobile data off and on, then tap Try again.</small>
+</main>
+</body>
+</html>
