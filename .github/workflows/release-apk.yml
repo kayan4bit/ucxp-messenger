@@ -1,16 +1,17 @@
 name: Publish APK release
 
-# Publishes the signed v7 APK that is committed under release/v7.0.0/.
-# Uses the workflow's built-in GITHUB_TOKEN (write scope limited to this
-# job), so no personal token or signing secret is stored in the repository.
-# Every action is pinned to a commit SHA so a moved tag cannot change code.
+# Publishes the signed v8 Blood Native APK that is committed under
+# release/v8.0.0/. Uses the workflow's built-in GITHUB_TOKEN (write scope
+# limited to this job), so no personal token or signing secret is stored in
+# the repository. Every action is pinned to a commit SHA so a moved tag
+# cannot change code.
 on:
   push:
     branches:
       - main
       - freebuff/92b546f9760007dc7297e726
     paths:
-      - 'release/v7.0.0/**'
+      - 'release/v8.0.0/**'
       - '.github/workflows/release-apk.yml'
   workflow_dispatch:
 
@@ -28,21 +29,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Create or update GitHub Release v7.0.0
+      - name: Create or update GitHub Release v8.0.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="v7.0.0"
-          apk="release/v7.0.0/UCXPMESSENGER-APK-V7.apk"
-          notes="release/v7.0.0/RELEASE_NOTES.md"
+          tag="v8.0.0"
+          apk="release/v8.0.0/UCXPMESSENGER-Blood-Native-v8.apk"
+          notes="release/v8.0.0/RELEASE_NOTES.md"
           test -s "$apk"
-          assets=("$apk#UCXPMESSENGER-APK-V7.apk")
-          blood_apk="release/v7.0.0/UCXPMESSENGER-Blood-Native-v7.apk"
-          if [ -s "$blood_apk" ]; then
-            assets+=("$blood_apk#UCXPMESSENGER-Blood-Native-v7.apk")
-            sha256sum "$blood_apk"
-          fi
+          assets=("$apk#UCXPMESSENGER-Blood-Native-v8.apk")
           sha256sum "$apk"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "${assets[@]}" --clobber
@@ -50,6 +46,6 @@ jobs:
           else
             gh release create "$tag" "${assets[@]}" \
               --target "$GITHUB_SHA" \
-              --title "UCXP Messenger v7.0.0 (APK)" \
+              --title "UCXP Messenger v8.0.0 (Blood Native APK)" \
               --notes-file "$notes"
           fi

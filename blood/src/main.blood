@@ -48,6 +48,9 @@ pub struct State {
     messages_loaded: bool = false,
     messages_loading: bool = false,
     messages_error: str = "",
+    web_loading: bool = true,
+    web_loaded: bool = false,
+    web_error: str = "",
 }
 
 @derive(Eq)
@@ -95,6 +98,9 @@ pub enum Msg {
     Query(str)
     FilterUnread(bool)
     ClearFilters
+    WebLoaded
+    WebError(str)
+    WebReload
     Keep
 }
 
@@ -177,7 +183,11 @@ priv fn clear_local(mut s: State, mut cmds: native.Cmds<Msg>) {
     s.scan_msg = ""
     s.query = ""
     s.only_unread = false
+    s.web_loading = true
+    s.web_loaded = false
+    s.web_error = ""
     cmds.call("secure", "remove", "[\"ucxp.session\"]")
+    cmds.call("ucxpWeb", "clear", "[]")
 }
 
 priv fn expire(mut s: State, mut cmds: native.Cmds<Msg>) {
@@ -235,6 +245,9 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 s.sessions_loaded = false
                 s.sessions_loading = false
                 s.sessions_error = ""
+                s.web_loading = true
+                s.web_loaded = false
+                s.web_error = ""
                 return
             }
             if status == 401 || status == 403 {
@@ -351,6 +364,9 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.sessions_loading = false
             s.sessions_error = ""
             s.notice = ""
+            s.web_loading = true
+            s.web_loaded = false
+            s.web_error = ""
             let args = "[${native.quoted("ucxp.session")},${native.quoted(s.token)}]"
             cmds.call("secure", "set", args)
             cmds.haptic(.Success)
@@ -390,8 +406,15 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             cmds.haptic(.Light)
         }
         .OpenWeb => {
-            // Opens the full messenger activity inside this APK (E2EE, calls, files).
-            cmds.open_url("ucxp-full://open")
+            // Switches to the built-in messenger: encrypted chats, files and calls.
+            if s.stage != .Home { return }
+            s.tab = 1
+            s.open = -1
+            s.notice = ""
+            s.messages = []
+            s.messages_loaded = false
+            s.messages_loading = false
+            s.messages_error = ""
             cmds.haptic(.Light)
         }
         .SignOut => {
@@ -416,7 +439,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             }
         }
         .Tab(i) => {
-            if i > 2 { return }
+            if i > 3 { return }
             let was = s.tab
             s.tab = i
             s.notice = ""
@@ -424,7 +447,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 s.convs_loading = true
                 s.convs_error = ""
             }
-            if i == 2 && !s.sessions_loaded && !s.sessions_loading {
+            if i == 3 && !s.sessions_loaded && !s.sessions_loading {
                 s.sessions_loading = true
                 s.sessions_error = ""
             }
@@ -705,6 +728,23 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.only_unread = false
             cmds.haptic(.Light)
         }
+        .WebLoaded => {
+            s.web_loading = false
+            s.web_loaded = true
+            s.web_error = ""
+        }
+        .WebError(message) => {
+            s.web_loading = false
+            s.web_error = move message
+            cmds.haptic(.Error)
+        }
+        .WebReload => {
+            if s.stage != .Home { return }
+            s.web_error = ""
+            s.web_loading = true
+            cmds.call("ucxpWeb", "reload", "[]")
+            cmds.haptic(.Light)
+        }
         .Keep => ()
     }
 }
@@ -844,9 +884,14 @@ priv fn shell(s: State, mut v: native.View<Msg>, look: Look) {
                 }
             }
             v.col("content", native.Style { flex: 1.0 }) { v =>
+                if s.tab == 1 { web_bar(s, mut v, look) }
+                web_host(s, mut v, look)
                 match s.tab {
-                    1 => account_tab(s, mut v, look)
-                    2 => security_tab(s, mut v, look)
+                    1 => {
+                        if !s.web_error.is_empty() { web_error_panel(s, mut v, look) }
+                    }
+                    2 => account_tab(s, mut v, look)
+                    3 => security_tab(s, mut v, look)
                     _ => chats_tab(s, mut v, look)
                 }
             }
@@ -876,14 +921,53 @@ priv fn topbar(s: State, mut v: native.View<Msg>, look: Look) {
 priv fn bottom_nav(s: State, mut v: native.View<Msg>, look: Look) {
     v.row("bottom", native.Style { margin_x: 18.0, margin_bottom: v.env.bottom + 10.0, gap: 6.0, background: look.card, padding: 6.0, radius: 18.0, border_width: 1.0, border_color: look.line }) { v =>
         nav_button(mut v, look, "nav_chats", "Chats", .Tab(0), s.tab == 0)
-        nav_button(mut v, look, "nav_scan", "Scan", .OpenScanner, false)
-        nav_button(mut v, look, "nav_account", "Account", .Tab(1), s.tab == 1)
-        nav_button(mut v, look, "nav_security", "Security", .Tab(2), s.tab == 2)
+        nav_button(mut v, look, "nav_messenger", "Messenger", .Tab(1), s.tab == 1)
+        nav_button(mut v, look, "nav_account", "Account", .Tab(2), s.tab == 2)
+        nav_button(mut v, look, "nav_security", "Security", .Tab(3), s.tab == 3)
     }
 }
 
 priv fn nav_button(mut v: native.View<Msg>, look: Look, key: str, label: str, move msg: Msg, active: bool) {
-    v.button(key, label, move msg, native.Style { flex: 1.0, padding_y: 11.0, radius: 13.0, background: if active { look.blood } else { look.card }, color: if active { native.WHITE } else { look.soft }, font_size: 13.0, weight: .Semibold, press_scale: 0.97 })
+    v.button(key, label, move msg, native.Style { flex: 1.0, padding_y: 11.0, radius: 13.0, background: if active { look.blood } else { look.card }, color: if active { native.WHITE } else { look.soft }, font_size: 12.0, weight: .Semibold, press_scale: 0.97 })
+}
+
+// ── built-in full messenger (encrypted chats and calls) ──────
+
+// The UCXPWeb node stays mounted while you are signed in, even on other
+// tabs, so an active call or an incoming ring is not cut off when you
+// check Chats or Account. It is hidden and releases its space off-tab.
+priv fn web_host(s: State, mut v: native.View<Msg>, look: Look) {
+    let props = "{\"url\":${native.quoted(MESSENGER_URL)}}"
+    v.native("web", "UCXPWeb", props, native.Style { flex: 1.0, hidden: s.tab != 1 || !s.web_error.is_empty() }) { v =>
+        v.on_event("onLoaded") { move _ => .WebLoaded }
+        v.on_event("onError") { move e => .WebError(web_error_text(e.body)) }
+    }
+}
+
+priv fn web_bar(s: State, mut v: native.View<Msg>, look: Look) {
+    let dot = if !s.web_error.is_empty() { look.bad } else if s.web_loaded { look.good } else { look.faint }
+    let sub = if !s.web_error.is_empty() { "Could not load".clone() } else if s.web_loaded { "Encrypted chats and calls".clone() } else { "Loading chats and calls".clone() }
+    v.row("web_bar", native.Style { padding_x: 18.0, padding_bottom: 8.0, align: .Center, justify: .Between, gap: 10.0 }) { v =>
+        v.col("titles", native.Style { flex: 1.0, gap: 2.0 }) { v =>
+            v.row("line", native.Style { gap: 7.0, align: .Center }) { v =>
+                v.space("dot", native.Style { width: 7.0, height: 7.0, radius: 3.5, background: dot })
+                v.text("heading", "Messenger", native.Style { font_size: 18.0, weight: .Bold, color: look.ink })
+            }
+            v.text("sub", sub, native.Style { font_size: 11.0, color: look.soft })
+        }
+        small_button(mut v, look, "web_reload", "Reload", .WebReload, false)
+    }
+}
+
+priv fn web_error_panel(s: State, mut v: native.View<Msg>, look: Look) {
+    v.col("web_error", native.Style { flex: 1.0, padding: 24.0, gap: 12.0, align: .Center, justify: .Center }) { v =>
+        v.text("mark", "UCXP", native.Style { font_size: 22.0, weight: .Bold, color: look.blood })
+        v.text("title", "Messenger did not load", native.Style { font_size: 24.0, line_height: 30.0, weight: .Bold, color: look.ink, text_align: .Center })
+        v.text("body", s.web_error.clone(), native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
+        v.col("actions", native.Style { width_pct: 100.0, gap: 10.0 }) { v =>
+            v.button("retry", "Try again", .WebReload, wide_button(look))
+        }
+    }
 }
 
 // ── login / two-factor / offline ─────────────────────────────
@@ -910,7 +994,7 @@ priv fn login_view(s: State, mut v: native.View<Msg>, look: Look) {
             }
             v.col("foot", native.Style { gap: 6.0, padding_x: 4.0 }) { v =>
                 v.text("seal", "Session token is sealed with the Android Keystore.", native.Style { font_size: 13.0, line_height: 19.0, color: look.soft })
-                v.text("e2ee", "Chat content stays end-to-end encrypted on the UCXP server.", native.Style { font_size: 13.0, line_height: 19.0, color: look.faint })
+                v.text("e2ee", "Chats stay end-to-end encrypted. The messenger inside this app reads and sends them on your phone.", native.Style { font_size: 13.0, line_height: 19.0, color: look.faint })
             }
         }
     }
@@ -1045,7 +1129,10 @@ priv fn chats_tab(s: State, mut v: native.View<Msg>, look: Look) {
             v.text("heading", "Conversations", native.Style { font_size: 24.0, weight: .Bold, letter_spacing: -0.3, color: look.ink })
             v.text("sub", sub, native.Style { font_size: 12.0, color: look.soft })
         }
-        small_button(mut v, look, "reload", if s.convs_loading { "..." } else { "Refresh" }, .LoadConvs, false)
+        v.row("actions", native.Style { gap: 8.0, align: .Center }) { v =>
+            small_button(mut v, look, "scan", "Scan", .OpenScanner, false)
+            small_button(mut v, look, "reload", if s.convs_loading { "..." } else { "Refresh" }, .LoadConvs, false)
+        }
     }
     if !s.convs_error.is_empty() {
         v.col("chat_error", native.Style { padding_x: 18.0, padding_bottom: 10.0 }) { v =>
@@ -1067,8 +1154,8 @@ priv fn chats_tab(s: State, mut v: native.View<Msg>, look: Look) {
         } else if s.convs_error.is_empty() {
             v.col("empty", native.Style { padding: 24.0, gap: 10.0, align: .Center }) { v =>
                 v.text("empty_title", "No conversations yet", native.Style { font_size: 19.0, weight: .Semibold, color: look.ink, text_align: .Center })
-                v.text("empty_sub", "Chats from your UCXP account appear here. Open the full messenger inside this app to start a new chat.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
-                v.button("open_web", "Open full messenger", .OpenWeb, wide_button(look))
+                v.text("empty_sub", "Chats from your UCXP account appear here. Open the messenger inside this app to start a new chat.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft, text_align: .Center })
+                v.button("open_web", "Open messenger", .OpenWeb, wide_button(look))
             }
         }
     } else if matches.is_empty() {
@@ -1127,8 +1214,8 @@ priv fn conversation(s: State, c: Conversation, mut v: native.View<Msg>, look: L
         }
         v.col("lock", native.Style { gap: 10.0, padding: 16.0, radius: 20.0, background: look.card2, border_width: 1.0, border_color: look.line }) { v =>
             v.text("lock_title", "End-to-end encrypted", native.Style { font_size: 17.0, weight: .Semibold, color: look.ink })
-            v.text("lock_body", "UCXP stores only encrypted bytes. This Blood native sheet shows your conversation directory. Use the full messenger inside this app for encrypted messages, files, calls and notifications.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft })
-            v.button("open_web", "Open full messenger", .OpenWeb, wide_button(look))
+            v.text("lock_body", "UCXP stores only encrypted bytes. This Blood screen shows the conversation directory. Open the messenger inside this app to read, send end-to-end encrypted messages and start voice or video calls.", native.Style { font_size: 14.0, line_height: 21.0, color: look.soft })
+            v.button("open_web", "Open in messenger", .OpenWeb, wide_button(look))
         }
         v.col("last", native.Style { gap: 5.0, padding: 16.0, radius: 20.0, background: look.card, border_width: 1.0, border_color: look.line }) { v =>
             v.text("last_title", "Latest activity", native.Style { font_size: 15.0, weight: .Semibold, color: look.ink })
@@ -1163,7 +1250,7 @@ priv fn conversation(s: State, c: Conversation, mut v: native.View<Msg>, look: L
                     }
                 }
             }
-            v.text("msgs_note", "Message text is end-to-end encrypted. This Blood screen lists only sender, kind and time. Open the full messenger to read or send.", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint })
+            v.text("msgs_note", "Message text is end-to-end encrypted. This Blood screen lists only sender, kind and time. Open the messenger to read or send.", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint })
         }
         v.text("members_title", if c.members.len() > 1 { "Members" } else { "Member" }, native.Style { font_size: 16.0, weight: .Semibold, color: look.ink })
         for j in 0..c.members.len() {
@@ -1212,11 +1299,11 @@ priv fn account_tab(s: State, mut v: native.View<Msg>, look: Look) {
                 pill(s, mut v, look)
             }
             v.text("endpoint", API, native.Style { font: .Mono, font_size: 11.0, line_height: 16.0, color: look.soft, selectable: true })
-            v.text("how", "This app is drawn and connected by Blood Native. There is no WebView and no JavaScript in it.", native.Style { font_size: 13.0, line_height: 19.0, color: look.soft })
+            v.text("how", "This app is drawn and connected by Blood Native. Encrypted chats and calls open in its built-in messenger view.", native.Style { font_size: 13.0, line_height: 19.0, color: look.soft })
         }
-        v.button("open_web", "Open UCXP full messenger", .OpenWeb, quiet_button(look))
+        v.button("open_web", "Open UCXP messenger", .OpenWeb, quiet_button(look))
         v.button("signout", "Sign out", .SignOut, danger_button(look))
-        v.text("version", "UCXP Messenger v7.0.0 · Blood Native Plasma · Blood 0.0.28", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint, text_align: .Center })
+        v.text("version", "UCXP Messenger v8.0.0 · Blood Native Plasma · Blood 0.0.28", native.Style { font_size: 12.0, line_height: 18.0, color: look.faint, text_align: .Center })
     }
 }
 

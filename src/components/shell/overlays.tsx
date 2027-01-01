@@ -153,8 +153,8 @@ const OVERLAY_CSS = `
   justify-content: space-between;
   gap: 14px;
   padding: 9px 22px calc(9px + env(safe-area-inset-bottom));
-  background: rgba(255, 255, 255, 0.75);
-  border-top: 1px solid rgba(255, 255, 255, 0.7);
+  background: var(--card-strong);
+  border-top: 1px solid var(--edge);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -241,8 +241,8 @@ const badgeChip: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
   borderRadius: 14,
-  background: 'rgba(255, 255, 255, 0.75)',
-  border: '1px solid rgba(24, 35, 47, 0.1)',
+  background: 'var(--card-strong)',
+  border: '1px solid var(--edge)',
   color: 'var(--muted)',
   whiteSpace: 'nowrap',
 }
@@ -2743,7 +2743,7 @@ function EnableSystemNotifications() {
         textAlign: 'left',
         width: '100%',
         padding: 0,
-        background: 'rgba(255, 255, 255, 0.95)',
+        background: 'var(--card-strong)',
       }}
     >
       <span

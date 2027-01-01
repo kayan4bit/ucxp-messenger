@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run 40 audit checks against the Blood Native v7 app and its signed APK.
+"""Run 40 audit checks against the Blood Native v8 app and its signed APK.
 
 Usage: python3 scripts/blood-audit.py
 Run scripts/blood-apk-build.sh first so the APK and tests are current.
@@ -84,6 +84,9 @@ BADGING = badging_run.stdout
 xml_run = run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", APK])
 MANIFEST = xml_run.stdout
 sig_run = run([TOOLS / "apksigner", "verify", "--verbose", "--print-certs", APK])
+OVERLAY_DIR = ROOT / "blood" / "android-src"
+OVERLAY_FILES = sorted(OVERLAY_DIR.glob("*.java")) if OVERLAY_DIR.exists() else []
+PANEL = read(OVERLAY_FILES[0]) if len(OVERLAY_FILES) == 1 else ""
 SIGOUT = sig_run.stdout + sig_run.stderr
 
 pkg_m = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", BADGING)
@@ -120,10 +123,31 @@ def c03_blood_only():
     return (not bad and len(files) >= 3), f"{len(files)} .blood files, non-Blood={bad}"
 
 
-def c04_no_webview():
+def c04_web_panel_only():
     pat = r"android\.webkit|WebViewClient|WebChromeClient|addJavascriptInterface|evaluateJavascript|loadUrl|JavascriptInterface|Capacitor|react-native|RNCWebView"
     hits = sorted(set(re.findall(pat, ALL, re.I)))
-    return not hits, f"forbidden web/bridge APIs={hits}"
+    if hits:
+        return False, f"web/bridge APIs in Blood source={hits}"
+    if len(OVERLAY_FILES) != 1 or OVERLAY_FILES[0].name != "WebPanel.java":
+        return False, f"overlay files={[p.name for p in OVERLAY_FILES]}"
+    p = PANEL
+    required = [
+        "package dev.bloodnative.tour;", "final class WebPanel extends WebView",
+        'static final String ORIGIN = "https://ucxpmessenger-67kj.zai-ai.site";',
+        'static final String HOST = "ucxpmessenger-67kj.zai-ai.site";',
+        'settings.setJavaScriptEnabled(true);', 'settings.setDomStorageEnabled(true);',
+        'settings.setAllowFileAccess(false);', 'settings.setAllowContentAccess(false);',
+        'settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);',
+        'setWebContentsDebuggingEnabled(false);', 'public void onPermissionRequest(PermissionRequest request)',
+        'if (originAllowed(uri)) return false;', 'onPageFinished', 'onReceivedError',
+        'static void clearAll(Context context)', 'static void reloadCurrent()',
+    ]
+    missing = [s for s in required if s not in p]
+    forbidden = [s for s in ["addJavascriptInterface", "evaluateJavascript", "loadData", "setAllowFileAccess(true)",
+                             "setAllowUniversalAccessFromFileURLs", "setAllowFileAccessFromFileURLs", "http://",
+                             "setJavaScriptCanOpenWindowsAutomatically(true)", "onJsPrompt", "onJsAlert"] if s in p]
+    ok = not missing and not forbidden
+    return ok, f"missing={missing} forbidden={forbidden}"
 
 
 def c05_https_only():
@@ -232,8 +256,8 @@ def c19_modules():
     vcalls = set(m.group(1) for m in re.finditer(r'v\.call\("[^"]+",\s*"([^"]+)",\s*"[^"]+"', MAIN))
     vnat = set(re.findall(r'v\.native\("[^"]+",\s*"([^"]+)"', MAIN))
     mods = cmds_mods | vcalls | vnat
-    allowed = {"secure", "ExpoCamera", "cameraSettings"}
-    ok = mods <= allowed and {"ExpoCamera", "secure"} <= mods
+    allowed = {"secure", "ExpoCamera", "cameraSettings", "ucxpWeb", "UCXPWeb"}
+    ok = mods <= allowed and {"ExpoCamera", "secure", "ucxpWeb", "UCXPWeb"} <= mods
     return ok, f"modules={sorted(mods)}"
 
 
@@ -264,8 +288,9 @@ def c22_qr_link_bound():
 def c23_plasma_profile():
     perms = PLASMA.get("permissions", {})
     ok = (
-        isinstance(perms, dict) and set(perms) == {"camera"} and isinstance(perms.get("camera"), str)
-        and bool(perms["camera"].strip()) and PLASMA.get("version") == "7.0.0" and PLASMA.get("build") == 700
+        isinstance(perms, dict) and set(perms) == {"camera", "microphone"}
+        and all(isinstance(perms.get(k), str) and perms[k].strip() for k in ("camera", "microphone"))
+        and PLASMA.get("version") == "8.0.0" and PLASMA.get("build") == 800
     )
     return ok, f"version={PLASMA.get('version')} build={PLASMA.get('build')} permissions={sorted(perms)}"
 
@@ -296,7 +321,7 @@ def c27_package_id():
 
 
 def c28_version():
-    return PKG_VERSION == "7.0.0" and PKG_CODE == 700 and PKG_CODE > 600, f"versionName={PKG_VERSION} versionCode={PKG_CODE}"
+    return PKG_VERSION == "8.0.0" and PKG_CODE == 800 and PKG_CODE > 701, f"versionName={PKG_VERSION} versionCode={PKG_CODE}"
 
 
 def c29_label_icon():
@@ -305,7 +330,7 @@ def c29_label_icon():
 
 
 def c30_permissions():
-    ok = PERMISSIONS == ["ACCESS_NETWORK_STATE", "CAMERA", "INTERNET"]
+    ok = PERMISSIONS == ["ACCESS_NETWORK_STATE", "CAMERA", "INTERNET", "RECORD_AUDIO"]
     return ok, f"permissions={PERMISSIONS}"
 
 
@@ -341,9 +366,10 @@ def c35_libs():
 def c36_dex_clean():
     dexes = sorted(n for n in ZIP_NAMES if n.endswith(".dex"))
     low = DEX_BYTES.lower()
-    bad = [s for s in (b"capacitor", b"javascriptinterface", b"landroid/webkit/webview", b"com/getcapacitor") if s in low]
-    ok = dexes == ["classes.dex"] and not bad
-    return ok, f"dex={dexes} forbidden={[b.decode() for b in bad]}"
+    bad = [s for s in (b"capacitor", b"addjavascriptinterface", b"com/getcapacitor") if s in low]
+    panel = b"webpanel" in low
+    ok = dexes == ["classes.dex"] and not bad and panel
+    return ok, f"dex={dexes} webpanel={panel} forbidden={[b.decode() for b in bad]}"
 
 
 def c37_signature_valid():
@@ -380,9 +406,9 @@ def c40_no_tracked_secrets():
 
 CHECKS = [
     ("Blood check passes", c01_compile),
-    ("Blood tests pass (16)", c02_tests),
+    ("Blood tests pass (32+)", c02_tests),
     ("App sources are Blood files only", c03_blood_only),
-    ("No WebView, JavaScript bridge, or Capacitor", c04_no_webview),
+    ("WebView code lives only in the vetted WebPanel overlay", c04_web_panel_only),
     ("Network URLs use HTTPS only", c05_https_only),
     ("All URLs stay on the UCXP origin", c06_single_host),
     ("No logging of secrets or debug prints", c07_no_logging),
@@ -397,24 +423,24 @@ CHECKS = [
     ("Nullable API fields are Option", c16_nullable_options),
     ("Date fields are checked before slicing", c17_safe_dates),
     ("No unsafe, extern, or FFI code", c18_no_unsafe),
-    ("Native modules limited to secure, camera, settings", c19_modules),
+    ("Native modules limited to secure, camera, settings, ucxpWeb", c19_modules),
     ("Stored token validated and wiped when bad", c20_token_validation),
     ("TOTP failure returns to sign in", c21_totp_failure),
     ("QR links restricted to UCXP origin", c22_qr_link_bound),
-    ("plasma.json: camera purpose, v7.0.0, build 700", c23_plasma_profile),
+    ("plasma.json: camera+microphone purpose, v8.0.0, build 800", c23_plasma_profile),
     ("plasma.name is ucxpmessenger", c24_plasma_name),
     ("Launcher icon resources exist", c25_icon_assets),
     ("APK exists and is under 1 MiB", c26_apk_size),
     ("APK package id is space.z.ucxp.messenger", c27_package_id),
-    ("APK versionName 7.0.0, versionCode 700", c28_version),
+    ("APK versionName 8.0.0, versionCode 800", c28_version),
     ("APK label and launcher icon are set", c29_label_icon),
-    ("APK permissions are INTERNET, NETWORK_STATE, CAMERA", c30_permissions),
+    ("APK permissions are INTERNET, NETWORK_STATE, CAMERA, RECORD_AUDIO", c30_permissions),
     ("Manifest disables backups", c31_no_backup),
     ("Manifest is not debuggable and forbids cleartext", c32_not_debuggable_cleartext),
     ("Only the launcher activity is exported", c33_components),
     ("Native code is arm64-v8a only", c34_abi),
     ("Native libraries are Plasma/Blood only", c35_libs),
-    ("DEX has no Capacitor or WebView bridge", c36_dex_clean),
+    ("DEX has WebPanel and no Capacitor or JS bridge", c36_dex_clean),
     ("Release APK signature verifies", c37_signature_valid),
     ("APK certificate matches the v1 release key", c38_certificate),
     ("Blood 0.0.28 and upstream commit are pinned", c39_toolchain_pinned),

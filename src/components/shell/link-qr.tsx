@@ -95,7 +95,7 @@ function PanelShell({
         gap: 12,
         borderRadius: 20,
         background: 'var(--track)',
-        border: '1px solid rgba(255, 255, 255, 0.7)',
+        border: '1px solid var(--edge)',
       }}
     >
       {children}

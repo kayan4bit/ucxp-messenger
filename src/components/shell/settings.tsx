@@ -1368,8 +1368,8 @@ function SettingsBody({
                   gap: 12,
                   padding: '9px 12px',
                   borderRadius: 14,
-                  background: 'rgba(255,255,255,0.72)',
-                  border: '1px solid rgba(255,255,255,0.7)',
+                  background: 'var(--card-strong)',
+                  border: '1px solid var(--edge)',
                 }}
               >
                 <Avatar user={c.user} size={36} />
@@ -1812,8 +1812,8 @@ function SettingsBody({
                   gap: 12,
                   padding: '9px 12px',
                   borderRadius: 14,
-                  background: 'rgba(255,255,255,0.72)',
-                  border: '1px solid rgba(255,255,255,0.7)',
+                  background: 'var(--card-strong)',
+                  border: '1px solid var(--edge)',
                 }}
               >
                 <Avatar user={p} size={36} />

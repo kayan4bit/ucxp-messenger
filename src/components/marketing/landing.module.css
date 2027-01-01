@@ -311,10 +311,21 @@
 }
 
 :global(html[data-theme='nothing']) .floatCard, :global(html[data-theme='nothing']) .card3d  {
-  background: rgba(9, 9, 9, 0.94);
+  background-color: rgba(9, 9, 9, 0.94);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
+  background-size: 10px 10px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: none;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 26px 60px rgba(0, 0, 0, 0.8);
+}
+
+:global(html[data-theme='nothing']) .page h1::after,
+:global(html[data-theme='nothing']) .page h2::after {
+  content: ' ●●●';
+  font-size: 0.32em;
+  vertical-align: middle;
+  letter-spacing: 0.22em;
+  color: var(--blue);
 }
 
 :global(html[data-theme='nothing']) .card3d:hover  {

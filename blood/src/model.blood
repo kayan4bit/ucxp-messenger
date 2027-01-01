@@ -6,6 +6,12 @@ namespace app
 
 pub const API: str = "https://ucxpmessenger-67kj.zai-ai.site"
 
+// The full encrypted messenger (chats, files, voice and video calls) runs in
+// the UCXPWeb panel on this one HTTPS origin. Calls use WebRTC; messages use
+// the site's end-to-end encryption. Both need a real web runtime, which the
+// panel provides inside the Blood Native app.
+pub const MESSENGER_URL: str = "https://ucxpmessenger-67kj.zai-ai.site/"
+
 // ExpoCamera preview settings: back lens, QR scanning only, no sound.
 pub const CAMERA_PREVIEW: str = "{\"facing\":\"back\",\"mode\":\"picture\",\"mute\":true,\"active\":true,\"barcodeScannerSettings\":{\"barcodeTypes\":[\"qr\"]},\"barcodeScannerEnabled\":true}"
 
@@ -120,6 +126,11 @@ pub struct CameraPermission {
 @derive(Eq, std.Json)
 pub struct Barcode {
     data: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct WebEvent {
+    message: str = ""
 }
 
 // ── text helpers ─────────────────────────────────────────────
@@ -312,8 +323,20 @@ pub fn message_sender(m: MessageItem, c: Conversation) -> str {
 }
 
 pub fn message_kind_text(m: MessageItem) -> str {
-    if m.kind == "TEXT" { return "Encrypted text · open the full messenger to read".clone() }
+    if m.kind == "TEXT" { return "Encrypted text · open the messenger to read".clone() }
     "Encrypted ${kind_label(m.kind)}".clone()
+}
+
+// Plain message for a failed messenger page load. Never returns markup.
+pub fn web_error_text(body: str) -> str {
+    let e = std.json.decode<WebEvent>(body) catch { _ => WebEvent {} }
+    let m = e.message.trim()
+    if m.is_empty() || m.len() > 160 { return "The messenger could not load. Check your connection and try again.".clone() }
+    for i in 0..m.len() {
+        let c = m.byte(i)
+        if c < 32 || c == 60 || c == 62 { return "The messenger could not load. Check your connection and try again.".clone() }
+    }
+    m.clone()
 }
 
 pub fn session_device(se: Session) -> str {

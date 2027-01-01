@@ -296,6 +296,10 @@
   color: #94a0b2;
 }
 
+:global(html[data-theme='nothing']) .counter { color: #8a8a85; }
+:global(html[data-theme='nothing']) .counter strong { color: #f4f4f1; }
+:global(html[data-theme='nothing']) .previewCaption { color: #8a8a85; }
+
 @media (prefers-reduced-motion: reduce) {
   .typing i {
     animation: none !important;

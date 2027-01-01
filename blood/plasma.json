@@ -1,7 +1,8 @@
 {
-  "version": "7.0.0",
-  "build": 700,
+  "version": "8.0.0",
+  "build": 800,
   "permissions": {
-    "camera": "Scan UCXP QR links and open them in the browser."
+    "camera": "Scan UCXP QR links and show your camera in video calls.",
+    "microphone": "Make end-to-end encrypted voice and video calls in the built-in messenger."
   }
 }

@@ -739,8 +739,8 @@ function Composer({
             padding: '8px 14px',
             marginBottom: 8,
             borderRadius: 14,
-            background: 'rgba(255,255,255,0.6)',
-            border: '1px solid rgba(255,255,255,0.7)',
+            background: 'var(--card-strong)',
+            border: '1px solid var(--edge)',
           }}
         >
           <span style={{ width: 3, alignSelf: 'stretch', borderRadius: 3, background: 'var(--blue)', flexShrink: 0 }} />
@@ -784,8 +784,8 @@ function Composer({
             padding: '8px 14px',
             marginBottom: 8,
             borderRadius: 14,
-            background: 'rgba(255,255,255,0.6)',
-            border: '1px solid rgba(255,255,255,0.7)',
+            background: 'var(--card-strong)',
+            border: '1px solid var(--edge)',
           }}
         >
           <span style={{ width: 3, alignSelf: 'stretch', borderRadius: 3, background: 'var(--blue)', flexShrink: 0 }} />
@@ -1470,7 +1470,7 @@ export default function ChatPane({
           >
             <span
               className="ucxp-avatar animate-pulse"
-              style={{ width: 74, height: 74, background: 'rgba(255,255,255,0.6)' }}
+              style={{ width: 74, height: 74, background: 'var(--track)' }}
             />
             <span
               className="animate-pulse"
@@ -1485,7 +1485,7 @@ export default function ChatPane({
         className="ucxp-col ucxp-chat-col"
         style={{ alignItems: 'center', justifyContent: 'center', gap: 14, textAlign: 'center', padding: 30 }}
       >
-        <span className="ucxp-avatar" style={{ width: 74, height: 74, background: 'rgba(255,255,255,0.6)' }}>
+        <span className="ucxp-avatar" style={{ width: 74, height: 74, background: 'var(--track)' }}>
           <Lock strokeWidth={1.8} style={{ width: 28, height: 28, color: 'var(--blue)' }} />
         </span>
         <h2 style={{ fontSize: 21, fontWeight: 700, color: 'var(--ink)' }}>
@@ -1519,7 +1519,7 @@ export default function ChatPane({
         >
           <div
             className="w-full max-w-sm rounded-3xl border border-black/8 bg-white p-4 shadow-2xl"
-            style={{ background: 'rgba(255,255,255,0.98)' }}
+            style={{ background: 'var(--card-strong)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-2 flex items-center justify-between px-1">
@@ -2146,7 +2146,7 @@ export default function ChatPane({
                   ) : null}
 
                   {reactions.length > 0 ? (
-                    <span className="ucxp-react-pill" style={{ position: 'static', marginTop: 4, boxShadow: 'none', background: 'rgba(255,255,255,0.8)' }}>
+                    <span className="ucxp-react-pill" style={{ position: 'static', marginTop: 4, boxShadow: 'none', background: 'var(--card-strong)' }}>
                       {reactions[0]} {reactions.length}
                     </span>
                   ) : null}
@@ -2270,7 +2270,7 @@ function ShellScheduleDialog({
     >
       <div
         className="ucxp-scroll w-full max-w-md rounded-3xl border border-black/8 bg-white p-4 shadow-2xl"
-        style={{ background: 'rgba(255,255,255,0.98)' }}
+        style={{ background: 'var(--card-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-2 flex items-center justify-between px-1">
@@ -2418,7 +2418,7 @@ function ShellScheduledSheet({ onClose }: { onClose: () => void }) {
     >
       <div
         className="ucxp-scroll w-full max-w-md rounded-3xl border border-black/8 bg-white p-4 shadow-2xl"
-        style={{ background: 'rgba(255,255,255,0.98)' }}
+        style={{ background: 'var(--card-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-2 flex items-center justify-between px-1">

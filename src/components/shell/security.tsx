@@ -410,8 +410,8 @@ function BreachCard({ b }: { b: BreachInfoDTO }) {
       style={{
         padding: '12px 14px',
         borderRadius: 14,
-        background: 'rgba(255, 255, 255, 0.6)',
-        border: '1px solid rgba(255, 255, 255, 0.7)',
+        background: 'var(--card)',
+        border: '1px solid var(--edge)',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -459,7 +459,7 @@ function CatalogRow({ b }: { b: BreachInfoDTO }) {
         gap: 12,
         padding: '10px 12px',
         borderRadius: 14,
-        background: 'rgba(255, 255, 255, 0.55)',
+        background: 'var(--card)',
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -909,7 +909,7 @@ function MonitorBody({ onOpenKeyShield }: { onOpenKeyShield: () => void }) {
                   gap: 10,
                   padding: '10px 12px',
                   borderRadius: 14,
-                  background: 'rgba(255, 255, 255, 0.55)',
+                  background: 'var(--card)',
                 }}
               >
                 <KindChip kind={e.kind} />
@@ -1700,7 +1700,7 @@ function BackupTab() {
                 gap: 10,
                 padding: '12px 14px',
                 borderRadius: 14,
-                background: 'rgba(255, 255, 255, 0.6)',
+                background: 'var(--card)',
               }}
             >
               <div style={{ minWidth: 0 }}>
@@ -2226,7 +2226,7 @@ function RotationTab() {
                     gap: 10,
                     padding: '10px 12px',
                     borderRadius: 14,
-                    background: 'rgba(255, 255, 255, 0.55)',
+                    background: 'var(--card)',
                   }}
                 >
                   <span
@@ -3000,7 +3000,7 @@ function OwnerBansTab({
                   gap: 12,
                   padding: '10px 12px',
                   borderRadius: 14,
-                  background: 'rgba(255, 255, 255, 0.55)',
+                  background: 'var(--card)',
                 }}
               >
                 <Avatar user={{ displayName: u.displayName, avatar: null, accent: '' }} size={36} />

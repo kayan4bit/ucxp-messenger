@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# blood-apk-build.sh — build, release-sign and package the Blood Native v7 APK.
+# blood-apk-build.sh — build, release-sign and package the Blood Native v8 APK.
 #
-# App code lives in blood/src/*.blood. This script only drives the public
-# Blood Native Plasma toolchain and our own release keystore:
+# App logic lives in blood/src/*.blood. The vetted host overlay in
+# blood/android-src/ adds one WebView panel for the full encrypted messenger
+# and calls (the Blood screens stay in charge of sign in, chats, scan,
+# account and sessions). The script drives the public Blood Native Plasma
+# toolchain and our own release keystore:
 #   1. Blood 0.0.28 compiler -> .blood-home (gitignored)
 #   2. Blood Native (github.com/erkamyaman/blood-native, pinned commit) -> .blood-native-upstream (gitignored)
 #   3. Android SDK 36 / build-tools 36.0.0 / NDK 27.1.12297006 -> .android-sdk (gitignored)
 #   4. Release keystore -> ucxp-release.keystore + android/keystore.properties (gitignored)
 #
-# Output: download/UCXPMESSENGER-Blood-Native.apk (pure-Blood v7, build 700)
-#         download/UCXPMESSENGER-APK-V7.apk is the hybrid v7 built on top of it.
+# Output: download/UCXPMESSENGER-Blood-Native.apk (Blood Native v8, build 800)
 # Built with the Blood Native compact profile (full LTO, R8, stripped native
 # libraries) for the smallest APK.
 set -euo pipefail
@@ -127,12 +129,80 @@ else"""
     open(p, "w", encoding="utf8").write(s)
 PATCH_RUNSH
 
+# Compile the UCXP host overlay (blood/android-src/*.java) with the Blood host.
+python3 - "$UPSTREAM/standalone/android/run.sh" <<'PATCH_RUNSH_APP'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf8").read()
+marker = "# UCXP_APP_SOURCES"
+if marker not in s:
+    old = 'sources=(standalone/android/src/dev/bloodnative/tour/*.java)'
+    new = ('sources=(standalone/android/src/dev/bloodnative/tour/*.java)\n'
+           '  # UCXP_APP_SOURCES\n'
+           '  if [ -d "$app_dir/android-src" ]; then\n'
+           '    mkdir -p "$out/app-src/dev/bloodnative/tour"\n'
+           '    cp "$app_dir/android-src/"*.java "$out/app-src/dev/bloodnative/tour/"\n'
+           '    sources+=("$out/app-src/dev/bloodnative/tour/"*.java)\n'
+           '  fi')
+    if old not in s:
+        raise SystemExit("run.sh changed upstream; cannot add the host overlay sources")
+    s = s.replace(old, new, 1)
+    open(p, "w", encoding="utf8").write(s)
+PATCH_RUNSH_APP
+
+# Host hooks: create/update/close the UCXPWeb panel, wire its events, and
+# route the ucxpWeb reload/clear calls. Blood source stays free of WebView
+# plumbing; only blood/android-src/WebPanel.java talks to android.webkit.
+python3 - "$UPSTREAM/standalone/android/src/dev/bloodnative/tour/Renderer.java" <<'PATCH_RENDERER'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf8").read()
+marker = "UCXP_WEB_PANEL"
+if marker not in s:
+    edits = [
+        ('            case "ExpoCamera": return new CameraView(context);\n            case "RNCWebView": return new LiquidView(context);',
+         '            case "ExpoCamera": return new CameraView(context);\n            case "UCXPWeb": return new WebPanel(context); // UCXP_WEB_PANEL\n            case "RNCWebView": return new LiquidView(context);'),
+        ('            if (view instanceof CameraView) ((CameraView) view).close();',
+         '            if (view instanceof CameraView) ((CameraView) view).close();\n            if (view instanceof WebPanel) ((WebPanel) view).close();'),
+        ('            ((CameraView)v).configure(str(n,"facing"),Boolean.TRUE.equals(props.get("barcodeScannerEnabled")));\n        } else if (v instanceof Film) {',
+         '            ((CameraView)v).configure(str(n,"facing"),Boolean.TRUE.equals(props.get("barcodeScannerEnabled")));\n        } else if (v instanceof WebPanel) { // UCXP_WEB_PANEL\n            WebPanel panel = (WebPanel)v;\n            panel.onLoaded = () -> send(n,"topLoaded");\n            panel.onError = message -> send(n,"topError","message",message);\n            panel.load(str(n,"url"));\n        } else if (v instanceof Film) {'),
+        ('        if (view instanceof Film) ((Film)view).release();\n        if (view.getParent() != null)',
+         '        if (view instanceof Film) ((Film)view).release();\n        if (view instanceof WebPanel) ((WebPanel)view).close();\n        if (view.getParent() != null)'),
+    ]
+    for old, new in edits:
+        if old not in s:
+            raise SystemExit("Renderer.java changed upstream; cannot hook the UCXPWeb panel")
+        s = s.replace(old, new, 1)
+    open(p, "w", encoding="utf8").write(s)
+PATCH_RENDERER
+
+python3 - "$UPSTREAM/standalone/android/src/dev/bloodnative/tour/MainActivity.java" <<'PATCH_MAIN'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf8").read()
+marker = "UCXP_WEB_PANEL"
+if marker not in s:
+    edits = [
+        ('            switch(name+"."+method) {\n                case "fonts.load":',
+         '            switch(name+"."+method) {\n                case "ucxpWeb.reload": // UCXP_WEB_PANEL\n                    WebPanel.reloadCurrent();\n                    engine.reply(token,true,200,"");\n                    return;\n                case "ucxpWeb.clear":\n                    WebPanel.clearAll(this);\n                    engine.reply(token,true,200,"");\n                    return;\n                case "fonts.load":'),
+        ('        super.onRequestPermissionsResult(request,names,results);\n        devices.onRequestPermissionsResult(request,names,results);',
+         '        super.onRequestPermissionsResult(request,names,results);\n        WebPanel.onPermissionResult(request,names,results); // UCXP_WEB_PANEL\n        devices.onRequestPermissionsResult(request,names,results);'),
+        ('        pickers.onActivityResult(request,result,data);\n    }',
+         '        pickers.onActivityResult(request,result,data);\n        WebPanel.onFileResult(request,result,data); // UCXP_WEB_PANEL\n    }'),
+    ]
+    for old, new in edits:
+        if old not in s:
+            raise SystemExit("MainActivity.java changed upstream; cannot hook the UCXPWeb panel")
+        s = s.replace(old, new, 1)
+    open(p, "w", encoding="utf8").write(s)
+PATCH_MAIN
+
 # ── Release keystore ─────────────────────────────────────────
 [ -f "$ROOT/ucxp-release.keystore" ] && [ -f "$ROOT/android/keystore.properties" ] \
   || die "Release keystore or android/keystore.properties is missing. Restore them before building."
 
 # ── Build (Blood -> arm64 .so -> APK) ────────────────────────
-echo "[blood-apk] building Blood Native app from blood/src/*.blood (compact profile)..."
+echo "[blood-apk] building Blood Native app from blood/src/*.blood + android-src host overlay (compact profile)..."
 (cd "$UPSTREAM" && PLASMA_COMPACT=1 bash standalone/build android "$ROOT/blood")
 
 RAW="$UPSTREAM/.build/android/unsigned.apk"
@@ -140,7 +210,7 @@ RAW="$UPSTREAM/.build/android/unsigned.apk"
 
 # ── Align + release-sign + name ──────────────────────────────
 mkdir -p "$ROOT/.build/blood" "$ROOT/download"
-ALIGNED="$ROOT/.build/blood/UCXPMESSENGER-APK-V7-aligned.apk"
+ALIGNED="$ROOT/.build/blood/UCXPMESSENGER-Blood-Native-aligned.apk"
 "$TOOLS/zipalign" -f -p 4 "$RAW" "$ALIGNED"
 
 KS_PASS="$(sed -n 's/^storePassword=//p' "$ROOT/android/keystore.properties")"

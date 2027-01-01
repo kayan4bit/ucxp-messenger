@@ -84,8 +84,8 @@ const OVERLAY_CSS = `
   justify-content: space-between;
   gap: 14px;
   padding: 9px 22px calc(9px + env(safe-area-inset-bottom));
-  background: rgba(255, 255, 255, 0.75);
-  border-top: 1px solid rgba(255, 255, 255, 0.7);
+  background: var(--card-strong);
+  border-top: 1px solid var(--edge);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -145,7 +145,7 @@ function EnableSystemNotifications() {
         textAlign: 'left',
         width: '100%',
         padding: 0,
-        background: 'rgba(255, 255, 255, 0.95)',
+        background: 'var(--card-strong)',
       }}
     >
       <span

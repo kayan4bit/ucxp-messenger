@@ -1,10 +1,10 @@
 namespace app
 
-const HEALTH_OK: str = "{\"status\":\"ok\",\"checks\":{\"app\":\"ok\",\"database\":\"ok\",\"schema\":\"ok\",\"vault\":\"ok\"}}"
+pub const HEALTH_OK: str = "{\"status\":\"ok\",\"checks\":{\"app\":\"ok\",\"database\":\"ok\",\"schema\":\"ok\",\"vault\":\"ok\"}}"
 
-const AUTH_OK: str = "{\"user\":{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false},\"vault\":null,\"sessionToken\":\"tok_1234567890abcdef\"}"
+pub const AUTH_OK: str = "{\"user\":{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false},\"vault\":null,\"sessionToken\":\"tok_1234567890abcdef\"}"
 
-const CONVS_OK: str = "[{\"id\":\"c1\",\"type\":\"DIRECT\",\"name\":null,\"isPublic\":false,\"topic\":null,\"createdAt\":\"2026-12-01T10:00:00.000Z\",\"updatedAt\":\"2026-12-30T19:00:00.000Z\",\"members\":[{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false},{\"id\":\"u_grace\",\"username\":\"grace\",\"displayName\":\"Grace\",\"bio\":null,\"createdAt\":\"2026-01-03T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}],\"keyVersion\":2,\"keyEpoch\":1,\"unread\":2,\"lastMessage\":{\"id\":\"m1\",\"kind\":\"TEXT\",\"createdAt\":\"2026-12-30T19:00:00.000Z\",\"senderId\":\"u_grace\",\"sender\":{\"id\":\"u_grace\",\"username\":\"grace\",\"displayName\":\"Grace\",\"bio\":null,\"createdAt\":\"2026-01-03T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}}},{\"id\":\"c2\",\"type\":\"GROUP\",\"name\":\"Launch room\",\"isPublic\":true,\"topic\":\"Ship it\",\"createdAt\":\"2026-12-02T10:00:00.000Z\",\"updatedAt\":\"2026-12-29T08:00:00.000Z\",\"members\":[{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}],\"keyVersion\":0,\"keyEpoch\":0,\"unread\":0,\"lastMessage\":null}]"
+pub const CONVS_OK: str = "[{\"id\":\"c1\",\"type\":\"DIRECT\",\"name\":null,\"isPublic\":false,\"topic\":null,\"createdAt\":\"2026-12-01T10:00:00.000Z\",\"updatedAt\":\"2026-12-30T19:00:00.000Z\",\"members\":[{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false},{\"id\":\"u_grace\",\"username\":\"grace\",\"displayName\":\"Grace\",\"bio\":null,\"createdAt\":\"2026-01-03T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}],\"keyVersion\":2,\"keyEpoch\":1,\"unread\":2,\"lastMessage\":{\"id\":\"m1\",\"kind\":\"TEXT\",\"createdAt\":\"2026-12-30T19:00:00.000Z\",\"senderId\":\"u_grace\",\"sender\":{\"id\":\"u_grace\",\"username\":\"grace\",\"displayName\":\"Grace\",\"bio\":null,\"createdAt\":\"2026-01-03T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}}},{\"id\":\"c2\",\"type\":\"GROUP\",\"name\":\"Launch room\",\"isPublic\":true,\"topic\":\"Ship it\",\"createdAt\":\"2026-12-02T10:00:00.000Z\",\"updatedAt\":\"2026-12-29T08:00:00.000Z\",\"members\":[{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}],\"keyVersion\":0,\"keyEpoch\":0,\"unread\":0,\"lastMessage\":null}]"
 
 const SESSIONS_OK: str = "[{\"id\":\"s1\",\"userAgent\":\"UCXP Android v2\",\"createdAt\":\"2026-12-01T10:00:00.000Z\",\"lastUsedAt\":\"2026-12-30T19:00:00.000Z\",\"expiresAt\":\"2027-01-30T19:00:00.000Z\",\"current\":true},{\"id\":\"s2\",\"userAgent\":null,\"createdAt\":\"2026-12-02T10:00:00.000Z\",\"lastUsedAt\":\"2026-12-29T19:00:00.000Z\",\"expiresAt\":\"2027-01-29T19:00:00.000Z\",\"current\":false}]"
 
@@ -16,7 +16,7 @@ const LOGIN_USER: str = "nav/home/shell/login_wrap/login/form/username"
 const LOGIN_PASS: str = "nav/home/shell/login_wrap/login/form/password"
 const LOGIN_BTN: str = "nav/home/shell/login_wrap/login/form/signin"
 
-priv fn home() -> native.Test<State, Msg> {
+pub fn home() -> native.Test<State, Msg> {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     t.reply("secure", 404, "")
     t.reply("http", 200, HEALTH_OK)
@@ -65,7 +65,10 @@ test "a valid login starts home, saves the token, and lists conversations" {
     assert t.text("nav/conversation/conversation_scroll/member0/top/name") == "Ada"
     assert t.has("nav/conversation/conversation_scroll/member1/top/name")
     t.tap("nav/conversation/conversation_scroll/lock/open_web")
-    assert t.called("linking", "openURL") == "[\"ucxp-full://open\"]"
+    assert t.app.state.open == -1
+    assert t.app.state.tab == 1
+    assert t.has("nav/home/shell/content/web")
+    assert t.called("linking", "openURL") == ""
 }
 
 test "two-factor login asks for the code and then opens home" {
@@ -281,7 +284,7 @@ test "conversation search and unread filter narrow the list locally" {
 
 test "camera scanner asks consent, rejects other links, and opens a UCXP link" {
     let t = home()
-    t.tap("nav/home/shell/bottom/nav_scan")
+    t.tap("nav/home/shell/content/chats_head/actions/scan")
     assert t.app.state.scan_open
     assert t.app.state.scan_stage == .Checking
     t.reply("ExpoCamera", 200, "{\"granted\":false,\"canAskAgain\":true}")
@@ -330,7 +333,7 @@ test "opening a conversation loads encrypted message activity by id with auth" {
     assert t.text("nav/conversation/conversation_scroll/msgs/msgs_head/msgs_titles/msgs_sub") == "2 encrypted envelopes"
     assert t.text("nav/conversation/conversation_scroll/msgs/m0/top/who") == "Grace"
     assert t.text("nav/conversation/conversation_scroll/msgs/m0/top/when") == "12-30 19:00 UTC"
-    assert t.text("nav/conversation/conversation_scroll/msgs/m0/kind") == "Encrypted text · open the full messenger to read"
+    assert t.text("nav/conversation/conversation_scroll/msgs/m0/kind") == "Encrypted text · open the messenger to read"
     assert t.text("nav/conversation/conversation_scroll/msgs/m1/top/who") == "Ada"
     assert t.text("nav/conversation/conversation_scroll/msgs/m1/kind") == "Encrypted photo"
     assert t.text("nav/conversation/conversation_scroll/msgs/msgs_note").contains("end-to-end encrypted")
@@ -374,12 +377,12 @@ test "a conversation id that is not safe never goes into a message URL" {
     assert t.text("nav/conversation/conversation_scroll/msgs/error/message") == "This conversation cannot be opened safely."
     t.back()
     t.tap("nav/home/shell/bottom/nav_account")
-    assert t.text("nav/home/shell/content/account/version").contains("v7.0.0")
+    assert t.text("nav/home/shell/content/account/version").contains("v8.0.0")
 }
 
 test "a camera mount error falls back to a retry instead of a black preview" {
     let t = home()
-    t.tap("nav/home/shell/bottom/nav_scan")
+    t.tap("nav/home/shell/content/chats_head/actions/scan")
     t.reply("ExpoCamera", 200, "{\"granted\":true}")
     assert t.has("nav/scanner/scanner_view/preview")
     t.view_event("nav/scanner/scanner_view/preview", "onMountError", "{}")

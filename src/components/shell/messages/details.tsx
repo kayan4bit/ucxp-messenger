@@ -149,7 +149,7 @@ export default function ConversationDetails({
           >
             <span
               className="ucxp-avatar animate-pulse"
-              style={{ width: 116, height: 116, background: 'rgba(255,255,255,0.55)' }}
+              style={{ width: 116, height: 116, background: 'var(--track)' }}
             />
             <span
               className="animate-pulse"

@@ -1,0 +1,104 @@
+namespace app
+
+// Tests for the v8 built-in messenger: the UCXPWeb panel that hosts the full
+// end-to-end encrypted chats and calls inside the Blood Native app.
+
+const W_HEALTH: str = "{\"status\":\"ok\"}"
+const W_AUTH: str = "{\"user\":{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false},\"vault\":null,\"sessionToken\":\"tok_1234567890abcdef\"}"
+const W_CONVS: str = "[{\"id\":\"c1\",\"type\":\"DIRECT\",\"name\":null,\"isPublic\":false,\"topic\":null,\"createdAt\":\"2026-12-01T10:00:00.000Z\",\"updatedAt\":\"2026-12-30T19:00:00.000Z\",\"members\":[{\"id\":\"u_ada\",\"username\":\"ada\",\"displayName\":\"Ada\",\"bio\":null,\"createdAt\":\"2026-01-02T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false},{\"id\":\"u_grace\",\"username\":\"grace\",\"displayName\":\"Grace\",\"bio\":null,\"createdAt\":\"2026-01-03T03:04:05.000Z\",\"status\":\"ACTIVE\",\"isOwner\":false}],\"keyVersion\":2,\"keyEpoch\":1,\"unread\":2,\"lastMessage\":null}]"
+
+priv fn w_home() -> native.Test<State, Msg> {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("secure", 404, "")
+    t.reply("http", 200, W_HEALTH)
+    t.type_text("nav/home/shell/login_wrap/login/form/username", "ada")
+    t.type_text("nav/home/shell/login_wrap/login/form/password", "test password")
+    t.tap("nav/home/shell/login_wrap/login/form/signin")
+    t.reply("http", 200, W_AUTH)
+    t.reply("http", 200, W_CONVS)
+    t
+}
+
+test "the messenger panel loads the UCXP origin and stays mounted off-tab" {
+    let t = w_home()
+    let web = "nav/home/shell/content/web"
+    assert t.has(web)
+    assert t.prop(web, "url") == "https://ucxpmessenger-67kj.zai-ai.site/"
+    assert t.prop(web, "display") == "none"
+    assert t.has("nav/home/shell/bottom/nav_messenger")
+    t.tap("nav/home/shell/bottom/nav_messenger")
+    assert t.app.state.tab == 1
+    assert t.prop(web, "display") == ""
+    assert t.text("nav/home/shell/content/web_bar/titles/line/heading") == "Messenger"
+    assert t.text("nav/home/shell/content/web_bar/titles/sub") == "Loading chats and calls"
+    t.view_event(web, "onLoaded", "{}")
+    assert t.app.state.web_loaded
+    assert !t.app.state.web_loading
+    assert t.app.state.web_error.is_empty()
+    assert t.text("nav/home/shell/content/web_bar/titles/sub") == "Encrypted chats and calls"
+}
+
+test "a failed messenger load shows a plain error and retry reloads it" {
+    let t = w_home()
+    let web = "nav/home/shell/content/web"
+    t.tap("nav/home/shell/bottom/nav_messenger")
+    t.view_event(web, "onError", "{\"message\":\"No connection. Check your network and try again.\"}")
+    assert !t.app.state.web_loaded
+    assert t.app.state.web_error == "No connection. Check your network and try again."
+    assert t.prop(web, "display") == "none"
+    assert t.text("nav/home/shell/content/web_error/title") == "Messenger did not load"
+    assert t.text("nav/home/shell/content/web_error/body") == "No connection. Check your network and try again."
+    assert t.text("nav/home/shell/content/web_bar/titles/sub") == "Could not load"
+    t.tap("nav/home/shell/content/web_error/actions/retry")
+    assert t.called("ucxpWeb", "reload") == "[]"
+    assert t.app.state.web_error.is_empty()
+    assert t.app.state.web_loading
+    assert !t.has("nav/home/shell/content/web_error")
+    assert t.text("nav/home/shell/content/web_bar/titles/sub") == "Loading chats and calls"
+    t.tap("nav/home/shell/content/web_bar/web_reload")
+    assert t.called("ucxpWeb", "reload") == "[]"
+}
+
+test "chats keep the messenger mounted so a call survives tab changes" {
+    let t = w_home()
+    let web = "nav/home/shell/content/web"
+    t.tap("nav/home/shell/bottom/nav_messenger")
+    t.view_event(web, "onLoaded", "{}")
+    t.tap("nav/home/shell/bottom/nav_security")
+    assert t.app.state.tab == 3
+    assert t.has(web)
+    t.tap("nav/home/shell/bottom/nav_account")
+    assert t.app.state.tab == 2
+    assert t.has(web)
+    assert t.text("nav/home/shell/content/account/version").contains("v8.0.0")
+    t.tap("nav/home/shell/bottom/nav_chats")
+    assert t.app.state.tab == 0
+    assert t.has(web)
+    assert t.text("nav/home/shell/content/convs/0/row/main/title") == "Grace"
+    t.tap("nav/home/shell/bottom/nav_messenger")
+    assert t.has(web)
+    assert t.app.state.web_loaded
+    assert t.text("nav/home/shell/content/web_bar/titles/sub") == "Encrypted chats and calls"
+    assert !t.has("nav/home/shell/content/web_error")
+}
+
+test "sign out clears the messenger web session and the token" {
+    let t = w_home()
+    t.tap("nav/home/shell/bottom/nav_messenger")
+    t.view_event("nav/home/shell/content/web", "onLoaded", "{}")
+    t.tap("nav/home/shell/bottom/nav_account")
+    t.tap("nav/home/shell/content/account/signout")
+    assert t.called("ucxpWeb", "clear") == "[]"
+    assert t.called("secure", "remove") == "[\"ucxp.session\"]"
+    assert !t.has("nav/home/shell/content/web")
+    assert t.text("nav/home/shell/login_wrap/login/brand/title") == "Welcome back"
+}
+
+test "messenger errors drop markup and stay short" {
+    assert web_error_text("{\"message\":\"No connection.\"}") == "No connection."
+    assert web_error_text("") == "The messenger could not load. Check your connection and try again."
+    assert web_error_text("not json") == "The messenger could not load. Check your connection and try again."
+    assert web_error_text("{\"message\":\"<b>bad</b>\"}") == "The messenger could not load. Check your connection and try again."
+    let long = "x".repeat(200)
+    assert web_error_text("{\"message\":\"$long\"}") == "The messenger could not load. Check your connection and try again."
+}
