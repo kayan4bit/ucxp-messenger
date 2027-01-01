@@ -348,7 +348,7 @@ export function SignIn({ notice, initialMode }: { notice?: string; initialMode?:
         ) : null}
 
         {/* mode segmented control */}
-        <div className="ucxp-seg" style={{ marginTop: 24 }} role="tablist" aria-label={t('shell.nav')}>
+        <div className="ucxp-seg ucxp-gate-seg" style={{ marginTop: 24 }} role="tablist" aria-label={t('shell.nav')}>
           {(
             [
               ['signin', t('auth.signInTab')],

@@ -4,7 +4,8 @@
 // SITE THEME SYNC — keeps the owner-directive theme contract alive
 // across client-side navigation:
 //   • messenger routes (/chat, legacy /app alias) → the user's own
-//     skin (localStorage 'ucxp.theme', default silk)
+//     skin (localStorage 'ucxp.theme', default NOTHING OS so the
+//     dot-matrix look is the first thing a visitor sees).
 //   • every other page → the FIRST OS theme (localStorage
 //     'ucxp.siteTheme', default NOTHING OS — flat monochrome, no
 //     liquid glass) unless the user explicitly overrode it.
@@ -22,8 +23,8 @@ export function SiteThemeSync() {
     try {
       const root = document.documentElement
       if (MESSENGER.test(pathname)) {
-        const t = localStorage.getItem('ucxp.theme') || 'silk'
-        const m = localStorage.getItem('ucxp.theme-mode') || 'light'
+        const t = localStorage.getItem('ucxp.theme') || 'nothing-os'
+        const m = localStorage.getItem('ucxp.theme-mode') || 'dark'
         root.dataset.theme = t
         root.classList.remove('light', 'dark')
         root.classList.add(m)

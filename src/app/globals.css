@@ -3505,6 +3505,32 @@ html.light .ucxp-panel {
   box-shadow: var(--shadow-card);
 }
 
+/* The auth gate carries three tabs (Sign in / Create account / Link via QR).
+   Equal widths with tighter padding keep all three inside the card on a
+   360-420px phone instead of pushing "Link via QR" past the right edge. */
+.ucxp-gate-seg {
+  height: auto;
+  min-height: 46px;
+  max-width: 100%;
+  gap: 4px;
+}
+.ucxp-gate-seg .ucxp-seg-item {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  min-height: 38px;
+  padding: 0 8px;
+  font-size: 13px;
+  line-height: 1.15;
+  text-align: center;
+}
+@media (max-width: 380px) {
+  .ucxp-gate-seg .ucxp-seg-item {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+}
+
 /* slider */
 .ucxp-slider-wrap {
   display: flex;

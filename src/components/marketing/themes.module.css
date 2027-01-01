@@ -315,3 +315,16 @@
     transform: none !important;
   }
 }
+
+/* ── Nothing OS dot-matrix overrides ─────────────────────────── */
+:global(html[data-theme='nothing-os']) .counter {
+  color: #8a8a85;
+  letter-spacing: 0.09em;
+}
+:global(html[data-theme='nothing-os']) .counter strong {
+  color: #f4f4f1;
+}
+:global(html[data-theme='nothing-os']) .previewCaption {
+  color: #8a8a85;
+  letter-spacing: 0.12em;
+}

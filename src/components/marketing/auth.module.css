@@ -841,3 +841,226 @@
 .page[data-kind='team'] .cardFooter {
   gap: 14px;
 }
+
+/* ── Nothing OS dot-matrix overrides ─────────────────────────── */
+:global(html[data-theme='nothing-os']) .page {
+  background-color: #000;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1.3px),
+    radial-gradient(rgba(215, 25, 33, 0.12) 1px, transparent 1.3px);
+  background-size: 12px 12px, 48px 48px;
+  background-attachment: fixed;
+  color: #f4f4f1;
+  font-family: 'UCXP Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+:global(html[data-theme='nothing-os']) .grain {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  opacity: 0.5;
+}
+:global(html[data-theme='nothing-os']) .mark {
+  background: #d71921;
+  color: #fff;
+  border-radius: 10px;
+  box-shadow: none;
+}
+:global(html[data-theme='nothing-os']) .wordmark {
+  font-family: 'UCXP Dot', 'UCXP Mono', ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+:global(html[data-theme='nothing-os']) .brandTag {
+  color: #9a9a94;
+  background: #0b0b0b;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+}
+:global(html[data-theme='nothing-os']) .asideTitle,
+:global(html[data-theme='nothing-os']) .cardTitle {
+  font-family: 'UCXP Dot', 'UCXP Mono', ui-monospace, monospace;
+  color: #f4f4f1;
+  letter-spacing: 0.01em;
+}
+:global(html[data-theme='nothing-os']) .asideLead,
+:global(html[data-theme='nothing-os']) .pointDesc,
+:global(html[data-theme='nothing-os']) .cardSub,
+:global(html[data-theme='nothing-os']) .cardFooter,
+:global(html[data-theme='nothing-os']) .credit,
+:global(html[data-theme='nothing-os']) .back,
+:global(html[data-theme='nothing-os']) .fieldLabel,
+:global(html[data-theme='nothing-os']) .fieldHint {
+  color: #9a9a94;
+}
+:global(html[data-theme='nothing-os']) .pointName {
+  color: #f4f4f1;
+}
+:global(html[data-theme='nothing-os']) .pointIcon {
+  background: #0c0c0c;
+  color: #ff5c64;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+}
+:global(html[data-theme='nothing-os']) .doorNote {
+  color: #cfcfc9;
+  background: rgba(215, 25, 33, 0.12);
+  border: 1px solid rgba(255, 92, 100, 0.38);
+}
+:global(html[data-theme='nothing-os']) .doorLink {
+  color: #ff5c64;
+}
+:global(html[data-theme='nothing-os']) .mockCard {
+  background-color: #080808;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+  background-size: 10px 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+}
+:global(html[data-theme='nothing-os']) .mockRow {
+  background: #0b0b0b;
+}
+:global(html[data-theme='nothing-os']) .mockDot {
+  background: #f4f4f1;
+}
+:global(html[data-theme='nothing-os']) .mockDotAlt {
+  background: #d71921;
+}
+:global(html[data-theme='nothing-os']) .mockLine,
+:global(html[data-theme='nothing-os']) .mockLineShort {
+  background: rgba(255, 255, 255, 0.14);
+}
+:global(html[data-theme='nothing-os']) .mockTag {
+  color: #ff5c64;
+}
+:global(html[data-theme='nothing-os']) .mockBubble {
+  background: #d71921;
+}
+:global(html[data-theme='nothing-os']) .mockChip {
+  background: #0b0b0b;
+  color: #f4f4f1;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+}
+:global(html[data-theme='nothing-os']) .card {
+  background-color: #0a0a0a;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
+  background-size: 12px 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  color: #f4f4f1;
+}
+:global(html[data-theme='nothing-os']) .back:hover,
+:global(html[data-theme='nothing-os']) .cardSub a,
+:global(html[data-theme='nothing-os']) .cardFooter a {
+  color: #ff5c64;
+}
+:global(html[data-theme='nothing-os']) .cardFooter {
+  border-top-color: rgba(255, 255, 255, 0.14);
+}
+:global(html[data-theme='nothing-os']) .input {
+  background: #080808;
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  color: #f4f4f1;
+}
+:global(html[data-theme='nothing-os']) .input::placeholder {
+  color: #6e6e69;
+}
+:global(html[data-theme='nothing-os']) .input:focus {
+  border-color: #ff5c64;
+  box-shadow: 0 0 0 3px rgba(215, 25, 33, 0.2);
+}
+:global(html[data-theme='nothing-os']) .submit,
+:global(html[data-theme='nothing-os']) .submitTeam {
+  background: #d71921;
+  color: #fff;
+  border-radius: 999px;
+  box-shadow: none;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:global(html[data-theme='nothing-os']) .submit:hover,
+:global(html[data-theme='nothing-os']) .submitTeam:hover {
+  background: #b01218;
+}
+:global(html[data-theme='nothing-os']) .alert {
+  background: rgba(215, 25, 33, 0.12);
+  border: 1px solid rgba(255, 92, 100, 0.4);
+  color: #ffb3b8;
+}
+:global(html[data-theme='nothing-os']) .note {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  color: #cfcfc9;
+}
+
+/* Team doors share the same black dot grid and red accent. */
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .card {
+  background-color: #0a0a0a;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
+  background-size: 12px 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  color: #f4f4f1;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .asideTitle,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .cardTitle {
+  color: #f4f4f1;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .asideLead,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .cardSub,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .cardFooter,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .back,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .fieldLabel,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .fieldHint,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .note {
+  color: #9a9a94;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .pointName {
+  color: #f4f4f1;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .pointDesc {
+  color: #9a9a94;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .pointIcon {
+  background: #0c0c0c;
+  color: #ff5c64;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .input {
+  background: #080808;
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #f4f4f1;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .input::placeholder {
+  color: #6e6e69;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .input:focus {
+  border-color: #ff5c64;
+  box-shadow: 0 0 0 3px rgba(215, 25, 33, 0.2);
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .submit {
+  background: #d71921;
+  box-shadow: none;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .submit:hover {
+  background: #b01218;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .back:hover,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .cardSub a,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .cardFooter a {
+  color: #ff5c64;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .cardFooter {
+  border-top-color: rgba(255, 255, 255, 0.14);
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .alert {
+  background: rgba(215, 25, 33, 0.12);
+  border-color: rgba(255, 92, 100, 0.4);
+  color: #ffb3b8;
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .doorNote,
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .mockChip {
+  color: #cfcfc9;
+  background-color: #0b0b0b;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+}
+:global(html[data-theme='nothing-os']) .page[data-kind='team'] .card input[type='checkbox'] {
+  accent-color: #d71921;
+}
