@@ -415,7 +415,34 @@ async function loadPrekeyPrivs(userId: string): Promise<PrekeyPrivs> {
  * enforced server-side); private halves stay in this device's sealed store.
  * Consumed one-time ids reported by the server are pruned locally.
  */
+/**
+ * SINGLE-FLIGHT GUARD (2027-01-01 decrypt outage): ensurePrekeys used to be
+ * fire-and-forget per postAuthInit, and postAuthInit itself can run more
+ * than once around signup/session-restore. Two OVERLAPPING runs each loaded
+ * the SAME (empty) local priv map, each minted a full prekey set, and both
+ * UPLOADED — but the latest-wins local persist kept only ONE run's private
+ * halves. The other run's public rows stayed on the server as ORPHANS: a
+ * peer's bundle served an orphan one-time prekey, this device had no
+ * matching private, the PQKEM-INIT was unanswerable and every message under
+ * that session stayed \"Encrypted message\" forever (live repro: fresh
+ * accounts showed oneTimeRemaining 15 + 1 consumed = 16 minted against a
+ * pool target of 8). Concurrent callers now share one in-flight run.
+ */
+let ensurePrekeysJob: Promise<void> | null = null
+
 async function ensurePrekeys(set: SetState, get: GetState): Promise<void> {
+  if (ensurePrekeysJob) return ensurePrekeysJob
+  ensurePrekeysJob = (async () => {
+    try {
+      await ensurePrekeysInner(set, get)
+    } finally {
+      ensurePrekeysJob = null
+    }
+  })()
+  return ensurePrekeysJob
+}
+
+async function ensurePrekeysInner(set: SetState, get: GetState): Promise<void> {
   const { me, vault } = get()
   if (!me || !vault) return
   try {
@@ -3001,7 +3028,7 @@ const signaturePq = vault.dsaPriv
         const peer = conversation.members.find((m) => m.id !== me?.id) ?? null
         if (vault && me && peer) {
           try {
-            await initiateX3dh(set, get, conversation.id, peer)
+            await initiateX3dhOnce(set, get, conversation.id, peer)
           } catch (err) {
             const msg = err instanceof Error ? err.message : ''
             // ISA-004: never silently fall back to a static root on a key
@@ -4497,13 +4524,56 @@ async function directRekey(
 // re-keys) move a room onto a NEW Megolm session. Messages sealed under an
 // older session must stay readable — decryption now falls back through
 // every seed this device has ever resolved for the conversation.
-// In-memory by design: a fresh device legitimately holds no history
-// (Megolm semantics), and GROUP rows still wrapped for this device are
-// re-unwrapped from the server by archivedSeedsForConv below.
+// DURABLE (2027-01-01 decrypt outage, part 3): this map used to be
+// in-memory only, so a RELOAD after any session adoption/rotation dropped
+// every previous root and the whole older thread turned back into
+// "Encrypted message". The history is now sealed to this device's local
+// store (same device sealing as prekeys/room keys) and reloaded lazily.
 const seedHistoryByConv = new Map<string, string[]>()
 const SEED_HISTORY_CAP = 24
+const SEED_HISTORY_BASE = 'erkama.seedhist'
+let seedHistoryLoadedFor = ''
+let seedHistPersistGen = 0
 
-function rememberSeed(conversationId: string, seedB64: string): void {
+async function loadSeedHistory(userId: string): Promise<void> {
+  if (seedHistoryLoadedFor === userId) return
+  seedHistoryLoadedFor = userId
+  try {
+    const enc = window.localStorage.getItem(`${SEED_HISTORY_BASE}.enc.${userId}`)
+    if (!enc) return
+    const unsealed = await unsealDeviceJson<Record<string, string[]>>(enc)
+    if (unsealed && typeof unsealed === 'object') {
+      for (const [convId, seeds] of Object.entries(unsealed)) {
+        if (Array.isArray(seeds)) {
+          const clean = seeds.filter((s): s is string => typeof s === 'string' && s.length > 0)
+          if (clean.length > 0) seedHistoryByConv.set(convId, clean)
+        }
+      }
+    }
+  } catch {
+    /* fresh device / private mode — empty history is legitimate */
+  }
+}
+
+function persistSeedHistory(userId: string | null | undefined): void {
+  if (!userId) return
+  const gen = ++seedHistPersistGen
+  void (async () => {
+    try {
+      const obj: Record<string, string[]> = {}
+      for (const [convId, seeds] of seedHistoryByConv) obj[convId] = seeds
+      const sealed = await sealDeviceJson(JSON.stringify(obj))
+      if (gen !== seedHistPersistGen) return // newer snapshot in flight
+      if (sealed) {
+        window.localStorage.setItem(`${SEED_HISTORY_BASE}.enc.${userId}`, sealed)
+      }
+    } catch {
+      /* storage blocked — history stays in memory for this session */
+    }
+  })()
+}
+
+function rememberSeed(conversationId: string, seedB64: string, userId?: string | null): void {
   let list = seedHistoryByConv.get(conversationId)
   if (!list) {
     list = []
@@ -4512,6 +4582,7 @@ function rememberSeed(conversationId: string, seedB64: string): void {
   if (!list.includes(seedB64)) {
     list.push(seedB64)
     if (list.length > SEED_HISTORY_CAP) list.splice(0, list.length - SEED_HISTORY_CAP)
+    if (userId) persistSeedHistory(userId)
   }
 }
 
@@ -4523,7 +4594,9 @@ async function seedCandidates(
   conv: ConversationDTO,
   primarySeedB64: string,
 ): Promise<string[]> {
-  rememberSeed(conv.id, primarySeedB64)
+  const me = get().me
+  if (me?.id) await loadSeedHistory(me.id)
+  rememberSeed(conv.id, primarySeedB64, me?.id)
   if (conv.type === 'GROUP') await archivedSeedsForConv(set, get, conv)
   const list = seedHistoryByConv.get(conv.id) ?? []
   return [...list].reverse()
@@ -4551,7 +4624,7 @@ async function archivedSeedsForConv(
         if (k.forUserId !== me.id) continue
         try {
           const keyB64 = await unwrapForMe(get, set, k, conv.id, vault.identityPrivJwk, vault.pqPriv ?? null)
-          rememberSeed(conv.id, keyB64)
+          rememberSeed(conv.id, keyB64, get().me?.id)
         } catch {
           /* sealed to an identity this device no longer holds */
         }
@@ -4667,14 +4740,38 @@ async function openCompositeWithHistory(
   return null
 }
 
+/**
+ * PER-CONVERSATION SINGLE-FLIGHT (2027-01-01 decrypt outage, part 4):
+ * session resolution used to run concurrently for the same conversation —
+ * createDirect's initiation (slow WASM: bundle fetch + ML-KEM + ML-DSA)
+ * raced the first send's seed resolution, each side derived/posted its OWN
+ * root (v1, v2 INITs), and the first message was sealed under a transient
+ * root the peer never adopted ("Encrypted message" on exactly the first
+ * message of a fresh chat). Concurrent callers now share one resolution.
+ */
+const seedResolutionJobs = new Map<
+  string,
+  Promise<{ seedB64: string; version: number } | null>
+>()
+
 async function getRatchetSeed(
   set: SetState,
   get: GetState,
   conv: ConversationDTO,
 ): Promise<{ seedB64: string; version: number } | null> {
-  const seed = await getRatchetSeedInner(set, get, conv)
-  if (seed) rememberSeed(conv.id, seed.seedB64)
-  return seed
+  const existing = seedResolutionJobs.get(conv.id)
+  if (existing) return existing
+  const job = (async () => {
+    try {
+      const seed = await getRatchetSeedInner(set, get, conv)
+      if (seed) rememberSeed(conv.id, seed.seedB64, get().me?.id)
+      return seed
+    } finally {
+      seedResolutionJobs.delete(conv.id)
+    }
+  })()
+  seedResolutionJobs.set(conv.id, job)
+  return job
 }
 
 async function getRatchetSeedInner(
@@ -4710,6 +4807,19 @@ async function getRatchetSeedInner(
     const adopted = await adoptDirectSeed(set, get, conv)
     if (adopted) return adopted
 
+    // CONVERGENCE FIX (2027-01-01 decrypt outage): when the peer ALREADY
+    // published a session (keyVersion > 0) but this device cannot adopt it
+    // — e.g. the initiator consumed an orphaned one-time prekey this device
+    // holds no private for — initiating a SECOND independent X3DH here used
+    // to produce an ASYMMETRIC conversation: each side encrypted under its
+    // own root and neither could read the other ("Encrypted message"
+    // forever). Re-key instead: ONE fresh seed wrapped for BOTH members,
+    // which the peer adopts on its next resolution. Only a conversation
+    // with NO key rows at all (true fresh start) proceeds to initiateX3dh.
+    if (conv.keyVersion > 0) {
+      return directRekey(set, get, conv, conv.keyVersion)
+    }
+
     const peer = conv.members.find((m) => m.id !== me.id) ?? conv.members[0]
     if (!peer) return null
 
@@ -4732,7 +4842,7 @@ async function getRatchetSeedInner(
     // use the derived root. Throws (→ null) when the peer has no prekey
     // bundle; the UI then reports NO CONTENT KEY instead of downgrading.
     try {
-      return await initiateX3dh(set, get, conv.id, peer)
+      return await initiateX3dhOnce(set, get, conv.id, peer)
     } catch {
       return null
     }
@@ -4771,7 +4881,18 @@ async function adoptDirectSeed(
         // PURE POST-QUANTUM self row — KEM-only wrap, no ECDH.
         if (k.wrapMode === 'PQ' && vault.pqPriv && k.pqCt) {
           try {
-            const selfRaw = await e2ee.unwrapBytesForPQ(k.wrappedKey, k.iv, vault.pqPriv, k.pqCt)
+            let selfRaw = await e2ee.unwrapBytesForPQ(k.wrappedKey, k.iv, vault.pqPriv, k.pqCt)
+            // b64-string seed shape (initiator self-recovery rows wrap the
+            // base64 seed STRING — 44 bytes — not raw 32; same fix as the
+            // peer-adoption loop).
+            if (selfRaw.length !== 32) {
+              try {
+                const cand = e2ee.fromB64(e2ee.bytesToUtf8(selfRaw).trim())
+                if (cand.length === 32) selfRaw = cand
+              } catch {
+                /* not a b64 seed */
+              }
+            }
             if (selfRaw.length === 32) {
               const seedB64 = e2ee.toB64(selfRaw)
               const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: k.keyVersion } }
@@ -4805,7 +4926,10 @@ async function adoptDirectSeed(
       try {
         // PURE POST-QUANTUM wrap — KEM-only KEK (no ECDH).
         if (k.wrapMode === 'PQ') {
-          if (!k.pqCt) continue
+          if (!k.pqCt) {
+            console.warn('[ucxp-dbg] PQ row without pqCt — skipping', conv.id)
+            continue
+          }
           // Decapsulation key: the device's account-level ML-KEM-1024 private,
           // with the PQ SIGNED PREKEY privates as fallback (initiators may
           // wrap the transcript to the prekey when the account has not yet
@@ -4814,9 +4938,12 @@ async function adoptDirectSeed(
           if (vault.pqPriv) {
             try {
               raw = await e2ee.unwrapBytesForPQ(k.wrappedKey, k.iv, vault.pqPriv, k.pqCt)
-            } catch {
+            } catch (err) {
+              console.warn('[ucxp-dbg] account KEM decap FAILED', conv.id, String(err))
               raw = null
             }
+          } else {
+            console.warn('[ucxp-dbg] vault has NO pqPriv — trying prekey fallbacks', conv.id)
           }
           if (!raw) {
             const privs = await loadPrekeyPrivs(me.id)
@@ -4830,7 +4957,24 @@ async function adoptDirectSeed(
               }
             }
           }
-          if (!raw) continue
+          if (!raw) {
+            console.warn('[ucxp-dbg] ALL decap paths failed for PQ row', conv.id, 'from', k.fromUserId)
+            continue
+          }
+          if (raw.length !== 32) {
+            // RE-KEY SEED ADOPTION FIX (2027-01-01 decrypt outage, part 2):
+            // directRekey wraps the base64 SEED STRING (44 UTF-8 bytes),
+            // not the raw 32 bytes. Only raw-32 rows used to be recognised
+            // as seeds, so the PEER could never adopt a re-keyed session —
+            // each side re-keyed itself in a v1→v2→v3 staircase and every
+            // reply stayed "Encrypted message". Accept the b64-string shape.
+            try {
+              const candidate = e2ee.fromB64(e2ee.bytesToUtf8(raw).trim())
+              if (candidate.length === 32) raw = candidate
+            } catch {
+              /* not a base64 seed — falls through to the payload parse */
+            }
+          }
           if (raw.length === 32) {
             const seedB64 = e2ee.toB64(raw)
             const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: k.keyVersion } }
@@ -4865,6 +5009,7 @@ async function adoptDirectSeed(
             typeof pqPayload.ctSpk !== 'string' ||
             !pqPayload.sig
           ) {
+            console.warn('[ucxp-dbg] PQKEM-INIT payload invalid', conv.id, 'parsed:', !!pqPayload, 't:', pqPayload?.t)
             continue
           }
           // Transcript authenticity — ML-DSA-65 (no ECDSA in this path).
@@ -4875,8 +5020,14 @@ async function adoptDirectSeed(
             pqPayload.ctSpk,
             pqPayload.ctOtk ?? null,
           )
-          if (!fromUser.pqSigningPublicKey) continue
-          if (!dsaVerify(fromUser.pqSigningPublicKey as DSAPub, pqPayload.sig, e2ee.utf8ToBytes(transcript))) continue
+          if (!fromUser.pqSigningPublicKey) {
+            console.warn('[ucxp-dbg] initiator lacks pqSigningPublicKey in local store', conv.id)
+            continue
+          }
+          if (!dsaVerify(fromUser.pqSigningPublicKey as DSAPub, pqPayload.sig, e2ee.utf8ToBytes(transcript))) {
+            console.warn('[ucxp-dbg] PQKEM-INIT ML-DSA transcript verify FAILED', conv.id)
+            continue
+          }
           const privs = await loadPrekeyPrivs(me.id)
           const spkPriv =
             privs.pqSigned && privs.pqSigned.keyId === pqPayload.spkId
@@ -4884,12 +5035,18 @@ async function adoptDirectSeed(
               : privs.pqSignedPrev && privs.pqSignedPrev.keyId === pqPayload.spkId
                 ? privs.pqSignedPrev.priv
                 : null
-          if (!spkPriv) continue
+          if (!spkPriv) {
+            console.warn('[ucxp-dbg] no matching PQ signed-prekey private', conv.id, 'want spkId', pqPayload.spkId, 'have', privs.pqSigned?.keyId, privs.pqSignedPrev?.keyId)
+            continue
+          }
           const otkPriv =
             pqPayload.opkId != null
               ? privs.pqOneTime?.[String(pqPayload.opkId)] ?? null
               : null
-          if (pqPayload.opkId != null && !otkPriv) continue
+          if (pqPayload.opkId != null && !otkPriv) {
+            console.warn('[ucxp-dbg] no matching PQ one-time prekey private', conv.id, 'want opkId', pqPayload.opkId)
+            continue
+          }
           const ss1 = pqDecapsulateTo(spkPriv, pqPayload.ctSpk)
           const ss2 = pqPayload.ctOtk && otkPriv ? pqDecapsulateTo(otkPriv, pqPayload.ctOtk) : null
           const secrets = ss2 ? [e2ee.toB64(ss1), e2ee.toB64(ss2)] : [e2ee.toB64(ss1)]
@@ -4909,6 +5066,21 @@ async function adoptDirectSeed(
           vault.pqPriv ?? null,
           k.pqCt ?? null,
         )
+        // Same b64-string seed shape as the PQ branch above (re-key rows).
+        if (raw.length !== 32) {
+          try {
+            const candidate = e2ee.fromB64(e2ee.bytesToUtf8(raw).trim())
+            if (candidate.length === 32) {
+              const seedB64 = e2ee.toB64(candidate)
+              const roomKeys = { ...get().roomKeys, [conv.id]: { keyB64: seedB64, version: k.keyVersion } }
+              set({ roomKeys })
+              persistRoomKeys(get().me?.id, roomKeys)
+              return { seedB64, version: k.keyVersion }
+            }
+          } catch {
+            /* not a base64 seed — continue to the payload parse */
+          }
+        }
         if (raw.length === 32) {
           // Raw seed row (initiator recovery / peer fallback session).
           const seedB64 = e2ee.toB64(raw)
@@ -4980,12 +5152,15 @@ async function adoptDirectSeed(
           hasPqCt ? 'PQXDH SESSION ESTABLISHED [OLM::TRIPLE-DH + ML-KEM-1024]' : 'X3DH SESSION ESTABLISHED [OLM::TRIPLE-DH]',
         )
         return { seedB64: root, version: k.keyVersion }
-      } catch {
+      } catch (err) {
+        console.warn('[ucxp-dbg] key row processing threw', conv.id, String(err))
         /* not for me / wrong format — try the next row */
       }
     }
+    console.warn('[ucxp-dbg] NO key row established a session', conv.id, 'rows:', keys.length)
     return null
-  } catch {
+  } catch (err) {
+    console.warn('[ucxp-dbg] resolveRoomEntry outer failure', conv.id, String(err))
     return null
   }
 }
@@ -5137,6 +5312,29 @@ function toB64Raw(bytes: Uint8Array): string {
  * device-recovery row carrying the root for MYSELF. The peer recomputes
  * the identical root from its own prekey privates on its next sync.
  */
+/** Serialize initiateX3dh per conversation — see the single-flight note on
+ *  getRatchetSeed; createDirect and the send path used to race each other
+ *  into posting two independent handshakes. */
+const initiateJobs = new Map<
+  string,
+  Promise<{ seedB64: string; version: number }>
+>()
+
+function initiateX3dhOnce(
+  set: SetState,
+  get: GetState,
+  conversationId: string,
+  peer: PublicUser,
+): Promise<{ seedB64: string; version: number }> {
+  const existing = initiateJobs.get(conversationId)
+  if (existing) return existing
+  const job = initiateX3dh(set, get, conversationId, peer).finally(() => {
+    initiateJobs.delete(conversationId)
+  })
+  initiateJobs.set(conversationId, job)
+  return job
+}
+
 async function initiateX3dh(
   set: SetState,
   get: GetState,
@@ -5704,9 +5902,11 @@ async function decryptThreadInner(
           scheduleRatchetPersist(get)
           updates[m.id] = opened.plaintext
         } else {
+          console.warn('[ucxp-dbg] ratchet open returned null', conversationId, 'msg', m.id)
           updates[m.id] = null
         }
       } else {
+        if (!seed) console.warn('[ucxp-dbg] NO session seed for conversation — cannot ratchet-open', conversationId, 'msg', m.id, 'isRatchetEnv:', e2ee.isRatchetEnvelope(m.ciphertext))
         const lk = await ensureLegacyKey()
         if (!lk) {
           updates[m.id] = null

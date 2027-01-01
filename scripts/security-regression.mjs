@@ -290,7 +290,7 @@ await step('ISA-006 static root fallback is cutoff-gated for legacy conversation
   const fn = sliceFn(store, 'async function getRatchetSeedInner(', 4200)
   return has(store, 'const LEGACY_STATIC_ROOT_CUTOFF = Date.parse(') &&
     has(fn, 'conv.keyVersion === 0 && new Date(conv.createdAt).getTime() < LEGACY_STATIC_ROOT_CUTOFF') &&
-    has(fn, 'return await initiateX3dh(set, get, conv.id, peer)')
+    has(fn, 'return await initiateX3dhOnce(set, get, conv.id, peer)')
 })
 await step('ISA-006 self-recovery rows are adopted via unwrapSelfSeed first', async () => {
   const fn = sliceFn(store, 'async function adoptDirectSeed(', 2800)
