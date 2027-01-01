@@ -84,7 +84,10 @@ function CtaButton({
   )
 }
 
-export default function Landing() {
+/** Server-computed Blood Forge stats from the build-time CI manifest. */
+export type BloodStats = { components: number; tests: number; compiler: string }
+
+export default function Landing({ bloodStats }: { bloodStats?: BloodStats }) {
   const reduced = useReducedMotion()
   const [session, setSession] = useState<SessionInfo | null>(null)
   const pageRef = useRef<HTMLDivElement | null>(null)
@@ -228,6 +231,18 @@ export default function Landing() {
                   <span className="text-[#0078fc]/40" aria-hidden="true">·</span>
                   <Link href="/blood" className="text-[#d71921]">Our app is written in Blood ◈</Link>
                 </span>
+                {bloodStats && bloodStats.components > 0 && (
+                  <span className="inline-flex whitespace-nowrap items-center gap-2">
+                    <span className="text-[#0078fc]/40" aria-hidden="true">·</span>
+                    <Link
+                      href="/blood/components"
+                      className="text-[#d71921]"
+                      title={bloodStats.compiler}
+                    >
+                      {bloodStats.components} components · {bloodStats.tests} tests ✓ compiled
+                    </Link>
+                  </span>
+                )}
               </p>
               <h1 className="mt-5 text-[40px] font-black leading-[1.08] tracking-[-0.03em] text-[#18232f] sm:text-[56px]">
                 Private chats.

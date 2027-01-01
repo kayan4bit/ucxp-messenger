@@ -178,3 +178,6 @@ data/groups/
 data/teams/
 data/*.jsonc
 db/
+
+# local scratch/patch debris
+.staging/
