@@ -254,3 +254,90 @@
     display: none;
   }
 }
+
+/* ── Nothing OS dot-matrix overrides ─────────────────────────── */
+:global(html[data-theme='nothing-os']) .page {
+  --ink: #f4f4f1;
+  --body: #cfcfc9;
+  --muted: #9a9a94;
+  --blue: #ff5c64;
+  --red: #ff5c64;
+  background-color: #000;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1.3px),
+    radial-gradient(rgba(215, 25, 33, 0.12) 1px, transparent 1.3px);
+  background-size: 12px 12px, 48px 48px;
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: 'UCXP Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+:global(html[data-theme='nothing-os']) .page h1 {
+  font-family: 'UCXP Dot', 'UCXP Mono', ui-monospace, monospace;
+  letter-spacing: 0.01em;
+}
+:global(html[data-theme='nothing-os']) .page h1::after {
+  content: ' ●●●';
+  font-size: 0.3em;
+  vertical-align: middle;
+  letter-spacing: 0.22em;
+  color: var(--blue);
+}
+:global(html[data-theme='nothing-os']) .heroPhone {
+  background: #050505;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 30px 60px rgba(0, 0, 0, 0.8);
+}
+:global(html[data-theme='nothing-os']) .phoneNotch {
+  background: #d71921;
+  opacity: 1;
+}
+:global(html[data-theme='nothing-os']) .phoneScreen {
+  background-color: #000;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+  background-size: 10px 10px;
+}
+:global(html[data-theme='nothing-os']) .mockRow,
+:global(html[data-theme='nothing-os']) .mockBubbleIn,
+:global(html[data-theme='nothing-os']) .mockComposer {
+  background: #0a0a0a;
+  color: #cfcfc9;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+}
+:global(html[data-theme='nothing-os']) .mockAvatar {
+  background: linear-gradient(140deg, #fff, #555);
+}
+:global(html[data-theme='nothing-os']) .mockLine {
+  background: rgba(255, 255, 255, 0.16);
+}
+:global(html[data-theme='nothing-os']) .mockBubbleOut {
+  background: #d71921;
+  box-shadow: none;
+}
+:global(html[data-theme='nothing-os']) .floatCard,
+:global(html[data-theme='nothing-os']) .card3d {
+  background-color: #0a0a0a;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+  background-size: 10px 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  backdrop-filter: none;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.8);
+}
+:global(html[data-theme='nothing-os']) .card3d:hover {
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 92, 100, 0.4);
+}
+:global(html[data-theme='nothing-os']) .glow {
+  display: none;
+}
+:global(html[data-theme='nothing-os']) .consoleMock {
+  background: #050505;
+  color: #cfcfc9;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+}
+:global(html[data-theme='nothing-os']) .consoleDot {
+  background: #2a2a2a;
+}
+:global(html[data-theme='nothing-os']) .consoleDot:first-child {
+  background: #d71921;
+}

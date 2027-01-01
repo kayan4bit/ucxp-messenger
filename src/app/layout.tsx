@@ -6,6 +6,9 @@ import './globals.css'
 // POLISH LAYER (new file): additive glass / bubble / composer refinement
 // plus the immersive Focus Mode. Loaded after globals so it only overrides.
 import './polish.css'
+// NOTHING OS DOT-MATRIX PASS: loaded last so it refines the Nothing OS
+// site theme without touching the other skins.
+import './nothing-dots.css'
 
 export const metadata: Metadata = {
   // Hosts differ (Space, Render, Railway, self-hosted), and canonical/OG URLs
@@ -79,7 +82,7 @@ export default async function RootLayout({
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{
-            __html: `try{var p=location.pathname;var isMsg=/^\\/(chat|app)(\\/|$)/.test(p);var t=isMsg?(localStorage.getItem('ucxp.theme')||'silk'):(localStorage.getItem('ucxp.siteTheme')||'nothing-os');var m=isMsg?(localStorage.getItem('ucxp.theme-mode')||'light'):(localStorage.getItem('ucxp.siteThemeMode')||'dark');document.documentElement.dataset.theme=t;document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(m)}catch(e){}`,
+            __html: `try{var p=location.pathname;var isMsg=/^\\/(chat|app)(\\/|$)/.test(p);var t=isMsg?(localStorage.getItem('ucxp.theme')||'nothing-os'):(localStorage.getItem('ucxp.siteTheme')||'nothing-os');var m=isMsg?(localStorage.getItem('ucxp.theme-mode')||'dark'):(localStorage.getItem('ucxp.siteThemeMode')||'dark');document.documentElement.dataset.theme=t;document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(m)}catch(e){}`,
           }}
         />
         {/* Route-aware theme sync — the bootstrap above only runs on full
