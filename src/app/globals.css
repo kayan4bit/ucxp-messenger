@@ -3506,8 +3506,8 @@ html.light .ucxp-panel {
 }
 
 /* The auth gate carries three tabs (Sign in / Create account / Link via QR).
-   Equal widths with tighter padding keep all three inside the card on a
-   360-420px phone instead of pushing "Link via QR" past the right edge. */
+   Equal widths, tighter padding and allowed wrapping keep every label inside
+   its tab on a 360-420px phone (the old nowrap labels overlapped). */
 .ucxp-gate-seg {
   height: auto;
   min-height: 46px;
@@ -3515,19 +3515,24 @@ html.light .ucxp-panel {
   gap: 4px;
 }
 .ucxp-gate-seg .ucxp-seg-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex: 1 1 0;
   min-width: 0;
   height: auto;
   min-height: 38px;
-  padding: 0 8px;
-  font-size: 13px;
-  line-height: 1.15;
+  padding: 4px 6px;
+  font-size: 12.5px;
+  line-height: 1.2;
   text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 380px) {
   .ucxp-gate-seg .ucxp-seg-item {
-    font-size: 12px;
-    padding: 0 4px;
+    font-size: 11.5px;
+    padding: 4px 3px;
   }
 }
 
