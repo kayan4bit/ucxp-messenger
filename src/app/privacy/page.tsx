@@ -57,11 +57,12 @@ export default function PrivacyPage() {
 
       <LegalSection heading="4. Where data lives">
         <p>
-          Application records are stored in the operator's deployment vault (E2EE JSONC files mirrored
-          to git) with an embedded SQLite query engine, and mirrored to a hosted Postgres instance for
-          redeploy survival. Hosting providers process requests and may keep standard access logs under
-          their own policies. Large file uploads are disabled on hosts without a persistent volume;
-          small encrypted media is stored inside the embedded database.
+          Application records are stored in the operator's deployment vault (E2EE JSONC files)
+          with a hosted PostgreSQL database as the primary query engine, and the encrypted vault
+          objects are mirrored to that hosted Postgres instance for redeploy survival. Hosting
+          providers process requests and may keep standard access logs under their own policies.
+          Large file uploads are disabled on hosts without a persistent volume; small encrypted
+          media is stored inside the database.
         </p>
       </LegalSection>
 

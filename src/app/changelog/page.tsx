@@ -10,6 +10,55 @@ type Entry = { date: string; title: string; items: string[] }
 
 const ENTRIES: Entry[] = [
   {
+    date: '1 January 2027',
+    title: 'E2EE decryption outage fixed: five root causes in the handshake pipeline',
+    items: [
+      'Messages stuck as “Encrypted message” are gone. Reproduced with real browser sessions on two fresh accounts, then fixed at the root: prekey upload is single-flight (a concurrent signup can no longer orphan the peer’s public keys), a peer conversation the other side already created is adopted instead of racing a second X3DH, re-key rows carrying base64-wrapped seeds are now adopted correctly, sealed seed history is persisted per device so reloads keep old sessions readable, and seed resolution plus X3DH initiation are single-flight per conversation.',
+      'Verified end to end in a real browser: first message, reply, and history after reload all decrypt in both directions.',
+      'Deploy fix riding along: the standalone stage now ships public/ (robots.txt, manifest.webmanifest, sw.js and the landing gallery screenshots previously 404’d in production), plus an RFC 8615 security.txt API route with the /.well-known rewrite.',
+      'Nothing OS dot-matrix UI pass on the live site, landing Blood Forge stats chips verified straight from the CI manifest (100 components / 326 tests), and the auth tabs no longer overlap on narrow phones.',
+    ],
+  },
+  {
+    date: '1 January 2027',
+    title: 'Truthful operations copy: build provenance and the real architecture',
+    items: [
+      'The deployed stage ships without .git, so /api/build-info answered commit “unknown” in production. prepare-stage.sh now bakes a .build-info.json (HEAD commit, schema hash, lockfile hash) into the stage and the route reads it as a fallback — anyone can verify which source revision is live.',
+      'Stale architecture copy corrected across the public pages: the status, about, security, features, privacy and investors pages now describe the real deployment (hosted PostgreSQL primary, ciphertext-only vault mirror, embedded SQLite as the boot-and-fallback engine) instead of the retired GitHub vault mirror and SQLite-only claims.',
+      'This changelog also catches up on the 28–31 December work, which is documented in the entries below.',
+    ],
+  },
+  {
+    date: '30 December 2026',
+    title: 'Wave 4: full post-quantum on every device, NOTHING OS default, Blood Playground',
+    items: [
+      'Pure post-quantum everywhere: ML-DSA-65 signatures and ML-KEM-1024 encapsulation run on every device — no hybrid fallback path left on by default.',
+      'NOTHING OS is the default theme: the dot-matrix aesthetic (monochrome, dots, glyphs) now ships as the out-of-the-box look.',
+      '3D Lab (40 features) and the Blood Playground land in one wave; playground programs persist in the editor and share via URL fragment.',
+      'Blood Forge x3: the component count reached 100, every one verified by the real compiler, with a CI-verified manifest for fast verdicts.',
+    ],
+  },
+  {
+    date: '29 December 2026',
+    title: 'Deploy outage root-caused: the packer was silently dropping Prisma',
+    items: [
+      'Every route answered 500 after a deploy because the package walker deduplicated the @prisma/client tree behind a symlink it had already visited under .next/. The stage now dereferences those symlinks into real copies and ships the static chunks with them.',
+      'Signed prekey JWK parsing fixed — new conversations could neither send nor decrypt until this landed.',
+      'Wave 2 message-render root-cause fix, six HIGH security fixes, resync performance and focus-mode polish.',
+      'Background call connector (keeper service) and the signed APK release line continued in parallel.',
+    ],
+  },
+  {
+    date: '28 December 2026',
+    title: 'Postgres-primary: durability is now the hosted database',
+    items: [
+      'The hosted PostgreSQL database became the primary query and durability store; the embedded SQLite engine stays as the boot-and-fallback layer that rebuilds from the vault.',
+      'The Postgres vault bridge replaced the retired GitHub mirror: encrypted vault objects sync both ways (local writes reach Postgres within seconds; a redeployed host restores the whole vault before the app boots).',
+      'Pooled-DB boot failure fixed; security.txt shipped; third-round audit re-verified every finding and swept all 1,102 packages.',
+      'Walk-by guard v4 and the v4 effects pack landed with the switch.',
+    ],
+  },
+  {
     date: '22 December 2026',
     title: 'File-first storage: Supabase dropped, the E2EE JSONC vault',
     items: [

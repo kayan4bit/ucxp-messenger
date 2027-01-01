@@ -43,8 +43,8 @@ const headlineFacts: ReadonlyArray<readonly [string, string]> = [
     'Every vault file carries a digest, so tampering is provable at hydration.',
   ],
   [
-    'git-mirrored',
-    'The whole vault is committed and pushed, so storage survives redeploys.',
+    'Postgres-mirrored',
+    'The whole encrypted vault is mirrored to the hosted database, so storage survives redeploys.',
   ],
 ]
 
@@ -124,11 +124,11 @@ const features: readonly FeatureDef[] = [
     index: '06',
     title: 'Durability',
     icon: DatabaseBackup,
-    body: 'Durability is structural: every account signal lands in a hash-chained account ledger, and the SQLite database is WAL-mode with the full from-empty schema DDL embedded in the application so it can rebuild anywhere.',
+    body: 'Durability is structural: every account signal lands in a hash-chained account ledger, and the hosted PostgreSQL store carries the full from-empty schema DDL embedded in the application — with an embedded SQLite engine as the boot-and-fallback layer so it can rebuild anywhere.',
     points: [
       'External key mirror relays sealed, ciphertext-only account snapshots off the host',
-      'Vault git-sync daemon commits and pushes data/ to GitHub (npm run vault:sync)',
-      'WAL-mode SQLite with embedded bootstrap DDL — boot hydration rebuilds it from the vault',
+      'Postgres vault bridge two-way mirrors data/ — local writes land remotely in seconds (npm run vault:sync)',
+      'Boot restore pulls the whole encrypted vault from Postgres before the app starts; embedded SQLite rebuilds the engine from the vault if the remote store is unreachable',
       'Deletions relay as tombstones with no payload',
     ],
   },

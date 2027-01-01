@@ -89,9 +89,10 @@ export default function InvestorsPage() {
 
       <LegalSection heading="Unit economics, as far as they are known">
         <p>
-          The stack is deliberately cheap: one Next.js process, one embedded SQLite file, zero external
-          services — no message broker, no search cluster, no per-seat third-party auth, no managed
-          database. A single small instance serves the current build. The honest caveat is that no load
+          The stack is deliberately cheap: one Next.js process, one hosted Postgres instance on
+          the free tier, zero heavyweight external services — no message broker, no search cluster,
+          no per-seat third-party auth, and the vault stores E2EE JSONC files so storage costs stay
+          flat. A single small instance serves the current build. The honest caveat is that no load
           test has been run, so cost at scale is a model, not a measurement.
         </p>
       </LegalSection>

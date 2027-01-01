@@ -140,11 +140,12 @@ export default function SecurityPage() {
           recorded in the vault membership file — ownership moves only through an explicit transfer.
         </p>
         <p>
-          The query engine is an embedded SQLite file under{' '}
-          <code className="rounded bg-black/5 px-1.5 py-0.5 text-[12.5px]">db/</code> — there is no external
-          database service, no connection string and nothing exposed to the network. Boot hydration rebuilds
-          the engine from the vault if it is ever lost, and the vault itself is mirrored to a hosted Postgres
-          database, so a redeploy cannot erase accounts or messages.
+          The query engine is a hosted PostgreSQL database reached only over TLS; its credentials
+          live in a root-only server-side config file, never in code and never in the client. Every
+          vault object it holds stays ciphertext — there is no plaintext read path. If the remote
+          store is ever unreachable, an embedded SQLite engine bootstraps from the vault so the
+          app keeps answering, and the vault itself is mirrored to the hosted Postgres database,
+          so a redeploy cannot erase accounts or messages.
         </p>
       </LegalSection>
 

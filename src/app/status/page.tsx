@@ -6,14 +6,14 @@ import { StatusBoard } from './status-board'
 export const metadata: Metadata = {
   title: 'System status — UCXP Messenger',
   description:
-    'Live readiness of UCXP Messenger: application process, the embedded SQLite query engine and schema, the file vault mirror, and attachment storage. Served from the same probe the hosting platforms use.',
+    'Live readiness of UCXP Messenger: application process, the durable PostgreSQL query engine and schema, the encrypted vault mirror, and attachment storage. Served from the same probe the hosting platforms use.',
   robots: { index: true, follow: true },
 }
 
 const notGreen: Array<[string, string]> = [
   [
     'A green build proves the compiler was happy',
-    'It cannot prove the storage answers. Next.js will happily compile a bundle that cannot open its SQLite engine or its vault, and fail every write at runtime — that failure used to look identical to a broken deploy.',
+    'It cannot prove the storage answers. Next.js will happily compile a bundle that cannot reach its database engine or its vault, and fail every write at runtime — that failure used to look identical to a broken deploy.',
   ],
   [
     'Engine green proves a query ran, not that data is yours',
@@ -26,7 +26,7 @@ const notGreen: Array<[string, string]> = [
 ]
 
 const recovery: Array<[string, string]> = [
-  ['SQLite engine red', 'The deployment cannot open or query the embedded database under db/. Read the platform logs at the timestamp shown above, then redeploy — boot hydration rebuilds the engine from the vault.'],
+  ['Database red', 'The deployment cannot open or query the database (hosted PostgreSQL in the standard deployment, the embedded SQLite fallback otherwise). Read the platform logs at the timestamp shown above, then redeploy — boot hydration rebuilds the engine from the vault.'],
   ['Schema red', 'The engine answers but this build\'s tables are missing — the embedded bootstrap DDL did not apply. Redeploy so boot applies it and hydration refills the engine from the vault.'],
   ['Vault mirror disabled', 'The mirror reports disabled only when UCXP_DISK_MIRROR=0 is set explicitly — that flag switches off the disk mirror that makes storage survive redeploys. Remove it unless the opt-out was deliberate.'],
   ['Postgres mirror not mirroring', 'The durability connector mirrors every encrypted vault object to the hosted Postgres database. If it shows "not configured" or the daemon is not alive, new signups are only on the local disk — read /api/internal/persistence-status and redeploy with the persistence config.'],

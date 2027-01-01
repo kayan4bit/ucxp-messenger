@@ -65,7 +65,7 @@ function rowsFrom(payload: HealthPayload | null): Row[] {
   if (!payload) {
     return [
       { id: 'app', label: 'Application process', what: 'The Next.js server answered this request.', value: 'unknown', tone: 'idle' },
-      { id: 'database', label: 'Embedded SQLite engine', what: 'A real query round-trips to the local database file.', value: 'unknown', tone: 'idle' },
+      { id: 'database', label: 'Database engine', what: 'A real query round-trips to the configured store.', value: 'unknown', tone: 'idle' },
       { id: 'schema', label: 'Schema bootstrap', what: 'The tables this build expects are present.', value: 'unknown', tone: 'idle' },
       { id: 'vault', label: 'File vault (data/)', what: 'The durable copy of every account, mailbox and team.', value: 'unknown', tone: 'idle' },
     ]
@@ -84,8 +84,11 @@ function rowsFrom(payload: HealthPayload | null): Row[] {
     },
     {
       id: 'database',
-      label: 'Embedded SQLite engine',
-      what: 'A real query round-trips to the local database file — no external database service exists.',
+      label: config.engine === 'postgresql-remote' ? 'PostgreSQL database' : 'Embedded SQLite engine',
+      what:
+        config.engine === 'postgresql-remote'
+          ? 'A real query round-trips to the hosted PostgreSQL store — the durable database behind every account and message.'
+          : 'A real query round-trips to the local database file — no external database service exists.',
       value: checks.database ?? 'unknown',
       tone: toneFor(checks.database),
     },

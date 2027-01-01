@@ -24,9 +24,11 @@ export default function AboutPage() {
           only.
         </p>
         <p>
-          An embedded SQLite file under <code>db/</code> is the local query engine, rebuilt from the
-          vault by boot hydration if it is ever lost. A health probe at <code>/api/health</code>{' '}
-          reports whether the application, the engine and the expected tables are all ready.
+          A hosted PostgreSQL database is the primary query and durability store — reachable only
+          over TLS, holding the same ciphertext plus operational rows. If it is ever unreachable, an
+          embedded SQLite engine bootstraps from the vault so the app keeps answering. A health probe
+          at <code>/api/health</code> reports whether the application, the engine and the expected
+          tables are all ready.
         </p>
       </LegalSection>
 
@@ -38,9 +40,10 @@ export default function AboutPage() {
           <code>data/teams/&lt;slug&gt;/</code> for each workspace.
         </p>
         <p>
-          Boot hydration rebuilds the embedded query engine from the vault after any loss, and a
-          git-mirror daemon commits and pushes the whole vault to GitHub. That is what makes the
-          storage survive redeploys — and it means the owner can push the vault anywhere and read
+          A Postgres bridge daemon mirrors every encrypted vault object to the hosted database in
+          both directions — local writes land there within seconds, and a redeployed host restores
+          the whole vault from Postgres before the app boots. That is what makes the storage
+          survive redeploys — and it means the owner can export the vault anywhere and read
           every file in it.
         </p>
       </LegalSection>

@@ -117,6 +117,17 @@ fi
 echo "» 6/6 source archive for the owner-only release download route"
 node scripts/make-release-zip.mjs && cp ucxp-source.zip .zcode-site/stage/
 
+# BUILD PROVENANCE (2027-01-01): the stage ships without .git, so
+# /api/build-info answered commit:"unknown" in production. Bake the
+# repo's HEAD + schema/lock hashes into a tiny .build-info.json the
+# route reads as a fallback (UCXP_GIT_SHA env still overrides).
+BUILD_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+SCHEMA_HASH="$(sha256sum prisma/schema.prisma 2>/dev/null | cut -d' ' -f1 || echo unavailable)"
+LOCK_HASH="$(sha256sum bun.lock 2>/dev/null | cut -d' ' -f1 || echo unavailable)"
+printf '{"commit":"%s","schemaHash":"%s","lockHash":"%s"}\n' \
+  "$BUILD_COMMIT" "$SCHEMA_HASH" "$LOCK_HASH" > .zcode-site/stage/.build-info.json
+echo "   .build-info.json staged (commit ${BUILD_COMMIT} *)"
+
 echo "» stage ready: $(du -sh .zcode-site/stage | cut -f1), $(find .zcode-site/stage -type f | wc -l) files"
 if [ -f .zcode-site/stage/.persistence.conf ]; then
   echo "» .persistence.conf staged — remote PostgreSQL store configured"
