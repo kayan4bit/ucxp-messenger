@@ -37,13 +37,26 @@ done
 # the stage must already be built (see scripts/deploy/README.md); guard anyway
 [ -f .zcode-site/stage/start.sh ] || { echo "ERROR: stage not built — run the README stage flow first" >&2; exit 1; }
 
+SITE="${UCXP_SITE_URL:-https://ucxpmessenger-67kj.zai-ai.site}"
+stats_count() {
+  curl -s --max-time 30 "$SITE/api/stats" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);if(typeof j.registered==="number")process.stdout.write(String(j.registered))}catch{}})'
+}
+BEFORE="$(stats_count)"
+echo "» registered accounts before deploy: ${BEFORE:-unknown}"
+
 echo "» deploying stage with persistence secrets…"
 node skills/site-deploy/scripts/zcode-site.mjs deploy .zcode-site/stage
 
 echo "» verifying live site…"
 sleep 8
-curl -s --max-time 30 https://ucxpmessenger-67kj.zai-ai.site/api/health
+curl -s --max-time 30 "$SITE/api/health"
 echo
-curl -s --max-time 30 https://ucxpmessenger-67kj.zai-ai.site/api/internal/persistence-status | head -c 400
+curl -s --max-time 30 "$SITE/api/internal/persistence-status" | head -c 400
 echo
-echo "» done. If daemon=alive and connected=true, users survived the redeploy."
+AFTER="$(stats_count)"
+echo "» registered accounts after deploy: ${AFTER:-unknown}"
+if [ -n "$BEFORE" ] && [ -n "$AFTER" ] && [ "$AFTER" -lt "$BEFORE" ]; then
+  echo "ERROR: LIVE-DATA GUARD: registered accounts dropped from $BEFORE to $AFTER during deploy!" >&2
+  exit 1
+fi
+echo "» done. Registered accounts preserved: ${BEFORE:-?} -> ${AFTER:-?}. Check that persistence-status shows connected=true."

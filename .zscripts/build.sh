@@ -142,10 +142,19 @@ fi
 # 复制 vault 脚本：standalone 直接运行时也要能恢复密封快照并把 vault 推到 git
 if [ -d "scripts" ]; then
     mkdir -p "$BUILD_DIR/next-service-dist/scripts"
-    for f in vault-seal.mjs pg-vault-bridge.mjs; do
+    for f in vault-seal.mjs pg-vault-bridge.mjs preboot-data-guard.mjs; do
         [ -f "scripts/$f" ] && cp "scripts/$f" "$BUILD_DIR/next-service-dist/scripts/$f"
     done
+    if [ -f "scripts/lib/data-safety.mjs" ]; then
+        mkdir -p "$BUILD_DIR/next-service-dist/scripts/lib"
+        cp "scripts/lib/data-safety.mjs" "$BUILD_DIR/next-service-dist/scripts/lib/data-safety.mjs"
+    fi
 fi
+
+# DATA SAFETY: live account vault files are NOT a deploy artifact. Ship no
+# users/groups/teams snapshots so a fresh host can never resurrect old accounts.
+data_dist="$BUILD_DIR/next-service-dist/data"
+rm -rf "$data_dist/users" "$data_dist/groups" "$data_dist/teams" "$data_dist/.sealed" "$data_dist/index.jsonc" 2>/dev/null || true
 
 # ── DURABLE PERSISTENCE CONNECTOR (Postgres vault mirror) ──────────
 # The deployed host has an ephemeral disk and the platform injects no

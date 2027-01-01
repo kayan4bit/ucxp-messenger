@@ -115,10 +115,21 @@ if [ -f "./next-service-dist/server.js" ]; then
     if [ -z "$UCXP_SYNC_TOKEN" ]; then
         echo "WARN: no realtime sync token found — presence push and instant revocation stay disabled." >&2
     fi
+    # ── LIVE-DATA GUARD (fail closed) ────────────────────────────────
+    # Refuses to start on ephemeral SQLite, on an unreachable database, or
+    # on an empty user table unless the operator sets the documented opt-in
+    # (docs/DATA-SAFETY.md). Stops a deploy from silently serving a stale
+    # packaged snapshot or a wiped database.
+    if [ -f "./scripts/preboot-data-guard.mjs" ]; then
+        if ! node ./scripts/preboot-data-guard.mjs; then
+            echo "FATAL: live-data guard stopped this boot (see docs/DATA-SAFETY.md)." >&2
+            exit 1
+        fi
+    fi
     if [ -n "$UCXP_PG_URL" ] && [ -f "./scripts/pg-vault-bridge.mjs" ]; then
         export UCXP_PG_BRIDGE="$(pwd)/scripts/pg-vault-bridge.mjs"
         echo "🗄️  Postgres vault RESTORE (pre-boot)..."
-        node ./scripts/pg-vault-bridge.mjs --restore || echo "WARN: pg vault restore failed — continuing with the packaged vault" >&2
+        node ./scripts/pg-vault-bridge.mjs --restore || echo "WARN: pg vault restore failed — database rows are unaffected" >&2
     elif [ -z "$UCXP_PG_URL" ]; then
         echo "WARN: UCXP_PG_URL is not set — the Postgres durability mirror is OFF." >&2
         echo "WARN: accounts will live only on this container's ephemeral disk." >&2

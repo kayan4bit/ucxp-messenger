@@ -1,18 +1,20 @@
 // UCXP — Postgres-primary test-account purge (one command, operator-run).
 //
-//   node scripts/purge-test-accounts-pg.mjs <postgres-url>              # DRY RUN (default)
-//   node scripts/purge-test-accounts-pg.mjs <postgres-url> --apply      # really purge
-//   node scripts/purge-test-accounts-pg.mjs <postgres-url> --apply --keep a,b,c
+//   node scripts/purge-test-accounts-pg.mjs <postgres-url>                    # DRY RUN
+//   node scripts/purge-test-accounts-pg.mjs <postgres-url> --apply            # purge isTest accounts
+//   node scripts/purge-test-accounts-pg.mjs <postgres-url> --only a,b --apply # purge exact handles
 //
-// Keeps by default (owner directive 2026-12-29: "Remove ucxp Kayan and
-// kaylove Game… keep ucxpproject en kayb erkama Real and keep memo"):
-// the owner roster (ucxpproject, ucxpofficial) and every real human
-// account (kay = "Kayan Erkama", nova, memo) — plus anything passed
-// via --keep. Explicitly REMOVED from keepers by the same directive:
-// ucxp, kayan, kaylovegame (zero-activity test seeds).
-// Purges: every OTHER account, with tombstones first (latest DELETED
-// ledger entry wins in every future sync merge, so a stale snapshot can
-// never resurrect a purged user), full manual cascade in FK-safe order.
+// SAFETY (2027-01-01 live wipe): the previous version purged EVERY account
+// not on a hardcoded KEEP list. When it was run against production around
+// the dot-matrix deploy, the live roster dropped to exactly the four KEEP
+// accounts (memo, ucxpproject, kay, nova) and every newer account was
+// deleted. Targets are now ONLY:
+//   • accounts flagged isTest=true, and
+//   • handles named explicitly with --only.
+// The owner roster (ucxpproject, ucxpofficial, kay, nova, memo) plus --keep
+// handles are never targets. Rows without a username are never deleted.
+// Deletion still writes tombstones first (latest DELETED ledger entry wins
+// in every future sync merge), with a full manual cascade in FK-safe order.
 //
 // Why this exists: the old cleanup script was written for the SQLite era
 // (db/accounts, db/messages JSON tiers) and its KEEP list did not match
@@ -21,25 +23,31 @@
 // plan headroom is visible at a glance.
 import { createHash } from 'node:crypto'
 import pg from 'pg'
+import { OWNER_KEEP_HANDLES, selectPurgeTargets } from './lib/data-safety.mjs'
 
 const args = process.argv.slice(2)
 const APPLY = args.includes('--apply')
-const url = args.find((a) => !a.startsWith('--'))
-const keepIdx = args.indexOf('--keep')
-const EXTRA_KEEP = keepIdx >= 0 ? args[keepIdx + 1].split(',').map((s) => s.trim().toLowerCase()).filter(Boolean) : []
+let url = null
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--keep' || args[i] === '--only') {
+    i++
+    continue
+  }
+  if (!args[i].startsWith('--') && !url) url = args[i]
+}
+const listArg = (flag) => {
+  const idx = args.indexOf(flag)
+  return idx >= 0 ? args[idx + 1].split(',').map((s) => s.trim().toLowerCase()).filter(Boolean) : []
+}
+const EXTRA_KEEP = listArg('--keep')
+const ONLY = listArg('--only')
 
 if (!url) {
-  console.error('usage: node scripts/purge-test-accounts-pg.mjs <postgres-url> [--apply] [--keep u1,u2]')
+  console.error('usage: node scripts/purge-test-accounts-pg.mjs <postgres-url> [--apply] [--only a,b] [--keep u1,u2]')
   process.exit(1)
 }
 
-const KEEP = new Set([
-  // owner roster (auth.ts OWNER_USERNAMES) — minus the purged seeds
-  'ucxpproject', 'ucxpofficial',
-  // real human accounts (owner directive 2026-12-29)
-  'kay', 'nova', 'memo',
-  ...EXTRA_KEEP,
-])
+const KEEP = new Set([...OWNER_KEEP_HANDLES, ...EXTRA_KEEP])
 
 const client = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } })
 const q = (text, params) => client.query(text, params)
@@ -57,21 +65,23 @@ try {
   await client.connect()
 
   const sizeBefore = (await q(`SELECT pg_size_pretty(pg_database_size(current_database())) AS s`)).rows[0].s
-  const users = (await q(`SELECT id, username, "displayName" FROM "User" ORDER BY "createdAt"`)).rows
-  const doomed = users.filter((u) => u.username && !KEEP.has(u.username.toLowerCase()))
-  // username-less rows are corrupt artifacts — purge them too (they can never sign in)
-  const doomedNoName = users.filter((u) => !u.username)
-  const keep = users.filter((u) => u.username && KEEP.has(u.username.toLowerCase()))
+  const users = (await q(`SELECT id, username, "displayName", "isTest" FROM "User" ORDER BY "createdAt"`)).rows
+  const selection = selectPurgeTargets(users, { only: ONLY, keep: EXTRA_KEEP })
+  if (selection.protectedRequested.length > 0) {
+    console.error(`REFUSING: protected real accounts cannot be purged by this script: ${selection.protectedRequested.map((h) => '@' + h).join(', ')}`)
+    process.exit(1)
+  }
+  for (const handle of selection.missing) console.warn(`WARN: --only @${handle} does not exist in this database`)
+  const all = selection.targets
+  const keep = selection.kept
 
   console.log(`DB size: ${sizeBefore}`)
-  console.log(`KEEP (${keep.length}): ${keep.map((u) => '@' + u.username).join(', ')}`)
-  console.log(`PURGE (${doomed.length + doomedNoName.length}): ${doomed.map((u) => '@' + u.username).join(', ')}${doomedNoName.length ? ` + ${doomedNoName.length} username-less row(s)` : ''}`)
+  console.log(`KEEP (${keep.length}): ${keep.map((u) => '@' + (u.username ?? '(no-username)')).join(', ')}`)
+  console.log(`PURGE (${all.length}): ${all.map((u) => '@' + (u.username ?? '(no-username)')).join(', ') || '(none)'}`)
   if (!APPLY) console.log('\nDRY RUN — pass --apply to execute.')
-
-  const all = [...doomed, ...doomedNoName]
   const ids = all.map((u) => u.id)
   if (ids.length === 0) {
-    console.log('nothing to purge.')
+    console.log('nothing to purge (no isTest accounts and no --only handles).')
     process.exit(0)
   }
 

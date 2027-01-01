@@ -51,8 +51,18 @@ if [ -f "$STAGE/.sync-token" ]; then
   chmod 600 "$STAGE/.sync-token" 2>/dev/null || true
 fi
 export UCXP_PROJECT_ROOT="$BASE"
+export UCXP_STAGE_DIR="$STAGE"
 export UCXP_VAULT_DIR="$BASE/data"
 export UCXP_DB_DIR="$BASE/db"
+# LIVE-DATA GUARD (fail closed): no ephemeral-SQLite boot, no fallback to the
+# packaged snapshot when the database is unreachable, no serving an empty
+# account table — unless the operator sets the opt-in from docs/DATA-SAFETY.md.
+if [ -f "$STAGE/scripts/preboot-data-guard.mjs" ]; then
+  if ! node "$STAGE/scripts/preboot-data-guard.mjs"; then
+    echo "FATAL: live-data guard stopped this boot (see docs/DATA-SAFETY.md)." >&2
+    exit 1
+  fi
+fi
 # Encrypted-vault RESTORE before the app boots: the package's data/ is a
 # snapshot from build time; Postgres holds everything that happened on the
 # live site since. Restoring first means boot hydration rebuilds the

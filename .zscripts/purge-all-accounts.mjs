@@ -5,6 +5,10 @@
 // be recovered) and an integrity check proves the file is sound.
 import { PrismaClient } from '@prisma/client'
 import { execFileSync } from 'node:child_process'
+if (process.env.UCXP_CONFIRM_WIPE_ALL !== '1') {
+  console.error('Refusing to run: this wipes every account. Set UCXP_CONFIRM_WIPE_ALL=1 to confirm.')
+  process.exit(1)
+}
 const db = new PrismaClient()
 const order = [
   'message', 'conversationKey', 'conversationMember', 'conversation',

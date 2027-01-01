@@ -60,6 +60,9 @@ done
 echo "» 3/6 relay bundle + server + entrypoint"
 mkdir -p .zcode-site/stage/scripts
 cp scripts/pg-vault-bridge.mjs .zcode-site/stage/scripts/
+cp scripts/preboot-data-guard.mjs .zcode-site/stage/scripts/
+mkdir -p .zcode-site/stage/scripts/lib
+cp scripts/lib/data-safety.mjs .zcode-site/stage/scripts/lib/
 bun build mini-services/erkama-realtime/index.ts --target=node --outfile .zcode-site/stage/relay.mjs
 cp scripts/deploy/custom-server.mjs .zcode-site/stage/
 cp scripts/deploy/start-zcode-sites.sh .zcode-site/stage/start.sh
@@ -103,6 +106,11 @@ done
 echo "» 4/6 vault seed (remove nested traced copy first)"
 rm -rf .zcode-site/stage/data
 cp -r data .zcode-site/stage/data
+# DATA SAFETY: live account vault files are NOT a deploy artifact. Ship no
+# users/groups/teams snapshots so a fresh host can never resurrect old accounts.
+rm -rf .zcode-site/stage/data/users .zcode-site/stage/data/groups \
+       .zcode-site/stage/data/teams .zcode-site/stage/data/.sealed \
+       .zcode-site/stage/data/index.jsonc
 
 echo "» 5/6 fresh stable secrets (preserved for finish-deploy.sh)"
 if [ ! -f .vault-at-rest.key ]; then

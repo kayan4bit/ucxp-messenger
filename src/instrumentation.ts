@@ -86,11 +86,21 @@ export async function register(): Promise<void> {
   // packaged) vault there would resurrect accounts and teams that were
   // deleted on the live site. Hydrate only when the local file is the store.
   if (databaseProvider() !== 'postgres') {
-    try {
-      const { hydrateFromDisk } = await import('@/lib/entity-store')
-      await hydrateFromDisk()
-    } catch (err) {
-      console.error('[ENTITY-STORE] boot hook failed:', err)
+    // DATA-SAFETY GUARD (2027-01-01): a production host must never recreate
+    // accounts from the packaged vault snapshot by accident — a fresh SQLite
+    // file plus a stale snapshot is exactly how a deploy "loses" every newer
+    // account. Only an explicit, deliberate seeded install may hydrate.
+    if (process.env.NODE_ENV === 'production' && process.env.UCXP_ALLOW_VAULT_HYDRATION !== '1') {
+      console.warn(
+        '[ENTITY-STORE] packaged-vault hydration skipped in production (set UCXP_ALLOW_VAULT_HYDRATION=1 only for a deliberate seeded install)',
+      )
+    } else {
+      try {
+        const { hydrateFromDisk } = await import('@/lib/entity-store')
+        await hydrateFromDisk()
+      } catch (err) {
+        console.error('[ENTITY-STORE] boot hook failed:', err)
+      }
     }
   }
   // BOOT TEAM PURGE — slugs in BOOT_PURGE_TEAM_SLUGS (see team-purge.ts)

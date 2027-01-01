@@ -3,6 +3,10 @@
 // must restore everything from db/accounts/*.json + db/messages/*.json +
 // db/groups/*.json.
 import { PrismaClient } from '@prisma/client'
+if (process.env.UCXP_CONFIRM_WIPE_ALL !== '1') {
+  console.error('Refusing to run: this wipes all conversations and messages. Set UCXP_CONFIRM_WIPE_ALL=1 to confirm.')
+  process.exit(1)
+}
 const p = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL ?? 'file:/home/z/my-project/db/custom.db' } } })
 const target = process.argv[2]
 
