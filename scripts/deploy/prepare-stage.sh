@@ -72,6 +72,18 @@ cp scripts/deploy/start-zcode-sites.sh .zcode-site/stage/start.sh
 rm -rf .zcode-site/stage/.next/static
 cp -r .next/static .zcode-site/stage/.next/static
 
+# PUBLIC ASSETS (2027-01-01): the standalone output does NOT include
+# public/ either. `npm run build` copies it, but the established
+# production build command (NODE_OPTIONS=... next build --webpack) does
+# not — so the stage shipped without robots.txt, manifest.webmanifest,
+# the sw.js service worker and the landing gallery screenshots
+# (/screens/*.jpg all 404'd in production). Copy explicitly; idempotent.
+if [ -d public ]; then
+  rm -rf .zcode-site/stage/public
+  cp -r public .zcode-site/stage/public
+  echo "   public/ staged ($(find public -type f | wc -l | tr -d ' ') files)"
+fi
+
 # PRISMA RUNTIME SHIM (2026-12-29 outage): the generated client
 # node_modules/.prisma/client/index.js does an EXTERNAL require of
 # '@prisma/client/runtime/library.js' — Next output tracing does not

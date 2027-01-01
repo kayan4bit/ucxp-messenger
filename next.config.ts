@@ -18,6 +18,13 @@ const nextConfig: NextConfig = {
         source: "/socket.io/:path*",
         destination: "http://127.0.0.1:3005/socket.io/:path*",
       },
+      // RFC 8615: /.well-known/security.txt is served by a clean API
+      // route (dot-paths cannot be app folders). The /security.txt
+      // short alias redirects here (see redirects() below).
+      {
+        source: "/.well-known/security.txt",
+        destination: "/api/security-txt",
+      },
     ];
   },
   // Standards-based discovery for password managers and security researchers.

@@ -271,6 +271,18 @@ export default function SecurityPage() {
           </Link>
           .
         </p>
+        <p>
+          A machine-readable disclosure pointer (RFC 8615) is published at{' '}
+          <Link
+            className="font-semibold text-[#0078fc] underline decoration-[#0078fc]/30 underline-offset-2 hover:decoration-[#0078fc]"
+            href="/.well-known/security.txt"
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            /.well-known/security.txt
+          </Link>
+          .
+        </p>
       </LegalSection>
     </LegalLayout>
   )
